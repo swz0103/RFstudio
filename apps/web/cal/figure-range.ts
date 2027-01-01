@@ -38,7 +38,7 @@ export function rangeButton(w:RangeOf):HTMLButtonElement{
   // The field that comes next has the caret before the fields are made anew.
   const again=()=>{setTimeout(now)},chosen=(s:Side)=>w.now(s).min!==undefined||w.now(s).max!==undefined;
   const line=(s:Side)=>{const {min,max}=w.now(s),[lo,hi]=w.seen(s);return row(w.label(s)||NAMES[s],...rangeFields({key:w.key+s+w.label(s),names:[NAMES[s]+'下限',NAMES[s]+'上限'],now:[min,max],auto:[short(lo),short(hi)],digits:5,number:t=>{const v=number(t);if(v===undefined)again();return v},set:(a,z)=>{const done=w.set(s,a,z);if(done)again();return done},say:t=>w.say(t),again}))};
-  return [line('x'),line('left'),el('div','b-actions',el('span','b-note','空白就是自動'),chosen('x')||chosen('left')?act('全部自動',()=>{w.clear();closePopover(true)},'b-link b-blue'):null)];
+  return [line('x'),line('left'),el('div','b-actions',el('span','b-note','空白就是自動'),chosen('x')||chosen('left')?act('全部自動',()=>{w.clear();closePopover(true)},'b-link b-accent'):null)];
  });
  b.classList.add('b-range');return b;
 }

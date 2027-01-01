@@ -26,7 +26,7 @@ const usesFigureExtras=(plots:readonly Plot[])=>plots.some(p=>p.traces.some(hasE
 export function hasEngineeringProjection(plots:readonly Plot[],view:Archive['view']){return view?.projectionVersion===2||plots.some(p=>p.traces.some(t=>t.projectionVersion===2||t.derivation?.a.projectionVersion===2||t.derivation?.b.projectionVersion===2));}
 export function validateWorkspacePlots(raw:unknown,version:number,sources:Source[],view:Archive['view']=null){
  if(!VERSIONS.includes(version))throw Error('不支援的工作區版本');
- const plots=validatePlots(raw,sources);if(version<8&&usesLater(sources,plots))throw Error('會跟著更新的結果與圖上的圖形需要專案格式 V8');if(version<5&&(sources.some(s=>s.edits)||usesFigureExtras(plots)))throw Error('表格修改與圖表新元素需要專案格式 V5');if(version<4&&hasEngineeringProjection(plots,view))throw Error('RF 數值投影需要專案格式 V4');if(version===2&&plots.some(p=>p.traces.some(t=>t.derivation)))throw Error('衍生曲線需要專案格式 V3');return delayInNanoseconds(plots);
+ const plots=validatePlots(raw,sources);if(version<8&&usesLater(sources,plots))throw Error('會跟著更新的結果與圖上的圖形需要專案格式 V8');if(version<5&&(sources.some(s=>s.edits)||usesFigureExtras(plots)))throw Error('表格修改與曲線圖新元素需要專案格式 V5');if(version<4&&hasEngineeringProjection(plots,view))throw Error('RF 數值投影需要專案格式 V4');if(version===2&&plots.some(p=>p.traces.some(t=>t.derivation)))throw Error('衍生曲線需要專案格式 V3');return delayInNanoseconds(plots);
 }
 /** Block diagrams stored with format 6; an older program must refuse them rather than drop them. */
 export function projectDiagram(a:{version:number;diagram?:unknown}):DrawingBook|undefined{

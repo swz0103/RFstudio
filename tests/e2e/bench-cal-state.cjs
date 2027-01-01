@@ -28,7 +28,7 @@ const files = [...two('short', y(rlc(.05, 7e-11))), ...two('load', w => c(1 / 51
   const view = p.locator('.b-cal-adapter'), rows = () => view.locator('.b-methods tbody tr').evaluateAll(r => r.map(e => Array.from(e.children, c => c.textContent))), add = list => p.locator('#file').setInputFiles(list);
 
   await start(files); assert.equal(await button('儀器校正檔').getAttribute('aria-disabled'), 'true'); assert.doesNotMatch(await said(), /轉接頭/); await solve(); const without = off(await take(() => button('輸出 S2P').click())); assert.ok(without > .05, 'the files are wrong as they are');
-  await add([state('Cal.csa', wrong)]); await p.waitForFunction(() => /誤差項/.test(document.querySelector('#status').textContent)); await button('改設定').click(); assert.match(await said(), /已扣掉轉接頭 61\.2 ps/); await button('看結果').click(); assert.match(await head(), /設定改過了/, 'the old result was made without it'); await button('改設定').click();
+  await add([state('Cal.csa', wrong)]); await p.waitForFunction(() => /誤差項/.test(document.querySelector('#status').textContent)); await button('改設定').click(); assert.match(await said(), /已扣掉轉接頭 61\.2 ps/); await button('校正結果').click(); assert.match(await head(), /設定改過了/, 'the old result was made without it'); await button('改設定').click();
   await solve(); assert.match(await foot(), /已扣掉校正時漏算的轉接頭 61\.2 ps/); const text = await take(() => button('輸出 S2P').click()), far = off(text); assert.ok(far < 2e-3, `${far}`);
   assert.match(text.toString('utf8'), /^! 儀器校正檔 Cal\.csa：校正時漏算的轉接頭（延遲 61\.2 ps）已從 .*thru\.s2p.* 扣掉$/m); assert.match(text.toString('utf8'), /^! Cal\.csa　[0-9a-f]{64}$/m); await button('改設定').click();
   pass('a calibration that left an adapter out: found from the file alone, taken off, and written into the result');
@@ -41,7 +41,7 @@ const files = [...two('short', y(rlc(.05, 7e-11))), ...two('load', w => c(1 / 51
   pass('the page says how it is known, shows every file, and can be turned off');
 
   // The same comes back from the project, and the comparison uses the corrected files as well.
-  await button('全部比較').click(); await p.getByRole('heading', { name: /^建議用 LRM，整段到 7 GHz/ }).waitFor({ timeout: 60000 }); await button('用 LRM 看結果').click(); await p.locator('.b-cal-result h1').waitFor(); const saved = await take(() => p.keyboard.press('Control+s'));
+  await button('方法比較').click(); await p.getByRole('heading', { name: /^建議用 LRM，整段到 7 GHz/ }).waitFor({ timeout: 60000 }); await button('用 LRM 看結果').click(); await p.locator('.b-cal-result h1').waitFor(); const saved = await take(() => p.keyboard.press('Control+s'));
   await p.goto(url); await p.locator('#bench').waitFor(); await p.locator('#project').setInputFiles({ name: 'a.rfproject', mimeType: 'application/octet-stream', buffer: saved }); await p.waitForFunction(() => /已開啟/.test(document.querySelector('#status').textContent)); await go('校正'); await p.locator('.b-cal-result h1').waitFor();
   assert.ok(!/不一樣|改過/.test(await head())); assert.match(await foot(), /已扣掉校正時漏算的轉接頭 61\.2 ps/); assert.ok(off(await take(() => button('輸出 S2P').click())) < 2e-3); assert.equal(await p.locator('.w-tabs').getByText('未存檔').count(), 0);
   pass('saved and opened again with the same result');

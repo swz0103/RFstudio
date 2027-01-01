@@ -57,6 +57,6 @@ export function stageSourceReplacement(plots:readonly Plot[],from:string,to:stri
   for(const c of curves)if(affected.has(c.id)&&!c.points.some(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)))throw Error('替換後曲線沒有有效資料點');
   renderPlot(candidate,curves);plotCount++;return candidate;
  });
- if(!traceCount)throw Error('目前圖表未使用此來源');
+ if(!traceCount)throw Error('目前曲線圖未使用此來源');
  return {plots:result,traceCount,plotCount,markerCount};
 }

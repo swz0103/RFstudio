@@ -4,7 +4,7 @@ import {index,type NetworkView} from '../../../packages/model/network';
 import {act,choice,el,refill} from '../dom';
 import {frac,steps,v} from '../cal/formulas';
 import {shortName} from '../files';
-import {BLUE,fixed,GREEN,number,ORANGE,plain,show,type NetFile} from './frame';
+import {DARK,fixed,GREEN,number,ORANGE,plain,show,type NetFile} from './frame';
 import {NetworkTool,sName,trace} from './network-tool';
 type View='ohms'|'step'|'impulse'|'envelope'|'gate';
 const TITLE:Record<View,string>={ohms:'沿線阻抗',step:'步階響應',impulse:'脈衝響應',envelope:'帶通包絡',gate:'時間閘'};
@@ -38,7 +38,7 @@ export class TimeTool extends NetworkTool{
     this.title(view==='ohms'?`沿線阻抗 ${fixed(lo)} 到 ${fixed(hi)} Ω`:`${s} 的${TITLE[view]}`,view==='ohms'?'反射的時間是來回，距離要除以 2。前面有大的變化時，後面的數值只供參考':g.dc?name:`${name}　直流值用第一點估計，可以自行修改`,act('輸出數值',()=>this.csv(`${name}_${s}_時域.csv`,[['時間 (s)','脈衝','步階','阻抗 (Ω)'],...t.timeSeconds.map((x,k)=>[x,t.impulse[k],t.step[k],t.apparentOhms[k]??''])]),'b-primary'));
     refill(this.form,...head,this.input('時間從',this.from||show(a,3),'ns',x=>{this.from=x.trim()}),this.input('時間到',this.to||show(b,4),'ns',x=>{this.to=x.trim()}),this.row('時間解析度',show(.5e12/(n.freqHz.at(n.freqHz.length-1)!)),'ps'),
      steps([['把頻率響應換到時間',v('h'),'(',v('t'),') = IFFT ',v('S'),'(',v('f'),')'],['累加得到步階，再換成阻抗',v('Z'),'(',v('t'),') = ',v('Z','0'),frac(['1 + ',v('ρ'),'(',v('t'),')'],['1 − ',v('ρ'),'(',v('t'),')'])]],'最高頻率越高，看得越細；頻率間隔越小，看得越長'));
-    this.draw([{id:'t',name:s,color:BLUE,axis:'left',xLabel:'時間 (ns)',yLabel:view==='ohms'?'阻抗 (Ω)':TITLE[view],points:seen}],[],[undefined,undefined],view==='ohms'?[n.z0[0].re]:[0]);return;
+    this.draw([{id:'t',name:s,color:DARK,axis:'left',xLabel:'時間 (ns)',yLabel:view==='ohms'?'阻抗 (Ω)':TITLE[view],points:seen}],[],[undefined,undefined],view==='ohms'?[n.z0[0].re]:[0]);return;
    }
    const t=this.once(['band',f.source.id,this.param,view==='gate'?false:this.smooth].join('|'),()=>bandpassTime(n,i,j,view!=='gate'&&this.smooth?'hann':'rectangular')),N=t.fftPoints,pts=Array.from({length:N},(_,q)=>{const k=(q+N/2)%N,h=t.impulse[k];return {x:timeAt(t,k)*1e9,y:Math.hypot(h.re,h.im)}}),top=pts.reduce((a,b)=>b.y>a.y?b:a),wide=1e9/(n.freqHz.at(n.freqHz.length-1)!-n.freqHz.at(0)!),half=t.periodSeconds*5e8;
    const gate=[this.start?number(this.start):Math.max(-half,top.x-4*wide),this.stop?number(this.stop):Math.min(half*.999,top.x+4*wide),this.taper?number(this.taper):wide];
@@ -46,7 +46,7 @@ export class TimeTool extends NetworkTool{
     const strong=pts.filter(q=>q.y>top.y*.01),[a,b]=order(this.from?number(this.from):Math.max(-half,strong[0].x-2*wide),this.to?number(this.to):Math.min(half,strong.at(-1)!.x+2*wide));if(!(a<b))throw Error('結束時間要大於開始時間');
     this.title(`${s} 的主要路徑在 ${show(top.x,3)} ns`,need||name,act('輸出數值',()=>this.csv(`${name}_${s}_包絡.csv`,[['時間 (s)','實部','虛部','幅度'],...pts.map((q,m)=>{const h=t.impulse[(m+N/2)%N];return [q.x/1e9,h.re,h.im,q.y]})]),'b-primary'));
     refill(this.form,...head,this.input('時間從',this.from||show(a,3),'ns',x=>{this.from=x.trim()}),this.input('時間到',this.to||show(b,4),'ns',x=>{this.to=x.trim()}),this.row('時間解析度',show(wide*1e3),'ps'),this.row('最長時間',show(half),'ns'),steps([['帶內的資料直接換到時間',v('h'),'(',v('t'),') = IFFT ',v('S'),'(',v('f'),')'],['看幅度，就是每條路徑的強弱','|',v('h'),'(',v('t'),')|']],'沒有直流資料，所以不能換成阻抗'));
-    this.draw([{id:'t',name:s,color:BLUE,axis:'left',xLabel:'時間 (ns)',yLabel:'幅度',points:pts.filter(q=>q.x>=a&&q.x<=b)}],[],[0,undefined]);return;
+    this.draw([{id:'t',name:s,color:DARK,axis:'left',xLabel:'時間 (ns)',yLabel:'幅度',points:pts.filter(q=>q.x>=a&&q.x<=b)}],[],[0,undefined]);return;
    }
    const [from,to,w]=gate,[a,b]=order(from,to),box=[this.input('保留從',this.start||show(a,4),'ns',x=>{this.start=x.trim()}),this.input('保留到',this.stop||show(b,4),'ns',x=>{this.stop=x.trim()}),this.input('邊緣漸變',this.taper||show(w,3),'ns',x=>{this.taper=x.trim()})],how=steps([['換到時間，只留下選定的一段',v('h','閘'),'(',v('t'),') = ',v('h'),'(',v('t'),') ',v('w'),'(',v('t'),')'],['再換回頻率',v('S','閘'),'(',v('f'),') = FFT ',v('h','閘'),'(',v('t'),')']],'頻帶兩端的誤差比中間大');
    if(!(a<b)||!(w>=0)||2*w>b-a){this.refuse('時間閘設定不對','結束要大於開始，漸變不能超過一半寬度',...head,...box,how);return}

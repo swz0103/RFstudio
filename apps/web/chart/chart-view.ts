@@ -96,7 +96,7 @@ export class ChartView implements Pane{
    ...(on?.kind==='note'?[]:[{label:'改樣式',shortcut:'Ctrl U',run:()=>{if(t)o.details('curves',undefined,t.id);else{o.details('look');if(on)o.follow(on)}}}]),...(t?[{label:'隱藏',run:()=>{h.dispatch({type:'trace-edit',plotId:p.id,traceId:t.id,also:this.others(p,t.id),patch:{hidden:true}})}}]:[]),...(cut?[{label:'刪除'+cut,shortcut:'Del',run:()=>{this.cut(on)}}]:[]),'-',
    ...(near?[{label:'加標記',run:()=>{h.dispatch({type:'marker-add',plotId:p.id,traceId:near.traceId,index:near.index})}}]:[]),...(place?[{label:'看這一列數值',run:()=>o.table(place.id,place.at)}]:[]),...(at&&!t?[{label:'加文字',run:()=>this.note(p,at,e)}]:[]),...(p.kind==='xy'&&!t?[{label:'畫圖形',items:DRAWN.map(([k,name])=>({label:name,run:()=>o.draw(k)})),run:()=>{/* opens beside */}}]:[]),
    ...(p.markers.length>1?[{label:'移除全部標記',run:()=>{const q=structuredClone(p);q.markers=[];h.dispatch({type:'replace',plots:h.plots().map(v=>v.id===p.id?q:v)})}}]:[]),'-',{label:'看全部',shortcut:'Ctrl R',run:()=>seeAll(h,p)},'-',
-   {label:'複製圖片',shortcut:'Ctrl J',run:()=>void this.out.copy(p)},{label:'預覽輸出',run:()=>previewChart(h,this.out,p.id)},{label:'輸出',shortcut:'Ctrl G',run:()=>void this.out.image(p)}],e.clientX,e.clientY,'圖表');
+   {label:'複製圖片',shortcut:'Ctrl J',run:()=>void this.out.copy(p)},{label:'預覽輸出',run:()=>previewChart(h,this.out,p.id)},{label:'輸出',shortcut:'Ctrl G',run:()=>void this.out.image(p)}],e.clientX,e.clientY,'曲線圖');
  }
  private note(p:Plot,at:{x:number;y:number},e:{clientX:number;clientY:number}){typeHere(this.root,{x:e.clientX,y:e.clientY},'圖上的文字','','輸入文字，按 Enter',v=>{if(!v)return;const s=structuredClone(p.settings??defaults());s.notes.push({...at,text:v});this.last={kind:'note',at:s.notes.length-1};this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})})}
  // ---- what was pressed
@@ -127,7 +127,7 @@ export class ChartView implements Pane{
   const h=this.host,text=document.elementsFromPoint(e.clientX,e.clientY).map(n=>n.closest('text')).find(n=>!!n&&this.root.contains(n));if(!text)return false;const r=text.getBoundingClientRect(),axis=text.dataset.axisTitle as 'x'|'left'|'right'|undefined,item=text.closest<SVGElement>('[data-legend] [data-plot-curve]'),turned=r.height>r.width*1.6;
   const at={x:axis==='left'||turned&&r.left<innerWidth/2?r.left:r.left+r.width/2-120,y:turned?r.top+r.height/2-16:r.top+r.height/2-16};
   if(axis){const cfg=p.settings??defaults();typeHere(this.root,at,'軸名稱',cfg.axisTitles?.[axis]??text.textContent??'','清空就自動命名',v=>{const s=structuredClone(cfg),t={...s.axisTitles};if(v)t[axis]=v;else delete t[axis];s.axisTitles=t;h.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})});return true}
-  if(text.closest('[data-plot-edit=title]')){typeHere(this.root,at,'圖表標題',p.title,'標題',title=>{h.dispatch({type:'plot-edit',plotId:p.id,patch:{title}})});return true}
+  if(text.closest('[data-plot-edit=title]')){typeHere(this.root,at,'曲線圖標題',p.title,'標題',title=>{h.dispatch({type:'plot-edit',plotId:p.id,patch:{title}})});return true}
   const t=item&&p.traces.filter(q=>!q.hidden)[Number(item.dataset.plotCurve)];if(t){typeHere(this.root,{x:r.left-6,y:at.y},'曲線名稱',t.name,'曲線名稱',name=>{if(name)h.dispatch({type:'trace-edit',plotId:p.id,traceId:t.id,patch:{name}})});return true}
   return false;
  }

@@ -16,7 +16,7 @@ const pass = n => console.log('PASS', n), plain = t => t.replace(/−/g, '-');
   {
     const p = await open(), win = p.locator('.w-win.on'), cell = (r, c) => win.locator(`td[data-r="${r}"][data-c="${c}"]`), text = async (r, c) => plain(await cell(r, c).innerText()), row = async (r, n) => { const out = []; for (let c = 0; c < n; c++) out.push(await text(r, c)); return out.join(); };
     const keys = async list => { for (const k of list) { await (/^[A-Z]\w+$/.test(k) || k.includes('+') ? p.keyboard.press(k) : p.keyboard.type(k)); await settle(p, 40); } };
-    await go(p, '圖表'); await p.getByRole('button', { name: '新增空白表格', exact: true }).first().click(); await win.locator('.b-table').waitFor(); await cell(0, 0).click();
+    await go(p, '曲線圖'); await p.getByRole('button', { name: '新增空白表格', exact: true }).first().click(); await win.locator('.b-table').waitFor(); await cell(0, 0).click();
     await keys(['1', 'Tab', '2.1', 'Enter', '2', 'Tab', '3.9', 'Enter', '3', 'Tab', '6.2', 'Enter']); assert.deepEqual([await row(0, 2), await row(1, 2), await row(2, 2)], ['1,2.1', '2,3.9', '3,6.2']);
     await cell(0, 1).click(); await keys(['5', 'Enter', '6', 'Enter']); assert.deepEqual([await row(0, 2), await row(1, 2)], ['1,5', '2,6'], 'without Tab the next row begins below');
     // Past the last column: Tab goes on, and the column is there once something is typed.
@@ -32,7 +32,7 @@ const pass = n => console.log('PASS', n), plain = t => t.replace(/−/g, '-');
   {
     const p = await open(), s2p = k => Buffer.from('# GHz S DB R 50\n' + Array.from({ length: 101 }, (_, i) => [1 + i * .1, -10 - k, 0, 12 + k - i * .03, 0, -40, 0, -12, 0].join(' ')).join('\n') + '\n'), files = p.locator('.b-chart button.b-file'), svg = p.locator('.b-stage .b-canvas > svg').first(), legend = async () => (await svg.locator('[data-legend] text').allTextContents()), looks = () => svg.locator('[data-legend] [data-plot-curve]').evaluateAll(g => g.map(n => [n.textContent.trim(), n.querySelector('[stroke]')?.getAttribute('stroke'), n.querySelector('[stroke-dasharray]')?.getAttribute('stroke-dasharray') ?? '']));
     const param = n => p.locator('.b-chart .b-param').getByText(n, { exact: true }), item = n => p.getByRole('menuitem', { name: n, exact: true });
-    await go(p, '圖表'); await p.locator('#file').setInputFiles([0, 1, 2].map(k => ({ name: `amp${k + 1}.s2p`, mimeType: 'text/plain', buffer: s2p(k) }))); await files.nth(2).waitFor(); await svg.waitFor(); await settle(p, 300);
+    await go(p, '曲線圖'); await p.locator('#file').setInputFiles([0, 1, 2].map(k => ({ name: `amp${k + 1}.s2p`, mimeType: 'text/plain', buffer: s2p(k) }))); await files.nth(2).waitFor(); await svg.waitFor(); await settle(p, 300);
     await files.nth(0).click(); await files.nth(1).click({ modifiers: ['Control'] }); await files.nth(2).click({ modifiers: ['Control'] }); assert.equal(await p.locator('.b-chart button.b-file.on').count(), 3); await shot(p, 'j_files');
     const before = await looks(); await param('S22').click(); await settle(p); const after = await looks(); assert.equal(after.length, before.length + 3); assert.equal(await param('S22').getAttribute('aria-pressed'), 'true');
     for (const n of ['amp1', 'amp2', 'amp3']) assert.equal(new Set(after.filter(l => l[0].endsWith(n)).map(l => l[1])).size, 1, 'one colour for a file'); assert.equal(new Set(after.filter(l => l[0].startsWith('S22')).map(l => l[2])).size, 1); assert.equal(new Set(after.map(l => l[0].slice(0, 3) + l[2])).size, 3, 'one dash for a parameter'); await shot(p, 'j_params');
@@ -45,7 +45,7 @@ const pass = n => console.log('PASS', n), plain = t => t.replace(/−/g, '-');
     await p.keyboard.press('Control+z'); await settle(p, 200); assert.equal(await files.count(), 3); assert.equal((await legend()).length, all); await p.keyboard.press('Control+y'); await settle(p, 200); assert.equal(await files.count(), 2); await files.nth(0).click({ button: 'right' }); assert.match((await p.getByRole('menuitem').allInnerTexts()).join(), /移除/); await item('改名').click(); await p.keyboard.press('Escape'); pass('a file that was drawn is removed with its curves, and comes back'); await p.close();
   }
   {
-    const p = await open(), svg = p.locator('.b-stage .b-canvas > svg').first(); await go(p, '圖表'); await p.locator('#file').setInputFiles([{ name: 'power.csv', mimeType: 'text/csv', buffer: Buffer.from('Pin (dBm),Pout (dBm),PAE (%)\n' + Array.from({ length: 20 }, (_, i) => [i, i + 10, i * 2].join()).join('\n') + '\n') }]); for (const n of ['Pout (dBm)', 'PAE (%)']) { await p.locator('.b-chart .b-param').getByText(n, { exact: true }).click(); await settle(p); }
+    const p = await open(), svg = p.locator('.b-stage .b-canvas > svg').first(); await go(p, '曲線圖'); await p.locator('#file').setInputFiles([{ name: 'power.csv', mimeType: 'text/csv', buffer: Buffer.from('Pin (dBm),Pout (dBm),PAE (%)\n' + Array.from({ length: 20 }, (_, i) => [i, i + 10, i * 2].join()).join('\n') + '\n') }]); for (const n of ['Pout (dBm)', 'PAE (%)']) { await p.locator('.b-chart .b-param').getByText(n, { exact: true }).click(); await settle(p); }
     assert.deepEqual([await svg.locator('[data-axis-title="left"]').textContent(), await svg.locator('[data-axis-title="right"]').textContent()], ['Pout (dBm)', 'PAE (%)'], 'another unit has the other axis'); await shot(p, 'j_units'); pass('columns in different units have an axis each'); await p.close();
   }
 
@@ -60,11 +60,11 @@ const pass = n => console.log('PASS', n), plain = t => t.replace(/−/g, '-');
 
   // ---- pages with nothing on them yet, and nothing taken by itself
   {
-    const p = await open(b), drop = p.locator('.b-drop:visible'), file = (name, hz = f => f) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# GHz S RI R 50\n' + Array.from({ length: 40 }, (_, i) => (i + 1) / 4).map(f => [f, Math.cos(-hz(f) * .3), Math.sin(-hz(f) * .3)].join(' ')).join('\n')) });
-    await drop.getByText('拖到這裡').waitFor(); assert.equal(await drop.getByRole('button').count(), 2);
-    await go(p, '分析'); await tool(p, '串接預算').click(); assert.equal(await p.locator('.b-tool-own').getByRole('button', { name: '畫成圖表', exact: true }).count(), 0, 'no button that does nothing');
+    const p = await open(b), blank = p.locator('.b-empty:visible'), drop = p.locator('.b-drop:visible'), file = (name, hz = f => f) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# GHz S RI R 50\n' + Array.from({ length: 40 }, (_, i) => (i + 1) / 4).map(f => [f, Math.cos(-hz(f) * .3), Math.sin(-hz(f) * .3)].join(' ')).join('\n')) });
+    await go(p, '曲線圖'); await blank.getByText('拖到這裡').waitFor(); assert.equal(await blank.getByRole('button').count(), 3);
+    await go(p, '計算'); await tool(p, '系統增益與雜訊').click(); assert.equal(await p.locator('.b-tool-own').getByRole('button', { name: '畫成曲線圖', exact: true }).count(), 0, 'no button that does nothing');
     const chain = p.locator('.b-chain'), wide = await chain.evaluate(e => e.firstElementChild.lastElementChild.getBoundingClientRect().right - e.getBoundingClientRect().left), room = await chain.evaluate(e => e.clientWidth); assert.ok(wide > room * .9, `the parts use the width: ${wide} of ${room}`);
-    await tool(p, '曲線運算').click(); await drop.waitFor(); await p.locator('#file').setInputFiles([{ name: 'v.csv', mimeType: 'text/csv', buffer: Buffer.from('X,Y\n1,2\n2,5\n3,4\n') }]); await go(p, '分析'); assert.ok(await p.locator('.b-ready-file path').getAttribute('d'), 'a table shows its curve'); assert.equal(await p.locator('.b-tool-own .b-form').isVisible(), false);
+    await tool(p, '曲線處理').click(); await drop.waitFor(); await p.locator('#file').setInputFiles([{ name: 'v.csv', mimeType: 'text/csv', buffer: Buffer.from('X,Y\n1,2\n2,5\n3,4\n') }]); await go(p, '計算'); assert.match(await p.locator('.b-ready-file').innerText(), /^v\s+2 欄　3 列$/, 'a file says what is in it'); assert.equal(await p.locator('.b-tool-own .b-form').isVisible(), false);
     await p.locator('#file').setInputFiles([file('open.s1p')]); await settle(p, 300); await go(p, '校正'); await tool(p, '參數萃取').click(); await p.getByRole('heading', { name: '選校正件的量測檔', exact: true }).waitFor(); await settle(p); await p.getByRole('button', { name: '照檔名放好：開路', exact: true }).click(); await drop.waitFor({ state: 'detached' }); assert.equal(await drop.count(), 0); await p.locator('.b-kit').waitFor();
     pass('an empty page says what to do, and files are taken only when asked'); await p.close();
   }

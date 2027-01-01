@@ -1,10 +1,10 @@
 /** Projects used lately, kept in this browser only. A separate database: nothing here can touch the
  * saved workspace, and losing it loses no saved work. */
-export interface RecentProject {id:string;name:string;at:number;picture:string;archive:Blob}
+export interface RecentProject {id:string;name:string;at:number;archive:Blob}
 export const RECENT_LIMIT=5,RECENT_BYTES=40*1024*1024;
 /** Kept as bytes: WebKit sometimes cannot find a stored Blob again. Lists of earlier versions hold Blobs. */
 type Kept=Omit<RecentProject,'archive'>&{archive:ArrayBuffer|Blob};
-const valid=(v:unknown):v is Kept=>{const r=v as Partial<Kept>|null;return !!r&&typeof r.id==='string'&&typeof r.name==='string'&&typeof r.at==='number'&&Number.isFinite(r.at)&&typeof r.picture==='string'&&(r.archive instanceof ArrayBuffer||r.archive instanceof Blob)};
+const valid=(v:unknown):v is Kept=>{const r=v as Partial<Kept>|null;return !!r&&typeof r.id==='string'&&typeof r.name==='string'&&typeof r.at==='number'&&Number.isFinite(r.at)&&(r.archive instanceof ArrayBuffer||r.archive instanceof Blob)};
 /** Newest first; those past the limit are the ones to forget. */
 export function rankRecent<T extends {at:number}>(all:readonly T[]):{keep:T[];drop:T[]}{const s=[...all].sort((a,b)=>b.at-a.at);return {keep:s.slice(0,RECENT_LIMIT),drop:s.slice(RECENT_LIMIT)}}
 async function run<T>(mode:IDBTransactionMode,work:(st:IDBObjectStore)=>IDBRequest<T>|void):Promise<T|undefined>{

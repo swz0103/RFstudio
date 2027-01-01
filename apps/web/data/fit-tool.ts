@@ -14,12 +14,12 @@ import {CurvePick,opt,type PickedCurve as Curve} from './curve-pick';
 import {columnTrace,newPlot,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {joinChart} from '../rf/to-chart';
-import {BLUE,RED,number,ORANGE,plain,show,ToolFrame} from '../rf/frame';
+import {DARK,RED,number,ORANGE,plain,show,ToolFrame} from '../rf/frame';
 import {kept} from '../rf/kept';
 import {mathParts} from './math';
 /** Any curve to any formula: parameters with their errors, for one file or for every file alike. */
 export class FitTool extends ToolFrame{
- private readonly keep=kept('fit','曲線擬合的設定',{model:'line',formula:'a + b*x'});private readonly pick=new CurvePick(this.host);
+ private readonly keep=kept('fit','公式擬合的設定',{model:'line',formula:'a + b*x'});private readonly pick=new CurvePick(this.host);
  private from=NaN;private to=NaN;private start:Record<string,string>={};private view:'fit'|'rest'='fit';private many=false;private readonly table=el('div','b-fit-files');
  constructor(host:BenchHost,protected readonly chart:()=>void){super(host,chart);this.pick.ask=()=>this.ask(this.pick);this.main.append(this.table)}
  private readonly reach={get:():[number,number]=>[this.from,this.to],set:(from:number,to:number)=>{this.from=from;this.to=to;this.render()}};
@@ -49,12 +49,12 @@ export class FitTool extends ToolFrame{
   this.figure.reach=this.reach;if(typeof c==='string'||!r){this.title('還不能擬合',why);refill(this.table);refill(this.form,...data,written()??'');this.draw(typeof c==='string'?[]:[{id:'d',name:'數據',color:ORANGE,axis:'left',xLabel:c.x,yLabel:c.y,display:'points',points:c.points}]);return}
   const {fit,used}=r,good=fit.converged&&!fit.degenerate,r2=fit.r2===null?'':`R² ${fit.r2>.9999?fit.r2.toFixed(6):show(fit.r2)}`,rows=fit.parameters.map(p=>this.parameter(p.name,p.value,p.error));
   this.title(good?(PRESETS.find(p=>p[0]===state.model)?.[1]??'自訂公式')+'擬合':fit.converged?'這些參數分不開':'還沒收斂',good?`${r2}　殘差 ${show(fit.rmse,3)}　${fit.count} 點`:fit.converged?'不同的參數組合算出一樣的曲線；請少用一個參數':'下面是目前找到最好的一組；請填起始值，或縮小 X 範圍',
-   act('加到圖表',()=>void this.add(s,c,r!),'b-primary'));
+   act('加到曲線圖',()=>void this.add(s,c,r!),'b-primary'));
   refill(this.form,...data,written()??'',el('p','b-opt-head','參數'),...rows,...(state.model==='custom'||!good?[el('p','b-opt-head','起始值'),...fit.parameters.map(p=>opt(p.name,(()=>{const i=entry('起始值 '+p.name,this.start[p.name]??'',t=>{this.start[p.name]=t;this.render()},true);i.placeholder='自動';return i})()))]:[]),
    steps([['找出讓差距平方和最小的參數','min Σ ( ',v('y'),' − ',v('f'),'(',v('x'),') )',el('sup','','2')],['誤差由殘差和曲線斜率推得',v('σ','','2'),' = ',v('s','','2'),' ( ',v('J','','T'),v('J'),' )',el('sup','','−1')]]),
    el('div','b-seg',...([['fit','曲線'],['rest','殘差']] as const).map(([k,t])=>{const b=act(t,()=>{this.view=k;this.render()},'b-seg-item');b.setAttribute('aria-pressed',String(k===this.view));return b})));
   const dots=(points:Point[],yLabel:string)=>({id:'d',name:'數據',color:ORANGE,axis:'left' as const,xLabel:c.x,yLabel,display:points.length>10000?'line' as const:'points' as const,pointSize:points.length>300?2:3,points});
-  if(this.view==='rest')this.draw([dots(used.map(p=>({x:p.x,y:p.y-fit.at(p.x)})),'殘差')],[],[undefined,undefined],[0]);else this.draw([dots(c.points,c.y),{id:'f',name:'擬合',color:BLUE,width:2,axis:'left',xLabel:c.x,yLabel:c.y,points:this.smooth(used,fit)}]);
+  if(this.view==='rest')this.draw([dots(used.map(p=>({x:p.x,y:p.y-fit.at(p.x)})),'殘差')],[],[undefined,undefined],[0]);else this.draw([dots(c.points,c.y),{id:'f',name:'擬合',color:DARK,width:2,axis:'left',xLabel:c.x,yLabel:c.y,points:this.smooth(used,fit)}]);
   this.files2(s,fit);
  }
  private smooth(used:readonly Point[],fit:FitResult):Point[]{let lo=Infinity,hi=-Infinity;for(const p of used){lo=Math.min(lo,p.x);hi=Math.max(hi,p.x)}return Array.from({length:401},(_,i)=>{const x=lo+(hi-lo)*i/400;return {x,y:fit.at(x)}})}
@@ -63,12 +63,12 @@ export class FitTool extends ToolFrame{
  private files2(now:Source,first:FitResult){
   const mates=this.host.sources().filter(q=>q.id!==now.id&&!!this.host.parsed(q.id)?.net===!!this.host.parsed(now.id)?.net);
   if(!mates.length){refill(this.table);return}
-  if(!this.many){refill(this.table,act(`其他 ${mates.length} 個檔案也照樣擬合`,()=>{this.many=true;this.render()},'b-link b-blue'));return}
+  if(!this.many){refill(this.table,act(`其他 ${mates.length} 個檔案也照樣擬合`,()=>{this.many=true;this.render()},'b-link b-accent'));return}
   const label=(typeof this.curve(now)==='string'?null:this.curve(now) as Curve)!,names=first.parameters.map(p=>p.name),rows=[now,...mates].map(q=>{if(q.id===now.id)return {q,fit:first,why:''};const c=this.curve(q);if(typeof c==='string')return {q,why:c};if(c.y!==label.y||c.x!==label.x)return {q,why:'欄位不同'};try{return {q,fit:this.solve(c).fit,why:''}}catch(e){return {q,why:plain(e,'算不出來')}}});
   const t=el('table','',el('thead','',el('tr','',el('th','','檔案'),...names.map(n=>el('th','',n)),el('th','','R²')))),b=el('tbody');t.append(b);
   for(const {q,fit,why} of rows){const tr=el('tr',q.id===now.id?'on':'',el('td','',act(shortName(q),()=>{this.pick.file=q.id;this.render()})));if(fit)tr.append(...fit.parameters.map(p=>el('td','',show(p.value,5),el('small','',p.error===null?'':' ± '+show(p.error,2)))),el('td','',fit.converged&&!fit.degenerate?show(fit.r2??undefined,5):'未收斂'));else{const td=el('td','',why);td.colSpan=names.length+1;tr.append(td)}b.append(tr)}
   const head=['檔案',...names.flatMap(n=>[n,n+' 誤差']),'R²','點數'],line=(q:Source,fit:FitResult)=>[shortName(q),...fit.parameters.flatMap(p=>[p.value,p.error]),fit.r2,fit.count];
-  refill(this.table,el('div','b-fit-head',act('收起',()=>{this.many=false;this.render()}),act('輸出表格',()=>this.csv('擬合結果.csv',[head,...rows.map(({q,fit,why})=>fit?line(q,fit).map(v=>v??''):[shortName(q),why])]),'b-link b-blue'),act('做成專案表格',()=>void this.keepTable('擬合結果',{columns:head,rows:rows.flatMap(({q,fit})=>fit?[line(q,fit)]:[])}),'b-link b-blue')),el('div','b-fit-scroll',t));
+  refill(this.table,el('div','b-fit-head',act('收起',()=>{this.many=false;this.render()}),act('輸出表格',()=>this.csv('擬合結果.csv',[head,...rows.map(({q,fit,why})=>fit?line(q,fit).map(v=>v??''):[shortName(q),why])]),'b-link b-accent'),act('做成專案表格',()=>void this.keepTable('擬合結果',{columns:head,rows:rows.flatMap(({q,fit})=>fit?[line(q,fit)]:[])}),'b-link b-accent')),el('div','b-fit-scroll',t));
  }
  /** The fitted numbers become a file of the project, so the chart can be opened, edited and saved like any other. */
  private async add(s:Source,c:Curve,r:{fit:FitResult;used:Point[]}){
@@ -76,7 +76,7 @@ export class FitTool extends ToolFrame{
   if(new Set(head).size!==4){this.host.report('欄名不能叫「擬合」或「殘差」');return}
   const id=await this.addTable(shortName(s)+' 擬合',{columns:head,rows:fitRows(r)},{...this.work,a:this.pick.from(s)}),file=this.host.sources().find(q=>q.id===id);if(!file)return;
   if(this.into){try{if(joinChart(this.host,this.into,q=>[{trace:{...columnTrace(this.host,q,file,0,0,2,`擬合 ${shortName(s)}`),color:RED},x:c.x,y:c.y}]))this.chart()}catch(e){this.host.report((e as Error).message)}return}
-  const p=newPlot(this.host,'xy',shortName(s)+' 擬合');p.traces.push({...columnTrace(this.host,p,file,0,0,1,'數據'),display:r.used.length>10000?'line':'points',color:ORANGE});p.traces.push({...columnTrace(this.host,p,file,0,0,2,'擬合'),color:BLUE});p.settings??=benchPlotSettings();p.settings.axisTitles={...p.settings.axisTitles,left:c.y};
+  const p=newPlot(this.host,'xy',shortName(s)+' 擬合');p.traces.push({...columnTrace(this.host,p,file,0,0,1,'數據'),display:r.used.length>10000?'line':'points',color:ORANGE});p.traces.push({...columnTrace(this.host,p,file,0,0,2,'擬合'),color:DARK});p.settings??=benchPlotSettings();p.settings.axisTitles={...p.settings.axisTitles,left:c.y};
   if(this.host.dispatch({type:'add',plot:p},p.id))this.chart();
  }
 }

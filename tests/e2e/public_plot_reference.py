@@ -103,7 +103,7 @@ def verify_path(svg,color,x,y,mode="xy",*,independent_rf=True):
     return error
 def style(page,tab):
     page.locator('.w-stat .b-tab[data-k^="p:"]').last.click()
-    if not page.locator('.b-chart .b-props').is_visible():page.get_by_role('button',name='圖表細節',exact=True).click()
+    if not page.locator('.b-chart .b-props').is_visible():page.get_by_role('button',name='曲線圖細節',exact=True).click()
     panel=page.locator('.b-chart .b-props');panel.locator('.b-props-head').get_by_text(tab,exact=True).click()
     return panel
 def drawn(page):
@@ -144,7 +144,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         numeric(s[:,0]*1e9,n.f,atol=1e-3,rtol=1e-15)
         numeric((s[:,1::2]+1j*s[:,2::2]).reshape(n.s.shape),n.s,atol=1e-12,rtol=1e-10)
         # A new product draws the first curves by itself; one is kept and pointed at every quantity.
-        go(p,'圖表');panel=style(p,'曲線')
+        go(p,'曲線圖');panel=style(p,'曲線')
         while p.locator(".w-win .b-canvas [data-plot-curve] path:not([data-legend] *)").count()>1:panel.get_by_role('button',name='移除這條',exact=True).click()
         # Reflection for Smith; transmission for XY except one-port.
         i,j=(1,0) if ports>1 else (0,0)
@@ -194,7 +194,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         trace=chart(p)["traces"][0]
         reflection=n.s[:,0,0]
         for kind in ("smith","polar"):
-            style(p,'外觀').get_by_label("圖表類型",exact=True).locator(f'[data-v="{kind}"]').click()
+            style(p,'外觀').get_by_label("曲線圖類型",exact=True).locator(f'[data-v="{kind}"]').click()
             table=csv_curve(p)
             numeric([number(r[0]) for r in table[1:]],reflection.real)
             numeric([number(r[1]) for r in table[1:]],reflection.imag)
@@ -225,7 +225,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         binary,before=saved(p)
         p.goto('about:blank');p.goto(PAGE);p.locator("#project").set_input_files({"name":"roundtrip.rfproject","mimeType":"application/octet-stream","buffer":binary})
         p.wait_for_function("() => document.querySelector('#status').textContent.includes('檔案沒有損壞') && !document.querySelector('#bench').inert")
-        go(p,'圖表');again,after=saved(p);assert after==before and again==binary,'binary roundtrip not byte-exact'
+        go(p,'曲線圖');again,after=saved(p);assert after==before and again==binary,'binary roundtrip not byte-exact'
         panel=style(p,'檔案');panel.get_by_label('檔案格式',exact=True).select_option('svg')
         assert download(p,panel.get_by_role('button',name='輸出',exact=True))==svg,'SVG roundtrip not byte-exact'
         assert not errors,errors

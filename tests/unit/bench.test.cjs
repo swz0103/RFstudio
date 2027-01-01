@@ -59,10 +59,8 @@ test('the product is one complete file and loads nothing from the network',()=>{
  assert.ok(!/(src|href)="https?:/.test(product.slice(0,product.indexOf('<script'))),'nothing is loaded from the network');
 });
 
-test('recent projects: newest five, plain dates, a small picture without words',()=>{
- const {rankRecent}=require('../../build/packages/platform/recent-projects.js'),{when,projectPicture,thumbnail}=require('../../build/apps/web/recent.js');
+test('recent projects: newest five, plain dates',()=>{
+ const {rankRecent}=require('../../build/packages/platform/recent-projects.js'),{when}=require('../../build/apps/web/recent.js');
  const r=rankRecent([3,9,1,7,5,8,2].map(at=>({at})));assert.deepEqual(r.keep.map(x=>x.at),[9,8,7,5,3]);assert.deepEqual(r.drop.map(x=>x.at),[2,1]);
  const now=new Date(2026,0,2,15,5).getTime();assert.match(when(new Date(2026,0,2,9,30).getTime(),now),/^今天 09:30$/);assert.equal(when(new Date(2026,0,1,23,59).getTime(),now),'昨天');assert.equal(when(new Date(2025,11,30).getTime(),now),'2025/12/30');
- const p=plot(benchPlotSettings()),before=structuredClone(p);for(const kind of ['xy','smith']){const svg=projectPicture({...p,kind},[curve('a','A')]);assert.match(svg,/^<svg/);assert.match(svg,/<text/);const small=thumbnail(svg);assert.match(small,/text,\[data-legend\]\{display:none\}/);assert.equal(/viewBox="([^"]*)"/.exec(small)[1],/data-plot="([^"]*)"/.exec(svg)[1])}
- assert.deepEqual(p,before);assert.equal(projectPicture(undefined,[]),'');
 });

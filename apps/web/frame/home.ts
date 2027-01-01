@@ -1,51 +1,47 @@
 import type {RecentProject} from '../../../packages/platform/recent-projects';
-import {act,el,press,refill} from '../dom';
-import {dropPlace} from '../drop-place';
+import {act,el,iconAct,press,refill} from '../dom';
 import type {BenchHost} from '../host';
+import {pageOf} from '../landing';
 import {openContextMenu} from '../menu';
-import {thumbnail,when} from '../recent';
+import {when} from '../recent';
+import {TOOLS} from '../tools-page';
 import {icon} from './icons';
-/** File page: what can be done with projects, those used lately, and a look at the one chosen. One press looks, two open. */
+import {startPicture} from './start-pictures';
+/** Where work can begin. */
+export type Start='diagram'|'xy'|'smith'|'table'|'cal'|'demo';
+const STARTS:readonly (readonly [Start,string,string])[]=[['diagram','方塊圖','receiver'],['xy','直角座標','xy'],['smith','史密斯圖','smith'],['table','空白表格','table'],['cal','校正','cal'],['demo','示範資料','demo']];
+/** What a project was last worked on, as a picture and a name. */
+const KINDS={cal:['cal','校正'],chart:['chart','曲線圖'],analysis:['analysis','計算'],diagram:['diagram','方塊圖']} as const;
+/** First page: what can be started, the tools by what they are for, and the projects used lately. It does not ask for files. */
 export class HomePage{
- readonly root=el('section','b-page w-home');private readonly side=el('aside','');private readonly list=el('div','w-lst');private readonly head=el('h2','','最近');private readonly look=el('div','w-pre');private stored=false;private recent:RecentProject[]=[];private chosen='';private shape='';private readonly pictures=new Map<string,string>();
- constructor(private readonly host:BenchHost,/** Back to the open project. */private readonly back:()=>void,blank:()=>void,draw:()=>void,about:()=>void){
-  const p=host.project,item=(i:string,text:string,run:()=>void)=>{const b=act('',run,'w-do');b.append(icon(i),el('span','',text));return b};
-  this.side.append(item('open','開啟專案',()=>void p.open()),item('imp','匯入量測檔',()=>press('file')),item('data','新增空白表格',blank),item('diagram','畫方塊圖',draw),item('demo','示範資料',()=>void p.demo()),el('hr'),item('save','儲存',()=>void p.write()),item('copy','另存新檔',()=>void p.write(true)),el('hr'),item('key','關於',about));
-  this.list.setAttribute('role','listbox');this.list.setAttribute('aria-label','最近的專案');this.list.onkeydown=e=>this.key(e);
-  this.root.append(this.side,el('div','w-mid',this.head,this.list),this.look);
+ readonly root=el('section','b-page w-home');private readonly list=el('div','w-lst');private stored=false;private recent:RecentProject[]=[];private shape='';
+ constructor(private readonly host:BenchHost,/** Back to the open project. */private readonly back:()=>void,start:(what:Start)=>void,tool:(name:string)=>void,about:()=>void){
+  const p=host.project,item=(i:string,text:string,run:()=>void)=>{const b=act('',run,'w-do');b.append(icon(i),el('span','',text));return b},tile=([what,text,pic]:typeof STARTS[number])=>{const b=act('',()=>start(what),'w-start');b.append(el('span','',startPicture(pic)),text);return b};
+  const side=el('aside','',item('open','開啟專案',()=>void p.open()),item('imp','匯入檔案',()=>press('file')),el('hr'),item('save','儲存',()=>void p.write()),item('copy','另存新檔',()=>void p.write(true)),el('hr'),item('key','關於',about));
+  const tools=TOOLS.map(([name,list])=>el('div','',el('h3','',name),...list.map(t=>act(t,()=>tool(t),'w-tool'))));
+  this.list.setAttribute('role','list');this.list.setAttribute('aria-label','最近的專案');this.list.onkeydown=e=>this.key(e);
+  this.root.append(side,el('div','w-mid',el('h2','','開始新的'),el('div','w-starts',...STARTS.map(tile)),el('div','w-two',el('section','',el('h2','','計算工具'),el('div','w-tools',...tools)),el('section','',el('h2','','最近的專案'),this.list))));
   host.hasStored().then(v=>{this.stored=v;this.shape='';this.update()},()=>{});void this.refresh();
  }
  /** Read the list again; called when the page is shown and when a project was stored. */
  async refresh(){try{this.recent=await this.host.recent.list();this.update()}catch{/* the list is a convenience */}}
  update(){
-  const now=this.host.recent.current(),shape=JSON.stringify([now,this.stored,this.recent.map(r=>[r.id,r.at,r.name,r.picture?.length])]);if(shape===this.shape)return;this.shape=shape;
-  if(!this.recent.some(r=>r.id===this.chosen))this.chosen=this.recent[0]?.id??'';
-  const some=this.recent.length>0;this.head.hidden=!some;this.list.classList.toggle('none',!some);if(some)this.list.setAttribute('role','listbox');else this.list.removeAttribute('role');
-  if(some)refill(this.list,...this.recent.map(r=>this.row(r)));
-  else refill(this.list,dropPlace('把量測檔或專案檔拖到這裡','S 參數、CSV、XLSX 都可以',this.stored?act('繼續上次的工作',()=>void this.host.project.restore(),'b-link b-blue'):null,act('看示範',()=>void this.host.project.demo(),'b-link b-blue'),act('選量測檔',()=>press('file'),'b-primary')));
-  this.preview();
+  const now=this.host.recent.current(),shape=JSON.stringify([now,this.stored,this.recent.map(r=>[r.id,r.at,r.name,pageOf(r.id)])]);if(shape===this.shape)return;this.shape=shape;
+  const held=document.activeElement instanceof HTMLElement&&this.list.contains(document.activeElement)?document.activeElement.closest<HTMLElement>('.w-item')?.dataset.id:undefined;
+  if(this.recent.length)refill(this.list,...this.recent.map(r=>this.row(r)));
+  else refill(this.list,el('p','b-note','還沒有專案'),...(this.stored?[act('繼續上次的工作',()=>void this.host.project.restore(),'b-link b-accent')]:[]));
+  if(held)this.list.querySelector<HTMLElement>(`[data-id="${CSS.escape(held)}"] .w-open`)?.focus();
  }
  private open(r:RecentProject){if(r.id===this.host.recent.current())this.back();else void this.host.recent.open(r)}
  private forget(r:RecentProject){void this.host.recent.forget(r.id).then(()=>this.refresh())}
- private pick(r:RecentProject){this.chosen=r.id;for(const b of Array.from(this.list.children) as HTMLElement[]){const on=b.dataset.id===r.id;b.classList.toggle('on',on);b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1}this.preview()}
- private picture(r:RecentProject,small=false):Node{
-  if(!r.picture)return el('span','w-nop',icon('file'));
-  // An image, not markup: a stored picture can never run anything.
-  const img=el('img'),svg=small?thumbnail(r.picture):r.picture;img.alt='';let url=this.pictures.get(svg);if(!url)this.pictures.set(svg,url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));img.src=url;return img;
- }
- private time(r:RecentProject){return r.id===this.host.recent.current()?'使用中':when(r.at)}
  private row(r:RecentProject){
-  const on=r.id===this.chosen,b=act('',()=>this.pick(r),'w-item'+(on?' on':''));b.dataset.id=r.id;b.setAttribute('role','option');b.setAttribute('aria-label',r.name);b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;b.title='點一下預覽，連按兩下開啟';
-  b.append(el('span','th',this.picture(r,true)),el('b','',r.name),el('time','',this.time(r)));b.ondblclick=()=>this.open(r);
-  b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();this.pick(r);openContextMenu([{label:'開啟',shortcut:'Enter',run:()=>this.open(r)},'-',{label:'從清單移除',shortcut:'Del',run:()=>this.forget(r)}],e.clientX,e.clientY,r.name)};return b;
+  const kind=KINDS[pageOf(r.id)??'chart'],open=act('',()=>this.open(r),'w-open'),n=el('div','w-item',open,iconAct('close','從清單移除 '+r.name,()=>this.forget(r)));n.dataset.id=r.id;n.setAttribute('role','listitem');
+  open.append(icon(kind[0]),el('span','',el('b','',r.name),el('small','',kind[1])),el('time','',r.id===this.host.recent.current()?'使用中':when(r.at)));open.title=r.name;
+  n.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();openContextMenu([{label:'開啟',shortcut:'Enter',run:()=>this.open(r)},'-',{label:'從清單移除',shortcut:'Del',run:()=>this.forget(r)}],e.clientX,e.clientY,r.name)};return n;
  }
  private key(e:KeyboardEvent){
-  const i=this.recent.findIndex(r=>r.id===this.chosen),r=this.recent[i];if(!r)return;
-  if(e.key==='Enter'){e.preventDefault();this.open(r)}else if(e.key==='Delete'){e.preventDefault();this.forget(r)}
-  else{const to=e.key==='ArrowDown'?i+1:e.key==='ArrowUp'?i-1:e.key==='Home'?0:e.key==='End'?this.recent.length-1:-1,n=this.recent[to];if(!n||to===i)return;e.preventDefault();this.pick(n);(this.list.children[to] as HTMLElement).focus()}
- }
- private preview(){
-  const r=this.recent.find(q=>q.id===this.chosen);this.look.hidden=!r;if(!r)return;
-  refill(this.look,el('div','pic',this.picture(r)),el('div','a',el('div','',el('b','',r.name),el('time','',this.time(r))),act('開啟',()=>this.open(r),'b-primary')),act('從清單移除',()=>this.forget(r)));
+  const rows=Array.from(this.list.querySelectorAll<HTMLElement>('.w-open')),i=rows.indexOf(e.target as HTMLElement),r=this.recent[i];if(!r)return;
+  if(e.key==='Delete'){e.preventDefault();this.forget(r)}
+  else{const to=e.key==='ArrowDown'?i+1:e.key==='ArrowUp'?i-1:e.key==='Home'?0:e.key==='End'?rows.length-1:-1,n=rows[to];if(!n||to===i)return;e.preventDefault();n.focus()}
  }
 }

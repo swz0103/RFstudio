@@ -15,7 +15,7 @@ function stamp(d=new Date()):string{const z=-d.getTimezoneOffset(),a=Math.abs(z)
 const mark=(f:ReportFile)=>f.sha256?el('p','rp-mark','檔案 SHA-256　'+f.sha256):null;
 const table=(head:readonly string[],rows:readonly {readonly state:State;readonly cells:readonly string[]}[],at:number)=>el('table','',el('thead','',el('tr','',...head.map(t=>el('th','',t)))),el('tbody','',...rows.map(r=>el('tr','',...r.cells.map((t,i)=>el('td',i===at?r.state:'',t))))));
 const facts=(list:readonly (readonly [string,string])[])=>el('dl','',...list.filter(([,v])=>v).flatMap(([k,v])=>[el('dt','',k),el('dd','',v)]));
-const top=(title:string,state:State,head:string)=>el('header','',el('div','',el('span','rp-kind','規格判定報告'),el('h1','',title)),el('div','rp-badge '+state,el('b','',WORD[state]),el('span','',head)));
+const top=(title:string,state:State,head:string)=>el('header','',el('div','',el('span','rp-kind','規格檢查報告'),el('h1','',title)),el('div','rp-badge '+state,el('b','',WORD[state]),el('span','',head)));
 const sign=()=>el('div','rp-sign',...['測試','核准','日期'].map(t=>el('div','',el('span','',t))));
 /** Worst answer of several files. */
 export const worst=(all:readonly State[]):State=>all.includes('fail')?'fail':all.every(s=>s==='pass')?'pass':'partial';
@@ -34,8 +34,8 @@ const PAPER='@page{size:A4;margin:12mm 14mm}.b-print .rp-page{break-after:page}.
 /** The report as it will be printed, with the few words a person adds. */
 export function openReport(o:{words:ReportWords;pages(words:ReportWords):HTMLElement[];name(words:ReportWords):string;save(words:ReportWords):void;numbers():void}){
  if(document.querySelector('dialog[open]'))return;
- const d=el('dialog','w-keys w-report'),shut=act('',()=>d.close(),'b-icon','關閉'),view=el('div','rp-view'),words={...o.words},draw=()=>refill(view,...o.pages(words));shut.append(icon('x'));d.setAttribute('aria-label','規格判定報告');
+ const d=el('dialog','w-keys w-report'),shut=act('',()=>d.close(),'b-icon','關閉'),view=el('div','rp-view'),words={...o.words},draw=()=>refill(view,...o.pages(words));shut.append(icon('x'));d.setAttribute('aria-label','規格檢查報告');
  const field=(name:string,key:keyof ReportWords,hint:string)=>{const i=entry(name,words[key],v=>{words[key]=v.trim();o.save({...words});draw()});i.placeholder=hint;return el('label','',el('span','',name),i)};
- d.append(el('header','',el('h2','','規格判定報告'),shut),el('div','rp-tools',field('標題','title','料號或序號'),field('測試者','operator','姓名'),field('備註','note','治具、溫度、偏壓'),el('div','b-actions',act('輸出數值',o.numbers),act('存成 PDF',()=>printSheets(o.name(words),PAPER,o.pages(words)),'b-primary'))),view);
+ d.append(el('header','',el('h2','','規格檢查報告'),shut),el('div','rp-tools',field('標題','title','料號或序號'),field('測試者','operator','姓名'),field('備註','note','治具、溫度、偏壓'),el('div','b-actions',act('輸出數值',o.numbers),act('存成 PDF',()=>printSheets(o.name(words),PAPER,o.pages(words)),'b-primary'))),view);
  draw();d.onclick=e=>{if(e.target===d)d.close()};d.onclose=()=>d.remove();byId('bench').append(d);d.showModal();
 }

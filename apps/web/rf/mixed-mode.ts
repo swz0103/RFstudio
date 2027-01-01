@@ -22,7 +22,7 @@ export class MixedModeTool extends NetworkTool{
   catch(e){this.refuse('換不成差模與共模',plain(e,'請換一個檔案'),this.fileRow(this.why,f));return}
   // The file for the project holds what a chart needs; the exported one keeps the exact complex values.
   const all=MODES.flatMap((_,i)=>MODES.map((_,j)=>[i,j] as const)),table=()=>([['頻率 (GHz)',...all.map(([i,j])=>name(i,j)+' (dB)')],...mixed.map(r=>[r.hz/1e9,...all.map(([i,j])=>r.s?20*Math.log10(Math.max(Math.hypot(r.s[i][j].re,r.s[i][j].im),1e-15)):'')])] as (string|number)[][]).map(r=>r.map(csvCell).join(',')).join('\r\n');
-  this.title('差模與共模',this.lost(mixed)||`${text}　差模 ${show(2*z0)} Ω，共模 ${show(z0/2)} Ω`,this.keep(base+'_差模共模.csv',table),act('輸出重排的 S4P',()=>this.write(base+'_重排.s4p',()=>this.touchstone(single,4,z0,`埠序 ${ports.join(':')}`)),'b-link'),
+  this.title('差動 S 參數',this.lost(mixed)||`${text}　差模 ${show(2*z0)} Ω，共模 ${show(z0/2)} Ω`,this.keep(base+'_差模共模.csv',table),act('輸出重排的 S4P',()=>this.write(base+'_重排.s4p',()=>this.touchstone(single,4,z0,`埠序 ${ports.join(':')}`)),'b-link'),
    act('輸出數值',()=>this.csv(base+'_差模共模.csv',[['頻率 (Hz)',...all.flatMap(([i,j])=>[name(i,j)+' 實部',name(i,j)+' 虛部'])],...mixed.map(r=>[r.hz,...all.flatMap(([i,j]):(string|number)[]=>r.s?[r.s[i][j].re,r.s[i][j].im]:['',''])])]),'b-primary'));
   refill(this.form,this.fileRow(this.why,f),el('p','b-opt-head','實際接線'),...pairs,el('p','b-opt-head','顯示'),this.chips(all.map(([i,j])=>[`${i},${j}`,name(i,j)] as const),this.shown,4),
    steps([['兩條線相減是差模，相加是共模',v('a','d'),' = ',frac([v('a','+'),' − ',v('a','−')],['√2']),' ,  ',v('a','c'),' = ',frac([v('a','+'),' + ',v('a','−')],['√2'])],['整個矩陣一起換',v('S','差共模'),' = ',v('M'),v('S'),v('M','','T')]],'d 是差模，c 是共模；1 在左，2 在右'));

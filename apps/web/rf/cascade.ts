@@ -5,7 +5,7 @@ import {reorderFourPort} from '../../../packages/rf-core/network-matrix';
 import {act,el,refill} from '../dom';
 import {steps,v} from '../cal/formulas';
 import {shortName} from '../files';
-import {BLUE,GREEN,number,ORANGE,plain,RED,show,type NetFile} from './frame';
+import {DARK,GREEN,number,ORANGE,plain,RED,show,type NetFile} from './frame';
 import {asNetwork,floor,GREY,netValues,NetworkTool,PURPLE,QUANTITIES,rowValues,sName,trace,type Quantity,type Row} from './network-tool';
 const same=(a:NetworkView,b:NetworkView)=>a.ports!==b.ports?'埠數不同':a.z0[0].re!==b.z0[0].re?'參考阻抗不同':a.freqHz.length!==b.freqHz.length||Array.from(a.freqHz).some((f,k)=>f!==b.freqHz.at(k))?'頻率點不同':undefined;
 /** Networks one after another. */
@@ -17,12 +17,12 @@ export class CascadeTool extends NetworkTool{
   const f=this.file(this.why);if(!f){this.empty('放要串接的 S2P 進來','依序接起來，算出整條的特性');return}
   const n=f.net,p=n.ports,fits=(g:NetFile)=>this.why(g)??same(n,g.net),keys=Array.from({length:this.count-1},(_,i)=>'n'+(i+2)),others=keys.map(k=>this.other(k,fits));
   const first=this.fileRow(this.why,f);first.querySelector('.b-slot-label')!.textContent='第 1 段';
-  const form:HTMLElement[]=[first,...keys.map((k,i)=>this.otherRow(k,`第 ${i+2} 段`,fits)),el('div','b-form-links',this.count<8?act('加一段',()=>{this.count++;this.render()},'b-link b-blue'):null,this.count>2?act('拿掉最後一段',()=>{this.put('n'+this.count,'');this.count--;this.render()},'b-link'):null),...(p===4?[this.option('四埠接法',[['12','1、2 左，3、4 右'],['13','1、3 左，2、4 右']] as const,this.order,o=>{this.order=o})]:[])];
+  const form:HTMLElement[]=[first,...keys.map((k,i)=>this.otherRow(k,`第 ${i+2} 段`,fits)),el('div','b-form-links',this.count<8?act('加一段',()=>{this.count++;this.render()},'b-link b-accent'):null,this.count>2?act('拿掉最後一段',()=>{this.put('n'+this.count,'');this.count--;this.render()},'b-link'):null),...(p===4?[this.option('四埠接法',[['12','1、2 左，3、4 右'],['13','1、3 左，2、4 右']] as const,this.order,o=>{this.order=o})]:[])];
   const chain=[f,...others.flatMap(o=>o?[o]:[])];
   if(chain.length<this.count){this.refuse(`還差 ${this.count-chain.length} 個檔案`,'每一段的埠數、頻率點和參考阻抗要相同',...form);return}
   let rows:Row[];
   try{rows=this.once([...chain.map(c=>c.source.id),this.order].join('|'),()=>this.join(chain.map(c=>c.net)))}catch(e){this.refuse('接不起來',plain(e,'請檢查每一段的檔案'),...form);return}
-  const names=chain.map(c=>shortName(c.source)),z0=n.z0[0].re,colors=[BLUE,GREEN,PURPLE,GREY];
+  const names=chain.map(c=>shortName(c.source)),z0=n.z0[0].re,colors=[DARK,GREEN,PURPLE,GREY];
   this.title(names.length>3?`${names.length} 段串接`:names.join(' → '),this.lost(rows)||'左邊的第 2 埠接右邊的第 1 埠'.replace('第 2 埠',p===4?'右側':'第 2 埠').replace('第 1 埠',p===4?'左側':'第 1 埠'),...this.results(`串接_${names.length}段.s${p}p`,()=>this.touchstone(rows,p,z0,`串接：${names.join(' > ')}`),`S${p}P`));
   refill(this.form,...form,el('p','b-opt-head','顯示'),this.portChips(p,this.shown),this.views(QUANTITIES,this.view,q=>{this.view=q}),steps([['每一段換成傳輸矩陣，依序相乘',v('T','全部'),' = ',v('T','1'),v('T','2'),' … ']],'乘完再換回 S 參數'));
   const key=[...this.shown];

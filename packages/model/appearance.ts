@@ -88,10 +88,10 @@ function validateAxes(v:unknown){
  }
 }
 const copyAxes=(v:NonNullable<Appearance['axes']>):NonNullable<Appearance['axes']>=>{const line=({on,color,width,dash}:GridLine)=>({on,color,width,dash});return Object.fromEntries((['x','left','right'] as const).flatMap(k=>{const s=v[k];return s?[[k,{...(s.major?{major:s.major}:{}),...(s.minor?{minor:s.minor}:{}),...(s.grid?{grid:line(s.grid)}:{}),...(s.minorGrid?{minorGrid:line(s.minorGrid)}:{})}]]:[]}))};
-export function appearancePreset(name:AppearancePreset):Appearance{if(!presetNames.includes(name))throw Error('圖表模板錯誤');return {...presets[name]};}
+export function appearancePreset(name:AppearancePreset):Appearance{if(!presetNames.includes(name))throw Error('曲線圖模板錯誤');return {...presets[name]};}
 export function validateAppearance(raw:unknown):asserts raw is Appearance{
  const a=raw as Partial<Appearance>|null;
- if(!a||![a.background,a.textColor,a.gridColor,a.axisColor].every(v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))||!isChartFont(a.font)||a.textFont!==undefined&&!isChartFont(a.textFont)||!Number.isInteger(a.fontSize)||a.fontSize!<10||a.fontSize!>16||typeof a.grid!=='boolean'||typeof a.title!=='boolean')throw Error('圖表外觀設定錯誤');
+ if(!a||![a.background,a.textColor,a.gridColor,a.axisColor].every(v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))||!isChartFont(a.font)||a.textFont!==undefined&&!isChartFont(a.textFont)||!Number.isInteger(a.fontSize)||a.fontSize!<10||a.fontSize!>16||typeof a.grid!=='boolean'||typeof a.title!=='boolean')throw Error('曲線圖外觀設定錯誤');
  if(a.open!==undefined&&typeof a.open!=='boolean'||a.frame!==undefined&&typeof a.frame!=='boolean'||a.titleBold!==undefined&&typeof a.titleBold!=='boolean'||a.tickDirection!==undefined&&!tickDirections.includes(a.tickDirection)||a.minorTicks!==undefined&&(!Number.isInteger(a.minorTicks)||a.minorTicks<0||a.minorTicks>9)||a.axisWidth!==undefined&&!(Number.isFinite(a.axisWidth)&&a.axisWidth>=.1&&a.axisWidth<=10))throw Error('座標軸刻度設定錯誤');
  if(a.axes!==undefined)validateAxes(a.axes);if(a.parts!==undefined)validateParts(a.parts);if(a.marks!==undefined)validateMarks(a.marks);
 }

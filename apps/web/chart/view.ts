@@ -25,7 +25,7 @@ export function attachView(host:Pick<BenchHost,'dispatch'|'report'>,chart:HTMLEl
  svg.style.touchAction=boxing()||drawing()?'none':'pan-y';svg.style.cursor=boxing()||drawing()?'crosshair':'default';
  // The wheel can turn several times between two pictures: the next one shows them together.
  let turns:Turn[]=[];
- svg.addEventListener('wheel',e=>{const p=at(e),axis=beside(p);if(legend(e)||!p||!inside(p)&&!axis)return;e.preventDefault();const factor=Math.exp(Math.max(-1,Math.min(1,e.deltaY*(e.deltaMode===1?.04:e.deltaMode===2?.5:.0015))));turns.push(only(axis,(r,k,along)=>zoomRange(r,along(k==='x'?p.x:p.y),factor)));
+ svg.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey&&scrolls(svg))return;const p=at(e),axis=beside(p);if(legend(e)||!p||!inside(p)&&!axis)return;e.preventDefault();const factor=Math.exp(Math.max(-1,Math.min(1,e.deltaY*(e.deltaMode===1?.04:e.deltaMode===2?.5:.0015))));turns.push(only(axis,(r,k,along)=>zoomRange(r,along(k==='x'?p.x:p.y),factor)));
   if(turns.length===1)requestAnimationFrame(()=>{const all=turns;turns=[];if(svg.isConnected)change((r,k,along)=>all.reduce((q,f)=>f(q,k,along),r))})},{passive:false});
  rightPull(svg,e=>{const p=at(e),axis=beside(p);return legend(e)||!inside(p)&&!axis?undefined:pull(axis)},true);
  let start:{x:number;y:number;id:number;px:number;py:number}|null=null,box:SVGRectElement|null=null;const stop=()=>{box?.remove();box=null;start=null;svg.classList.remove('b-boxing')};
@@ -35,7 +35,7 @@ export function attachView(host:Pick<BenchHost,'dispatch'|'report'>,chart:HTMLEl
  svg.addEventListener('pointerdown',e=>{const p=at(e);if(e.button||box||drawing()||(e.target as Element).closest(OWN))return;const axis=beside(p);if(axis){along={id:e.pointerId,x:e.clientX,y:e.clientY,work:pull(axis),moved:false};return}
   if(!boxing()&&e.pointerType==='touch'||!inside(p))return;e.preventDefault();start={...p,id:e.pointerId,px:e.clientX,py:e.clientY}});
  const show=(e:PointerEvent)=>{svg.setPointerCapture(e.pointerId);svg.classList.add('b-boxing');
-  box=document.createElementNS('http://www.w3.org/2000/svg','rect');for(const [k,v] of [['fill','#082850'],['fill-opacity','.08'],['stroke','#082850'],['pointer-events','none']])box.setAttribute(k,v);svg.append(box)};
+  box=document.createElementNS('http://www.w3.org/2000/svg','rect');for(const [k,v] of [['fill','#17774f'],['fill-opacity','.08'],['stroke','#17774f'],['pointer-events','none']])box.setAttribute(k,v);svg.append(box)};
  svg.addEventListener('pointermove',e=>{
   if(along&&along.id===e.pointerId){if(!(e.buttons&1)){along=null;return}const dx=e.clientX-along.x,dy=e.clientY-along.y;if(!along.moved){if(Math.hypot(dx,dy)<5)return;along.moved=true;svg.setPointerCapture(e.pointerId)}along.work.move(dx,dy);return}
   const p=at(e);if(!start||start.id!==e.pointerId||!p)return;if(!box){if(!(e.buttons&1)){start=null;return}if(Math.hypot(e.clientX-start.px,e.clientY-start.py)<6)return;show(e)}const f=flat(e),x=Math.max(0,Math.min(1,p.x)),y=Math.max(0,Math.min(1,p.y));
@@ -44,3 +44,5 @@ export function attachView(host:Pick<BenchHost,'dispatch'|'report'>,chart:HTMLEl
  svg.addEventListener('pointerup',e=>{if(finish(e,true)||!start||start.id!==e.pointerId)return;const a=start,p=at(e),drawn=!!box,f=flat(e);stop();if(p&&drawn&&!(f.x&&f.y))change((r,k,along)=>f[k==='x'?'x':'y']?r:selectRange(r,along(Math.max(0,Math.min(1,k==='x'?a.x:a.y))),along(Math.max(0,Math.min(1,k==='x'?p.x:p.y)))))});
  svg.addEventListener('pointercancel',e=>{finish(e,false);stop()});svg.addEventListener('lostpointercapture',stop);
 }
+/** A picture on a page that is longer than the window leaves the wheel to the page; with Ctrl it still zooms. */
+function scrolls(n:Element):boolean{for(let e=n.parentElement;e&&e.id!=='bench';e=e.parentElement)if(e.scrollHeight>e.clientHeight+1&&/auto|scroll/.test(getComputedStyle(e).overflowY))return true;return false}

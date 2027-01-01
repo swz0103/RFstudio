@@ -54,15 +54,15 @@ export class ResultView {
  private async keep(list:readonly Device[]):Promise<string[]>{
   const ids:string[]=[];for(const d of list){if(!this.added[d.id]||!this.host.sources().some(s=>s.id===this.added[d.id]))this.added[d.id]=await this.host.addFile(this.file(d),this.text(d))??'';if(this.added[d.id])ids.push(this.added[d.id])}return ids;
  }
- private async check(list:readonly Device[]){const ids=await this.keep(list);if(ids.length)this.analyse('規格判定',ids)}
+ private async check(list:readonly Device[]){const ids=await this.keep(list);if(ids.length)this.analyse('規格檢查',ids)}
  /** Analyses that start from the numbers of a result, by the ports it has. What they are asked for comes before their names. */
  private ways(d:Device):MenuItem[]{
-  const n=d.outcome!.ports,go=(tool:string,label=tool):MenuItem=>({label,run:()=>void this.keep([d]).then(ids=>{if(ids.length)this.analyse(tool,ids)})}),both:MenuItem[]=n===2?[go('傳輸線特性'),go('濾波器指標'),'-',go('穩定度'),go('增益與匹配'),'-']:[];
-  return [...(n<=2?[go('元件模型','元件值（電容、電感、Q）')]:[go('差模與共模')]),...both,go('時域','時域（沿線阻抗、時間閘）'),go('矩陣數值','矩陣數值（S、Z、Y）'),go('兩檔比較'),go('曲線運算')];
+  const n=d.outcome!.ports,go=(tool:string,label=tool):MenuItem=>({label,run:()=>void this.keep([d]).then(ids=>{if(ids.length)this.analyse(tool,ids)})}),both:MenuItem[]=n===2?[go('傳輸線'),go('濾波器'),'-',go('穩定度'),go('最大增益'),'-']:[];
+  return [...(n<=2?[go('電容與電感','元件值（電容、電感、Q）')]:[go('差動 S 參數')]),...both,go('時域 TDR','時域（沿線阻抗、時間閘）'),go('參數轉換','參數轉換（S、Z、Y）'),go('檔案比對'),go('曲線處理')];
  }
  /** Every result by itself, or all of them against each other. */
  private analysing(list:readonly Device[]):HTMLElement{
-  const b=act('分析',()=>{const r=b.getBoundingClientRect(),one=list.length===1?list[0]:undefined;openContextMenu(one?this.ways(one):[{label:'多檔統計',run:()=>void this.keep(list).then(ids=>{if(ids.length>1)this.analyse('多檔統計',ids)})},'-',...list.map((d):MenuItem=>({label:d.name,items:this.ways(d),run:()=>{/* opens beside */}}))],r.left,r.bottom+4,'分析')},'b-link');
+  const b=act('計算',()=>{const r=b.getBoundingClientRect(),one=list.length===1?list[0]:undefined;openContextMenu(one?this.ways(one):[{label:'批次統計',run:()=>void this.keep(list).then(ids=>{if(ids.length>1)this.analyse('批次統計',ids)})},'-',...list.map((d):MenuItem=>({label:d.name,items:this.ways(d),run:()=>{/* opens beside */}}))],r.left,r.bottom+4,'計算')},'b-link');
   b.setAttribute('aria-haspopup','menu');return b;
  }
  private async chartAll(){
@@ -79,11 +79,11 @@ export class ResultView {
  private old():Alert[]{
   const now=outcomeNetwork(this.outcome!),same=(n:NetworkView)=>n.freqHz.length===now.freqHz.length&&n.data.length===now.data.length&&now.data.every((v,k)=>Math.abs(v-n.data.at(k)!)<1e-9);
   const s=this.host.sources().find(q=>{if(q.name!==this.file(this.devices[this.at])||!this.host.plots().some(p=>p.traces.some(t=>t.sourceId===q.id)))return false;const n=this.host.parsed(q.id)?.net;return !!n&&!same(n)});
-  return s&&!this.outdated?[{say:'圖表畫的還是之前的結果',fix:{label:'更新圖表',run:()=>void this.replace(s.id)}}]:[];
+  return s&&!this.outdated?[{say:'曲線圖畫的還是之前的結果',fix:{label:'更新曲線圖',run:()=>void this.replace(s.id)}}]:[];
  }
  private async replace(from:string){
   const [to]=await this.keep([this.devices[this.at]]);if(!to)return;
-  try{const r=stageSourceReplacement(this.host.plots(),from,to,id=>this.host.parsed(id));if(this.host.dispatch({type:'replace',plots:r.plots})){this.render();this.host.report(`${r.plotCount} 張圖已更新`)}}catch(e){this.host.report('不能直接更新圖表：'+(e as Error).message)}
+  try{const r=stageSourceReplacement(this.host.plots(),from,to,id=>this.host.parsed(id));if(this.host.dispatch({type:'replace',plots:r.plots})){this.render();this.host.report(`${r.plotCount} 張圖已更新`)}}catch(e){this.host.report('不能直接更新曲線圖：'+(e as Error).message)}
  }
  /** Quality of one device in a few words. */
  private brief(d:Device):string{const n=(t:(r:Row)=>boolean)=>d.outcome!.rows.filter(t).length;if(!d.outcome)return '沒有校正';const bad=n(r=>'s' in r&&!!r.suspect),lost=n(r=>'reason' in r);return bad?`${bad} 點不可信`:lost?`${lost} 點沒有結果`:'正常'}
@@ -100,22 +100,22 @@ export class ResultView {
  }
  /** One parameter of every device in one picture. */
  private together(){
-  const done=this.done,failed=this.devices.length-done.length,first=done[0]?.outcome,unsure=done.filter(d=>this.brief(d)!=='正常').length,actions=done.length?[this.analysing(done),act('規格判定',()=>void this.check(done),'b-link'),act('畫成圖表',()=>void this.chartAll(),'b-link'),act('全部輸出',()=>this.saveAll(),'b-primary')]:[];
+  const done=this.done,failed=this.devices.length-done.length,first=done[0]?.outcome,unsure=done.filter(d=>this.brief(d)!=='正常').length,actions=done.length?[this.analysing(done),act('規格檢查',()=>void this.check(done),'b-link'),act('畫成曲線圖',()=>void this.chartAll(),'b-link'),act('全部輸出',()=>this.saveAll(),'b-primary')]:[];
   refill(this.head,el('div','',el('h1','',done.length?this.unit==='顆'?`${done.length} 顆${done[0].info!.title}${failed?`，${failed} 顆沒有校正`:''}`:`${done[0].info!.title}，${done.length} 個結果${failed?`，${failed} 個沒有校正`:''}`:this.unit==='顆'?'沒有一顆能校正':'沒有校正'),el('p','b-note',unsure?`${unsure} ${this.unit}有不可信或沒有結果的頻率`:done.length?`每一點都正常　${done[0].info!.method}`:''),...(this.outdated&&done.length?[this.warn({say:'設定改過了，這是改之前的結果',fix:{label:'重新校正',run:done[0].info!.redo}})]:[])),el('div','b-actions',act('改設定',()=>{closePicker();this.back()},'b-link'),...actions));
   if(!first){refill(this.params);this.foot.textContent='';this.figure.show([],[],[undefined,undefined]);return}
   const n=first.ports,key=[...this.shown][0],[i,j]=key.split(',').map(Number),params=Array.from({length:n**2},(_,k)=>{const q=Math.floor(k/n)+','+k%n,b=act(n===1?[...new Set(done.map(d=>this.sOf(0,0,d.port??0)))].join('、'):'S'+q.split(',').map(v=>+v+1).join(''),()=>{this.shown=new Set([q]);this.render()},'b-param');b.setAttribute('aria-pressed',String(q===key));if(q===key)b.style.setProperty('--c',this.colour(0));return b});
   this.params.className='b-result-params p'+n;refill(this.params,el('div','b-params',...params));
   const curves=done.map((d,k)=>magnitudeCurve(this.whole(d.outcome!),i,j,'d'+k,d.name,this.colour(k)));this.figure.show(curves,[],dbFloor(curves));this.foot.textContent=done[0].info!.notes.join('　');
  }
- private warn(a:Alert){return el('p','b-note b-bad',a.say,...(a.fix?['　',act(a.fix.label,a.fix.run,'b-link b-blue')]:[]))}
+ private warn(a:Alert){return el('p','b-note b-bad',a.say,...(a.fix?['　',act(a.fix.label,a.fix.run,'b-link b-accent')]:[]))}
  private single(){
   const o=this.outcome!,lost=bands(o.rows,r=>'reason' in r),suspect=bands(o.rows,r=>'s' in r&&!!r.suspect),weak=bands(o.rows,r=>'s' in r&&!!r.weak&&!r.suspect),count=(b:readonly {points:number}[])=>b.reduce((n,q)=>n+q.points,0),fine=o.rows.length-count(lost)-count(suspect)-count(weak),counts=([[fine,'正常'],[count(suspect),'不可信'],[count(weak),'誤差較大'],[count(lost),'沒有結果']] as const).filter(([n],k)=>n||!k).map(([n,t])=>`${n} 點${t}`).join('、');
   const range=(b:{from:number;to:number})=>b.from===b.to?(b.from/1e9).toPrecision(4)+' GHz':frequencyRange(b.from,b.to),list=(b:readonly {from:number;to:number}[])=>b.slice(0,2).map(range).join('、')+(b.length>2?` 等 ${b.length} 段`:'');
   const reason=o.rows.find((r):r is Extract<Row,{reason:string}>=>'reason' in r)?.reason,says=[...(lost.length?[`${list(lost)} 沒有結果：${reason}`]:[]),...(suspect.length?[`${list(suspect)} 標準件互相對不上，不可信`]:[]),...(weak.length?[`${list(weak)} ${o.load?'短路和另一個標準件的讀值太像':'線長差不合適'}，誤差較大`]:[]),...this.gain()];
-  refill(this.head,el('div','',el('h1','',`${this.info.title}，${fine===o.rows.length?`${fine} 點都正常`:counts}`),el('p','b-note',says.join('；')||`${this.info.name}　${this.info.method}`),...[...(this.outdated?[{say:'設定改過了，這是改之前的結果',fix:{label:'重新校正',run:this.info.redo}}]:[]),...this.info.alerts,...this.old()].map((a:Alert)=>this.warn(a))),el('div','b-actions',act('改設定',()=>{closePicker();this.back()},'b-link'),this.analysing([this.devices[this.at]]),o.ports===2&&this.info.job.method!=='split'&&this.info.job.method!=='deembed'?act('扣焊墊',()=>this.pads(),'b-link'):null,act('規格判定',()=>void this.check([this.devices[this.at]]),'b-link'),act('畫成圖表',()=>void this.chart(),'b-link'),act(`輸出 S${o.ports}P`,()=>{const d=this.devices[this.at],name=this.file(d);download(new Blob([this.text(d)],{type:'text/plain'}),name);this.host.report('已輸出 '+name)},'b-primary')));
+  refill(this.head,el('div','',el('h1','',`${this.info.title}，${fine===o.rows.length?`${fine} 點都正常`:counts}`),el('p','b-note',says.join('；')||`${this.info.name}　${this.info.method}`),...[...(this.outdated?[{say:'設定改過了，這是改之前的結果',fix:{label:'重新校正',run:this.info.redo}}]:[]),...this.info.alerts,...this.old()].map((a:Alert)=>this.warn(a))),el('div','b-actions',act('改設定',()=>{closePicker();this.back()},'b-link'),this.analysing([this.devices[this.at]]),o.ports===2&&this.info.job.method!=='split'&&this.info.job.method!=='deembed'?act('扣焊墊',()=>this.pads(),'b-link'):null,act('規格檢查',()=>void this.check([this.devices[this.at]]),'b-link'),act('畫成曲線圖',()=>void this.chart(),'b-link'),act(`輸出 S${o.ports}P`,()=>{const d=this.devices[this.at],name=this.file(d);download(new Blob([this.text(d)],{type:'text/plain'}),name);this.host.report('已輸出 '+name)},'b-primary')));
   const cell=(i:number,j:number)=>{const key=i+','+j,b=act(this.sOf(i,j),()=>{if(this.shown.has(key)){if(this.shown.size>1)this.shown.delete(key)}else this.shown.add(key);this.render()},'b-param');b.setAttribute('aria-pressed',String(this.shown.has(key)));const k=[...this.shown].indexOf(key);if(k>=0)b.style.setProperty('--c',this.colour(k));return b};
   const slot:Slot={key:'compare',kind:'dut',ports:Array.from({length:o.ports},(_,p)=>p)},other=this.host.sources().find(s=>s.id===this.against),own=this.devices[this.at]?.id,here=new Set(this.info.files.map(f=>f.sha256));
-  const compare=act(other?'對照 '+shortName(other):'和已知答案比較',()=>openPicker(this.host,compare,'對照檔案',()=>rank(slot,this.files).map(r=>{const n=this.files.find(f=>f.id===r.id)?.net;return {...r,best:false,net:n,used:here.has(r.id)?r.id===own?'待測件':'標準件':undefined,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),this.against,id=>{this.against=id;this.render()}),'b-link b-blue');compare.setAttribute('aria-haspopup','listbox');compare.dataset.place='compare';
+  const compare=act(other?'對照 '+shortName(other):'和已知答案比較',()=>openPicker(this.host,compare,'對照檔案',()=>rank(slot,this.files).map(r=>{const n=this.files.find(f=>f.id===r.id)?.net;return {...r,best:false,net:n,used:here.has(r.id)?r.id===own?'待測件':'標準件':undefined,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),this.against,id=>{this.against=id;this.render()}),'b-link b-accent');compare.setAttribute('aria-haspopup','listbox');compare.dataset.place='compare';
   this.params.className='b-result-params p'+o.ports;refill(this.params,el('div','b-params',...Array.from({length:o.ports**2},(_,k)=>cell(Math.floor(k/o.ports),k%o.ports))),compare,...this.errors(),el('span','b-note',this.difference()));
   const curves=this.curves();this.figure.show(curves,this.strip(),dbFloor(curves));this.foot.textContent=this.info.notes.join('　');
  }
@@ -156,7 +156,7 @@ export class ResultView {
   return d.length?`95% 誤差：一般 ±${d[d.length>>1].toPrecision(2)}，最大 ±${d[d.length-1].toPrecision(2)}`+(all?`（複數值；每次量測重複到 ${this.repeat} dB，標準件的定義當作正確）`:''):'';
  }
  private errors():HTMLElement[]{
-  if(!this.range)return [act(this.ranging?`計算中 ${Math.round(this.ranging*100)}%`:'顯示誤差範圍',e=>void this.measure(e.currentTarget as HTMLElement),'b-link b-blue')];
+  if(!this.range)return [act(this.ranging?`計算中 ${Math.round(this.ranging*100)}%`:'顯示誤差範圍',e=>void this.measure(e.currentTarget as HTMLElement),'b-link b-accent')];
   const v=entry('每次量測重複到',this.repeat,t=>{const q=number(t);if(q>=-120&&q<=-20){this.repeat=String(q);this.render()}else{this.host.report('重複性要在 −120 到 −20 dB 之間');this.render()}},true);
   return [el('label','b-repeat','重複性',el('span','b-unit',v,el('span','','dB'))),el('span','b-note',this.spread()),act('隱藏誤差',()=>{delete this.range;this.render()},'b-link')];
  }

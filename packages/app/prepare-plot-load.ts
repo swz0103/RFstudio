@@ -16,7 +16,7 @@ export async function preparePlotLoad(project:PlotLoad,parse:(source:Source)=>Pr
  for(const source of project.sources)parsed.set(source.id,await parse(source));
  if(project.view){
   const data=parsed.get(project.view.sourceId);
-  if(!data)throw Error('圖表來源錯誤');
+  if(!data)throw Error('曲線圖來源錯誤');
   validateSelection(project.view,data,'xy');
  }
  for(const plot of project.plots){

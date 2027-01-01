@@ -163,7 +163,7 @@ export class DiagramProps{
  private gains(parts:Parameters<typeof readGains>[1],ghz:number){try{const next=readGains(this.store.drawing,parts,ghz,id=>this.host.parsed(id)?.net);this.store.edit(()=>next)}catch(e){this.host.report((e as Error).message);this.render()}}
  private link(one:Shape):HTMLElement[]{
   const plots=this.host.plots(),id=one.plotId,gone=id!==undefined&&!plots.some(p=>p.id===id);if(id===undefined&&(!plots.length||one.kind==='annotation'||one.kind==='node'))return [];
-  const open=act('打開',()=>this.on.chart(id!));open.disabled=id===undefined||gone;return [row('量測圖',choice('量測圖',[['','無'],...plots.map(p=>[p.id,p.title||'未命名'] as const),...(gone?[[id,'圖表已刪除'] as const]:[])],id??'',v=>this.store.edit(d=>linkPlot(d,[one.id],v||undefined))),id!==undefined?open:null)];
+  const open=act('打開',()=>this.on.chart(id!));open.disabled=id===undefined||gone;return [row('量測圖',choice('量測圖',[['','無'],...plots.map(p=>[p.id,p.title||'未命名'] as const),...(gone?[[id,'曲線圖已刪除'] as const]:[])],id??'',v=>this.store.edit(d=>linkPlot(d,[one.id],v||undefined))),id!==undefined?open:null)];
  }
  /** How many ports each side has. Only the side that is changed is spaced anew. */
  private ports(one:Shape):HTMLElement[]{
@@ -233,7 +233,7 @@ export class DiagramProps{
  private behind():Section{
   const s=this.store,now=s.page,used=isBackground(s.pages,now.id),back=s.pages.find(p=>p.id===now.background),others=s.pages.filter(p=>p.id!==now.id&&(p.background===undefined)),title=titleValues((back??now).drawing),g:HTMLElement[]=[];
   if(used)g.push(row('背景',el('span','b-dash',`${s.pages.filter(p=>p.background===now.id).length} 頁共用`)));
-  else if(others.length)g.push(row('背景',choice('背景頁',[['','無'],...others.map(p=>[p.id,p.name] as const)],now.background??'',v=>s.setBackground(v||undefined)),back?act('編輯',()=>s.open(back.id),'b-link b-blue'):null));
+  else if(others.length)g.push(row('背景',choice('背景頁',[['','無'],...others.map(p=>[p.id,p.name] as const)],now.background??'',v=>s.setBackground(v||undefined)),back?act('編輯',()=>s.open(back.id),'b-link b-accent'):null));
   if(title&&(back||used))for(const [f,name] of TITLE_FIELDS)if(title[f]!==undefined){const own=title[f]!==PAGE_WORDS[0],i=entry(name,own?title[f]:'',v=>s.writeTitle(f,f==='title'&&!v.trim()?PAGE_WORDS[0]:v));if(f==='title')i.placeholder='用頁面名稱';g.push(row(name,i))}
   if(!back&&!used)g.push(deeds(deed('form','加標題欄',()=>s.addTitleBlock())));return {key:'back',name:'標題欄與背景',note:used?'':back?.name??'無',rows:g};
  }
@@ -254,6 +254,6 @@ export class DiagramProps{
   if(r.missing.length)g.append(el('p','b-note bd-missing',`還缺 ${[...new Set(r.missing)].slice(0,3).join('、')}${new Set(r.missing).size>3?' 等':''} 的${r.gainDb===undefined?'增益或損耗':'雜訊指數'}`));
   const left=[...new Set(r.chain.others)];if(left.length)g.append(el('p','b-note',`不在這條路上，沒有算：${left.slice(0,3).join('、')}${left.length>3?` 等 ${left.length} 個`:''}`));
   const head=r.chain.inputDbm,level=entry('輸入功率',head===undefined?this.input:show(head,6),v=>{this.input=v},true),mark=deed('text','標在線上',()=>{const v=level.value.trim().replace('−','-');if(!v||!Number.isFinite(Number(v))){this.host.report('請先填輸入功率');level.focus();return}this.input=v;s.edit(d=>writeLevels(d,r.chain,Number(v)))});level.placeholder='未填';level.readOnly=head!==undefined;mark.disabled=r.gainDb===undefined;
-  g.append(row('輸入功率',level,el('span','b-dash','dBm')),deeds(mark,deed('sum','打開串接預算',()=>this.on.budget(r))));return {key:'chain',name:'訊號鏈',note:r.gainDb===undefined?'':fixed(r.gainDb)+' dB',rows:[g]};
+  g.append(row('輸入功率',level,el('span','b-dash','dBm')),deeds(mark,deed('sum','打開系統增益與雜訊',()=>this.on.budget(r))));return {key:'chain',name:'訊號鏈',note:r.gainDb===undefined?'':fixed(r.gainDb)+' dB',rows:[g]};
  }
 }

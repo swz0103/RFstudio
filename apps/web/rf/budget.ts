@@ -1,11 +1,11 @@
 import {cascade,type Budget,type Stage} from '../../../packages/rf-tools/budget';
 import {act,el,entry,iconAct,refill} from '../dom';
 import {frac,steps,v} from '../cal/formulas';
-import {BLUE,fixed,number,ORANGE,plain,show,ToolFrame} from './frame';
+import {DARK,fixed,number,ORANGE,plain,show,ToolFrame} from './frame';
 import {kept} from './kept';
 import type {BudgetRow as Row} from '../../../packages/model/tool-settings';
 const START:Row[]=[{name:'濾波器',gain:'-1.5',nf:'1.5',oip3:''},{name:'低雜訊放大器',gain:'20',nf:'1.2',oip3:'30'},{name:'鏡像濾波器',gain:'-2',nf:'2',oip3:''},{name:'混頻器',gain:'-7',nf:'7',oip3:'12'},{name:'中頻放大器',gain:'15',nf:'3',oip3:'32'}];
-const box=kept('budget','串接預算的設定',{stages:START,bandwidth:'20',temperature:'290'},true);
+const box=kept('budget','系統增益與雜訊的設定',{stages:START,bandwidth:'20',temperature:'290'},true);
 /** Show another chain, such as the one drawn in a block diagram. */
 export function loadBudget(stages:Row[]){box.value.stages=stages;box.save()}
 /** Narrowest and widest column, and the names before them. */
@@ -21,15 +21,15 @@ export class BudgetTool extends ToolFrame{
   this.col=this.fit();const s=this.store.value,save=()=>{this.store.save();this.render()},set=(k:'bandwidth'|'temperature')=>(t:string)=>{s[k]=t;this.store.save()};
   let r:Budget|undefined,problem='';
   try{const stages=s.stages.map((x):Stage=>({name:x.name,gainDb:number(x.gain),nfDb:number(x.nf),oip3Dbm:x.oip3.trim()?number(x.oip3):undefined}));if(stages.some(x=>x.oip3Dbm!==undefined&&!Number.isFinite(x.oip3Dbm)))throw Error('OIP3 要是數字，不知道就留空');r=cascade(stages,number(s.bandwidth)*1e6,number(s.temperature))}catch(e){problem=plain(e,'請把每一格都填上數字')}
-  const last=r?.rows[r.rows.length-1],out=act('輸出數值',()=>r&&this.csv('串接預算.csv',[['元件','增益 (dB)','雜訊指數 (dB)','OIP3 (dBm)','累積增益 (dB)','累積雜訊 (dB)','累積 IIP3 (dBm)'],...s.stages.map((x,i)=>[x.name,x.gain,x.nf,x.oip3,r.rows[i].gainDb.toFixed(3),r.rows[i].nfDb.toFixed(3),Number.isFinite(r.rows[i].iip3Dbm)?r.rows[i].iip3Dbm.toFixed(3):''])]),'b-primary');out.disabled=!r;
+  const last=r?.rows[r.rows.length-1],out=act('輸出數值',()=>r&&this.csv('系統增益與雜訊.csv',[['元件','增益 (dB)','雜訊指數 (dB)','OIP3 (dBm)','累積增益 (dB)','累積雜訊 (dB)','累積 IIP3 (dBm)'],...s.stages.map((x,i)=>[x.name,x.gain,x.nf,x.oip3,r.rows[i].gainDb.toFixed(3),r.rows[i].nfDb.toFixed(3),Number.isFinite(r.rows[i].iip3Dbm)?r.rows[i].iip3Dbm.toFixed(3):''])]),'b-primary');out.disabled=!r;
   this.title(last?`總增益 ${fixed(last.gainDb)} dB，雜訊 ${fixed(last.nfDb,2)} dB`:'這組數值算不出來',problem||(JSON.stringify(s.stages)===JSON.stringify(START)?'範例數值，點數字就能改':'各級之間當作完全匹配'),out);
   const x=this.chain.scrollLeft,row=(name:string,key:keyof Row)=>[el('span','b-chain-label',name),...s.stages.map((q,i)=>{const e=entry(`第 ${i+1} 級${name}`,key==='name'?q.name:q[key].replace('-','−'),t=>{q[key]=key==='name'?t:t.replace('−','-');save()},key!=='name');if(key==='oip3')e.placeholder='—';return e})];
   const table=el('div','b-chain-grid',...row('','name'),...row('增益','gain'),...row('雜訊','nf'),...row('OIP3','oip3'),el('span'),...s.stages.map((_,i)=>el('span','b-chain-tools',iconAct('plus',`在第 ${i+1} 級後面加一級`,()=>{s.stages.splice(i+1,0,{name:'新元件',gain:'0',nf:'0',oip3:''});save()}),...(s.stages.length>1?[iconAct('close',`刪除第 ${i+1} 級`,()=>{s.stages.splice(i,1);save()})]:[]))));
   table.style.gridTemplateColumns=`${LEFT}px repeat(${s.stages.length},${this.col}px)`;
-  refill(this.chain,table,...(r?[this.stems('累積增益 (dB)',r.rows.map(q=>q.gainDb),BLUE,1),this.stems('累積雜訊指數 (dB)',r.rows.map(q=>q.nfDb),ORANGE,2)]:[]));this.chain.scrollLeft=x;
+  refill(this.chain,table,...(r?[this.stems('累積增益 (dB)',r.rows.map(q=>q.gainDb),DARK,1),this.stems('累積雜訊指數 (dB)',r.rows.map(q=>q.nfDb),ORANGE,2)]:[]));this.chain.scrollLeft=x;
   const before=JSON.stringify(s.stages)===JSON.stringify(START)?box.last():undefined;
   const linear=last&&Number.isFinite(last.iip3Dbm);
-  refill(this.form,before&&JSON.stringify(before.stages)!==JSON.stringify(START)?act(`用上次的 ${before.stages.length} 級`,()=>{Object.assign(s,before);save()},'b-link b-blue'):'',this.input('頻寬',s.bandwidth,'MHz',set('bandwidth')),this.input('輸入溫度',s.temperature,'K',set('temperature')),el('p','b-opt-head','整條鏈'),this.row('輸入端雜訊',fixed(r?.floorDbm),'dBm'),this.row('IIP3',linear?fixed(last.iip3Dbm):'',linear?'dBm':''),this.row('OIP3',linear?fixed(last.iip3Dbm+last.gainDb):'',linear?'dBm':''),this.row('無雜散範圍',linear?fixed(r?.sfdrDb):'',linear?'dB':''),
+  refill(this.form,before&&JSON.stringify(before.stages)!==JSON.stringify(START)?act(`用上次的 ${before.stages.length} 級`,()=>{Object.assign(s,before);save()},'b-link b-accent'):'',this.input('頻寬',s.bandwidth,'MHz',set('bandwidth')),this.input('輸入溫度',s.temperature,'K',set('temperature')),el('p','b-opt-head','整條鏈'),this.row('輸入端雜訊',fixed(r?.floorDbm),'dBm'),this.row('IIP3',linear?fixed(last.iip3Dbm):'',linear?'dBm':''),this.row('OIP3',linear?fixed(last.iip3Dbm+last.gainDb):'',linear?'dBm':''),this.row('無雜散範圍',linear?fixed(r?.sfdrDb):'',linear?'dB':''),
    steps([['雜訊：前面的增益越大，後面影響越小',v('F'),' = ',v('F','1'),' + ',frac([v('F','2'),' − 1'],[v('G','1')]),' + ',frac([v('F','3'),' − 1'],[v('G','1'),v('G','2')]),' + …'],['線性度：後面的級先飽和',frac(['1'],[v('IIP','總')]),' = ',frac(['1'],[v('IIP','1')]),' + ',frac([v('G','1')],[v('IIP','2')]),' + …']],'OIP3 留空表示不影響線性度'));
  }
  /** One value per stage, on the same columns as the table above, with its own vertical axis. */

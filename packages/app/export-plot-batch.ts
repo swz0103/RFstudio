@@ -7,7 +7,7 @@ const maxBatchBytes=120*1024*1024;
 
 /** Freeze plot order and settings before the first asynchronous render. */
 export async function exportPlotBatch(plots:readonly Plot[],format:string,render:ExportPlot){
- if(plots.length<1||plots.length>100)throw Error('請建立 1–100 張圖表');
+ if(plots.length<1||plots.length>100)throw Error('請建立 1–100 張曲線圖');
  if(format!=='svg'&&format!=='png')throw Error('不支援的批次匯出格式');
  const snapshot=structuredClone(plots);
  const files:{name:string;bytes:Uint8Array}[]=[];

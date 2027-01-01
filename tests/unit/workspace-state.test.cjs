@@ -34,8 +34,8 @@ test('removed sources and plots invalidate dangling presentation without resurre
 });
 test('reset and import validate presentation before publishing and preserve old snapshot on failure',()=>{
  const w=new WorkspaceController(),s=source();w.importSelected([s],preview(s));add(w,'p');const before=w.snapshot();
- assert.throws(()=>w.importSelected([source('b')],preview(source('c'))),/圖表來源/);
- assert.throws(()=>w.reset([],[],{view:preview(s),overviewColumns:1}),/圖表來源/);
+ assert.throws(()=>w.importSelected([source('b')],preview(source('c'))),/曲線圖來源/);
+ assert.throws(()=>w.reset([],[],{view:preview(s),overviewColumns:1}),/曲線圖來源/);
  assert.deepEqual(w.snapshot(),before);assert.equal(w.canUndo,true);
  w.reset([s],[plot('q')],{view:preview(s),plotView:'q',overviewColumns:2});
  assert.equal(w.presentation.plotView,'q');assert.equal(w.canUndo,false);

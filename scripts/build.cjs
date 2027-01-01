@@ -35,7 +35,7 @@ function bundle(entry){
 }
 
 const asset=(name,type)=>'data:'+type+';base64,'+fs.readFileSync(path.join(web,'assets',name)).toString('base64');
-const boards=fs.readdirSync(path.join(web,'assets/boards')).sort().map(f=>'.b-img-'+f.replace('.webp','')+'{background-image:url('+asset('boards/'+f,'image/webp')+')}');
+const boards=fs.readdirSync(path.join(web,'assets/boards')).sort().map(f=>'.b-img-'+f.replace('.svg','')+'{background-image:url('+asset('boards/'+f,'image/svg+xml')+')}');
 /** The scripts of the page, and nothing else: whatever a file brings along is refused by the browser, and so is every connection.
  * The browser reads line ends as one character, so they are written that way before the fingerprint is taken. */
 const scripts=['window.rfParserWorker='+JSON.stringify(bundle('apps/web/browser/parser-worker.js')).replace(/</g,'\\u003c')+';',bundle('apps/web/main.js')].map(t=>t.replace(/\r\n?/g,'\n'));

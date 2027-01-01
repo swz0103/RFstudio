@@ -30,13 +30,13 @@ test('anything unexpected is an error, never a default', () => {
 test('a change of the tools is a step of the same history, with its name', async () => {
   const w = new WorkspaceController(), s = await file('a.csv', 'x,y\n1,2\n'), a = { limits: full().limits }, b = { limits: { ...a.limits, rows: [] } };
   w.step = '匯入「a」'; w.importSelected([s]); const saved = w.revision;
-  w.setTools(a, '規格判定的設定'); assert.deepEqual(w.tools, a); assert.equal(w.revision, saved + 1); assert.equal(w.historyDepth.past, 2);
-  w.setTools(structuredClone(a), '規格判定的設定'); assert.equal(w.historyDepth.past, 2, 'the same settings are no step');
+  w.setTools(a, '規格檢查的設定'); assert.deepEqual(w.tools, a); assert.equal(w.revision, saved + 1); assert.equal(w.historyDepth.past, 2);
+  w.setTools(structuredClone(a), '規格檢查的設定'); assert.equal(w.historyDepth.past, 2, 'the same settings are no step');
   // Looking at another file is kept, but it is neither a step nor a change to save.
   const before = w.revision; w.setTools({ limits: { ...a.limits, shown: s.id } }, undefined, true); assert.equal(w.historyDepth.past, 2); assert.equal(w.revision, before); assert.equal(w.snapshot().tools.limits.shown, s.id);
-  w.setTools(b, '規格判定的設定'); assert.equal(w.undo(), '規格判定的設定'); assert.equal(w.tools.limits.shown, s.id); assert.equal(w.tools.limits.rows.length, 1); assert.equal(w.sources.length, 1);
-  assert.equal(w.undo(), '規格判定的設定'); assert.equal(w.tools, undefined); assert.equal(w.undo(), '匯入「a」'); assert.equal(w.sources.length, 0); assert.equal(w.undo(), '');
-  assert.equal(w.redo(), '匯入「a」'); assert.equal(w.redo(), '規格判定的設定'); assert.deepEqual(w.tools.limits.rows, a.limits.rows); w.redo(); assert.deepEqual(w.tools, b); assert.equal(w.redo(), '');
+  w.setTools(b, '規格檢查的設定'); assert.equal(w.undo(), '規格檢查的設定'); assert.equal(w.tools.limits.shown, s.id); assert.equal(w.tools.limits.rows.length, 1); assert.equal(w.sources.length, 1);
+  assert.equal(w.undo(), '規格檢查的設定'); assert.equal(w.tools, undefined); assert.equal(w.undo(), '匯入「a」'); assert.equal(w.sources.length, 0); assert.equal(w.undo(), '');
+  assert.equal(w.redo(), '匯入「a」'); assert.equal(w.redo(), '規格檢查的設定'); assert.deepEqual(w.tools.limits.rows, a.limits.rows); w.redo(); assert.deepEqual(w.tools, b); assert.equal(w.redo(), '');
   assert.throws(() => w.setTools({ limits: {} }, 'x'), /設定格式錯誤/); assert.deepEqual(w.tools, b);
   assert.equal(w.opened, false); w.reset([s], [], undefined, undefined, undefined, a); assert.equal(w.opened, true); assert.deepEqual(w.tools, a); assert.equal(w.canUndo, false);
 });

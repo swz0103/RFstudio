@@ -19,7 +19,7 @@ test('plot load stages each source once and preserves a legacy table selection a
 });
 
 test('plot load rejects unknown view sources and plots with invalid markers before publication',async()=>{
- await assert.rejects(preparePlotLoad({sources:[source],view:{...view,sourceId:'missing'},plots:[plot]},parse),/圖表來源錯誤/);
+ await assert.rejects(preparePlotLoad({sources:[source],view:{...view,sourceId:'missing'},plots:[plot]},parse),/曲線圖來源錯誤/);
  const invalid={...plot,markers:[{traceId:'trace',index:3}]};
  await assert.rejects(preparePlotLoad({sources:[source],plots:[invalid]},parse),/標記資料點無效/);
 });

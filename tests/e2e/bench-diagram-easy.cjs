@@ -1,5 +1,6 @@
 // How the diagram answers to the hand: things stay where they are put, wires hold on everywhere, nothing appears that nobody asked for. Run after `npm run build`.
 const assert = require('node:assert/strict'), path = require('node:path'), { pathToFileURL } = require('node:url'), { engine } = require('../support/browser.cjs');
+const { more } = require('../support/ribbon.cjs');
 const MM = 96 / 25.4, pass = n => console.log('PASS', n);
 (async () => {
   const b = await engine.launch(), p = await b.newPage({ viewport: { width: 1440, height: 900 } }); p.setDefaultTimeout(8000); const errors = []; p.on('pageerror', e => errors.push(String(e)));
@@ -95,7 +96,7 @@ const MM = 96 / 25.4, pass = n => console.log('PASS', n);
   { // Turned right after it was put down, a part looks again for what it faces; and the empty room goes at one press.
     await page(); await put('ganhemt', 100, 60); const drain = await mid(0); await put('resistor', 102, 46); await p.mouse.click(...await mid(1)); await settle(); await p.keyboard.press('Control+r'); await settle(); let w = await wires(); assert.equal(w.length, 1, 'wired after the turn'); assert.ok(w[0].every(v => Math.abs(v[0] - w[0][0][0]) < .1), 'straight up'); assert.ok(drain);
     await key('Control+z'); assert.equal((await wires()).length, 0, 'first only the wire'); await key('Control+z'); await key('Control+z'); await settle(); assert.equal((await shapes()).length, 1);
-    await put('capacitor', 170, 55); await put('rfport', 230, 120); const wide = q => Math.max(...q.map(s => s.x + s.w)) - Math.min(...q.map(s => s.x)), had = wide(await shapes()); await key('Escape'); await p.locator('.w-rib').getByRole('button', { name: '收緊間距' }).click(); await settle(); const now = await shapes(); assert.ok(wide(now) < had / 2, 'closer'); assert.ok(now[0].x < now[1].x && now[1].x < now[2].x);
+    await put('capacitor', 170, 55); await put('rfport', 230, 120); const wide = q => Math.max(...q.map(s => s.x + s.w)) - Math.min(...q.map(s => s.x)), had = wide(await shapes()); await key('Escape'); await more(p, '收緊間距'); await settle(); const now = await shapes(); assert.ok(wide(now) < had / 2, 'closer'); assert.ok(now[0].x < now[1].x && now[1].x < now[2].x);
     pass('a turned part is wired where it stands, and empty room goes at one press');
   }
 
@@ -104,7 +105,7 @@ const MM = 96 / 25.4, pass = n => console.log('PASS', n);
     await stage(); assert.equal(await count('.bd-art [data-wire]'), 2); const from = await shapes(), q = await mid(0); await drag(q, [q[0] + 15 * MM * (await view()).z, q[1] + 10 * MM * (await view()).z]); const to = await shapes(); for (const i of [0, 1, 2]) { near(to[i].x - from[i].x, 15); near(to[i].y - from[i].y, 10); } await key('Escape');
     await p.mouse.click(...await mid(0)); await key('Delete'); assert.equal(await count('.bd-art [data-wire]'), 0, 'the supply is not tied to ground'); await key('Control+z'); assert.equal(await count('.bd-art [data-wire]'), 2); await key('Escape');
     await p.mouse.dblclick(...await mid(0)); await settle(); await p.keyboard.type('8×75 µm'); await key('Escape'); assert.equal(await typed(), 0); const all = await text(); assert.ok(all.includes('8×75 µm') && all.includes('GaN'), String(all)); await key('Escape'); await key('Escape');
-    await rib('檢查漏接'); assert.equal(await count('.bd-open'), 1, 'the gate'); await rib('檢查漏接'); assert.equal(await count('.bd-open'), 0);
+    await more(p, '檢查漏接'); assert.equal(await count('.bd-open'), 1, 'the gate'); await more(p, '檢查漏接'); assert.equal(await count('.bd-open'), 0);
     pass('ground and supply go along, a deleted transistor leaves no short, text stays on Escape, open ends are shown');
     await page(); await put('capacitor', 60, 60); await put('resistor', 100, 60); await line([64, 60], [96, 60]); await put('inductor', 60, 60); assert.equal((await shapes()).length, 2, 'takes the place'); assert.equal(await count('.bd-art [data-wire]'), 1);
     await p.mouse.click(...await mid(1)); await key('Control+d'); let s = await shapes(); assert.equal(s.length, 3); const apart = (a, b) => a.x + a.w <= b.x + .5 || b.x + b.w <= a.x + .5 || a.y + a.h <= b.y + .5 || b.y + b.h <= a.y + .5; for (const o of s.slice(0, 2)) assert.ok(apart(o, s[2]), 'a copy covers nothing');

@@ -8,20 +8,24 @@ import type {NetworkView} from '../../../packages/model/network';
 import {sourceLabel} from '../../../packages/model/source';
 import {download} from '../browser/export';
 import {act,choice,el,entry,refill} from '../dom';
-import type {Group} from '../frame/ribbon';
+import {topicOf} from '../frame/help-text';
+import type {Group,Tool} from '../frame/ribbon';
 import {frequencyRange,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {AdapterView,picoseconds,type Looked} from './adapter';
 import {CompareView,limitText,loadText,type Choice,type Lack} from './compare';
 import {DesignView} from './design';
 import {ExtractView,type KitDefinition} from './extract';
-import {methodSteps} from './formulas';
+import {explained,methodSteps} from './formulas';
 import {PadsView} from './pads';
 import {closePicker,fileField,openPicker,wholeCards} from './picker';
 import {ResultView,type Alert,type Device,type ResultInfo} from './result';
 
-type View='setup'|'result'|'fail'|'design'|'extract'|'compare'|'pads'|'adapter';
-const METHODS:readonly (readonly [Family,string,string])[]=[['solt','SOLT','cal'],['lrm','LRM','lrm'],['lrrm','LRRM','lrrm'],['trl','單線 TRL','width'],['mtrl','多線 TRL','rows'],['sol','SOL','sol'],['deembed','去嵌入','ext']];
+type View='setup'|'steps'|'result'|'fail'|'design'|'extract'|'compare'|'pads'|'adapter';
+/** Each method with the boards it is made from. */
+const METHODS:readonly (readonly [Family,string,string])[]=[['lrm','LRM','直通、短路、匹配'],['lrrm','LRRM','直通、短路、開路、匹配'],['solt','SOLT','直通、短路、開路、匹配'],['trl','單線 TRL','直通、一條線、短路或開路'],['mtrl','多線 TRL','直通、多條線、短路或開路'],['sol','SOL','單埠：短路、開路、匹配'],['deembed','去嵌入','直通板或治具檔']];
+/** What a board is good for, in a few words. */
+const USE:Partial<Record<Family,Partial<Record<SlotKind,string>>>>={lrm:{thru:'連起左右兩邊，也用來算匹配的值',short:'找出理想的短路和開路',load:'阻抗的基準'},lrrm:{thru:'連起左右兩邊，也用來算匹配的值',short:'找出理想的短路和開路',open:'找出理想的短路和開路',load:'阻抗的基準'},solt:{thru:'接通兩埠',short:'已知的反射',open:'已知的反射',load:'已知的反射'},sol:{short:'已知的反射',open:'已知的反射',load:'已知的反射'},trl:{thru:'參考面在正中央',line:'算出傳播常數',reflect:'定出正負號'},mtrl:{thru:'參考面在正中央',line:'算出傳播常數',reflect:'定出正負號'}};
 const NAMES:Record<SlotKind,string>={short:'短路',open:'開路',load:'匹配',reflect:'反射',thru:'直通',line:'傳輸線',dut:'待測件',switch:'切換項',isolation:'隔離',left:'左側治具',right:'右側治具',padOpen:'空焊墊',padShort:'短接焊墊'};
 const KNOWN:readonly Known[]=['short','open','load','thru'];
 /** `values.misfit` is kept beside the parameters when they came from a measurement they do not fit, until one is typed over. */
@@ -37,7 +41,7 @@ const number=(t:string)=>Number(t.trim().replace('−','-').replace(',','.'));
 /** The same text for the same settings, whichever of them was filled in first. */
 const ordered=(s:CalibrationSetup)=>JSON.stringify(s,(_,v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:1)):v);
 export class CalPage {
- readonly root=el('section','b-page b-cal');private readonly setup=el('div','b-cal-setup');private readonly boards=el('div','b-boards');private readonly side=el('div','b-cal-side');private readonly fail=el('div','b-cal-fail');
+ readonly root=el('section','b-page b-cal');private readonly setup=el('div','b-cal-setup');private readonly boards=el('div','b-boards');private readonly head=el('div','b-cal-state');private readonly spare=el('div','b-more-boards');private readonly side=el('div','b-cal-side');private readonly process=el('div','b-cal-process');private readonly fail=el('div','b-cal-fail');
  private readonly result:ResultView;private readonly design:DesignView;private readonly extract:ExtractView;private readonly compare:CompareView;private readonly pads:PadsView;private readonly adapter:AdapterView;/** What the last comparison was made from. */private compared='';/** Inductance of the pads as typed, an estimate. */private padInductance='';
  private family:Family='solt';private ports:2|4=2;private lines=0;private split=false;/** Halves of a thru board: told apart in time, or taken as equal. */private apart=true;private view:View='setup';private options=false;private working=false;
  /** Choices by hand ('' means deliberately none) for two- and four-port work; guesses are made anew each time. */
@@ -49,7 +53,7 @@ export class CalPage {
  constructor(private readonly host:BenchHost,toChart:()=>void,analyse:(tool:string,ids:readonly string[])=>void,/** What the ribbon says may have changed. */private readonly changed:()=>void){
   this.result=new ResultView(host,()=>this.go('setup'),toChart,analyse,()=>this.go('pads'));this.compare=new CompareView(host,()=>this.go('setup'),()=>void this.versus());this.pads=new PadsView(host,()=>this.go('result'));this.design=new DesignView(host,()=>this.go('setup'));this.adapter=new AdapterView(host,()=>this.go('setup'));
   this.extract=new ExtractView(host,()=>this.go('setup'),d=>this.useKit(d));
-  this.setup.append(this.boards,this.side);const cards=wholeCards(this.boards,'.b-board-row:not(.pairs),.b-pair,.b-embed-files>.b-slot');this.root.addEventListener('drop',e=>{this.aim=this.view==='setup'?cards.at(e):undefined},true);this.root.append(this.setup,this.fail,this.result.root,this.design.root,this.extract.root,this.compare.root,this.pads.root,this.adapter.root);
+  const left=el('div','b-cal-left',this.head,this.boards,this.spare);this.setup.append(left,this.side);const cards=wholeCards(left,'.b-board-row:not(.pairs),.b-pair,.b-embed-files>.b-slot');this.root.addEventListener('drop',e=>{this.aim=this.view==='setup'?cards.at(e):undefined},true);this.root.append(this.setup,this.process,this.fail,this.result.root,this.design.root,this.extract.root,this.compare.root,this.pads.root,this.adapter.root);
  }
  private get method():Method{return this.family==='deembed'&&this.split?'split':this.family}
  private get inTime(){return this.apart||this.width===4}
@@ -136,8 +140,8 @@ export class CalPage {
  render(){
   this.seen=this.host.sources().map(s=>s.id+sourceLabel(s)).join();
   this.keep();
-  this.setup.hidden=this.view!=='setup';this.fail.hidden=this.view!=='fail';this.result.root.hidden=this.view!=='result';this.design.root.hidden=this.view!=='design';this.extract.root.hidden=this.view!=='extract';this.compare.root.hidden=this.view!=='compare';this.pads.root.hidden=this.view!=='pads';this.adapter.root.hidden=this.view!=='adapter';
-  if(this.view==='design')this.design.render();else if(this.view==='extract')this.extract.render(this.files());else if(this.view==='compare')this.compare.render();else if(this.view==='pads')this.drawPads();else if(this.view==='adapter')this.drawAdapter();else if(this.view==='result')this.result.refresh(this.files());else if(this.view==='setup'){this.drawBoards();this.boards.dataset.n=String(this.boards.querySelectorAll('.b-board-row').length);this.drawSide()}this.changed();
+  this.setup.hidden=this.view!=='setup';this.process.hidden=this.view!=='steps';this.fail.hidden=this.view!=='fail';this.result.root.hidden=this.view!=='result';this.design.root.hidden=this.view!=='design';this.extract.root.hidden=this.view!=='extract';this.compare.root.hidden=this.view!=='compare';this.pads.root.hidden=this.view!=='pads';this.adapter.root.hidden=this.view!=='adapter';
+  if(this.view==='steps')this.drawProcess();else if(this.view==='design')this.design.render();else if(this.view==='extract')this.extract.render(this.files());else if(this.view==='compare')this.compare.render();else if(this.view==='pads')this.drawPads();else if(this.view==='adapter')this.drawAdapter();else if(this.view==='result')this.result.refresh(this.files());else if(this.view==='setup'){this.drawBoards();this.drawSpare();this.drawSide()}this.changed();
  }
  // ---- boards and their files ----
  private label(s:Slot):string{
@@ -160,7 +164,7 @@ export class CalPage {
  }
  /** One set of standards serves any number of devices. */
  private others():HTMLElement{
-  const slot=this.slots.find(s=>s.kind==='dut')!,n=this.devices.length,b=act(n>1?`共 ${n} 顆`:'一次校多顆',()=>openPicker(this.host,b,'待測件，可選多個',()=>this.rows(slot,this.choices).map(r=>({...r,best:false})),'',()=>{},{on:this.devices,set:ids=>{this.devices=ids;this.render()}}),'b-link b-blue');
+  const slot=this.slots.find(s=>s.kind==='dut')!,n=this.devices.length,b=act(n>1?`共 ${n} 顆`:'一次校多顆',()=>openPicker(this.host,b,'待測件，可選多個',()=>this.rows(slot,this.choices).map(r=>({...r,best:false})),'',()=>{},{on:this.devices,set:ids=>{this.devices=ids;this.render()}}),'b-link b-accent');
   b.setAttribute('aria-haspopup','listbox');return b;
  }
  private rows(s:Slot,choices:Record<string,string>){
@@ -184,14 +188,14 @@ export class CalPage {
    const f=this.split?[['扣掉','直通板',of('thru')[0]],['留下','待測件',of('dut')[0]]] as const:[['扣掉','左側治具',of('left')[0]],['留下','待測件',of('dut')[0]],['扣掉','右側治具',of('right')[0]]] as const;
    const plane=el('div','b-plane',el('span','','扣完後的參考面'));
    refill(box,el('div','b-embed',el('div','b-embed-files',...f.map(([what,name,s])=>{const n=this.field(s,name,c);n.querySelector('.b-slot-label')!.prepend(el('b',what==='扣掉'?'off':'keep',what),' ');if(s.kind==='dut')n.append(this.others());return n})),el('div','b-embed-board',this.picture(wide?'dut4':'dut','待測件電路板'),plane),
-    el('p','b-note',this.split?(wide?'直通板的埠 1、2 朝左，埠 3、4 朝右；1 接 3、2 接 4。':'直通板是左右治具直接相接，軟體會把它分成左右兩半。'):wide?'治具檔：埠 1、2 朝外側的左邊，埠 3、4 朝右。':'治具檔的埠 1 都朝左。',' ',...([act(this.split?'改用左右治具各一個檔':'只有直通板也可以',()=>{this.split=!this.split;this.render()},'b-link b-blue')]))));
+    el('p','b-note',this.split?(wide?'直通板的埠 1、2 朝左，埠 3、4 朝右；1 接 3、2 接 4。':'直通板是左右治具直接相接，軟體會把它分成左右兩半。'):wide?'治具檔：埠 1、2 朝外側的左邊，埠 3、4 朝右。':'治具檔的埠 1 都朝左。',' ',...([act(this.split?'改用左右治具各一個檔':'只有直通板也可以',()=>{this.split=!this.split;this.render()},'b-link b-accent')]))));
    return;
   }
-  const rows:HTMLElement[]=[],add=(pic:string,name:string,left:HTMLElement|null,right:HTMLElement[],cls='')=>rows.push(el('div','b-board-row '+cls,el('div','b-board-left',left),this.picture(pic,name+'電路板'),el('div','b-board-right',...right)));
+  const rows:HTMLElement[]=[],use=(name:string)=>el('span','b-board-use',name==='待測件'?'要校正的元件':USE[this.family]?.[name.startsWith('反射')?'reflect':name.startsWith('傳輸線')?'line':({短路:'short',開路:'open',匹配:'load',直通:'thru'} as const)[name as '短路']]??''),add=(pic:string,name:string,left:HTMLElement|null,right:HTMLElement[],cls='')=>rows.push(el('div','b-board-row '+cls+(right.filter(n=>n.matches('.b-slot')).length+(left?1:0)>1&&!left?.querySelector('.b-length')?'':' one'),this.picture(pic,name+'電路板'),el('b','b-board-name',name),el('div','b-board-files',el('div','b-board-left',left),el('div','b-board-right',...right)),use(name)));
   // Four ports: 1 and 2 on the left of the board, 3 and 4 on the right, as they are printed on it.
-  const add4=(pic:string,name:string,list:Slot[])=>rows.push(el('div','b-board-row',el('div','b-board-left',...list.slice(0,2).map(q=>this.field(q,short(q),c))),this.picture(pic+'4',name+'，四埠電路板'),el('div','b-board-right',...list.slice(2).map(q=>this.field(q,short(q),c)))));
+  const add4=(pic:string,name:string,list:Slot[])=>rows.push(el('div','b-board-row',this.picture(pic+'4',name+'，四埠電路板'),el('b','b-board-name',name),el('div','b-board-files',...list.map(q=>this.field(q,short(q),c))),use(name)));
   // A thru or line joins two ports at a time, so there is one board for every pair.
-  const pairs=(pic:string,name:string,list:Slot[],length:HTMLElement|null)=>rows.push(el('div','b-board-row pairs',length&&el('div','b-board-length',el('b','',name),length),el('div','b-pairs',...list.map(q=>el('div','b-pair',this.picture(pic,`${name}，埠 ${q.ports[0]+1} 接埠 ${q.ports[1]+1}`),this.field(q,short(q),c))))));
+  const pairs=(pic:string,name:string,list:Slot[],length:HTMLElement|null)=>rows.push(el('div','b-board-row pairs',this.picture(pic,name+'電路板'),el('b','b-board-name',name),el('div','b-board-files',length,...list.map(q=>{const n=el('div','b-pair',this.field(q,short(q),c));n.setAttribute('role','group');n.setAttribute('aria-label',`${name}，埠 ${q.ports[0]+1} 接埠 ${q.ports[1]+1}`);return n})),use(name)));
   const short=(s:Slot)=>s.ports.length===1?'埠 '+(s.ports[0]+1):s.ports.length===2?'埠 1 接埠 '+(s.ports[1]+1):this.label(s);
   const standard=(kind:'short'|'open'|'load'|'reflect',pic:string)=>{const s=of(kind),name=kind==='reflect'?'反射（短路或開路）':NAMES[kind];if(wide)add4(pic,name,s);else if(s.length===1)add(pic,name,null,[this.field(s[0],name,c)]);else add(pic,name,this.field(s[0],'埠 1',c),[this.field(s[1],'埠 2',c)])};
   const pair=(list:Slot[],pic:string,name:string,length:boolean)=>{const len=length?this.lengthField(list[0].key,name):null;if(wide)pairs(pic,name,list,len);else add(pic,name,len,[this.field(list[0],name,c)])};
@@ -204,7 +208,19 @@ export class CalPage {
    standard('reflect',this.reflect==='open'?'open':'short');
   }
   const [dut,second]=of('dut');if(second)add('dut','待測件',this.field(dut,'待測件　埠 1',c),[this.others(),this.field(second,'埠 2',c)],'dut');else add(wide?'dut4':'dut','待測件',null,[this.field(dut,'待測件',c),this.others()],'dut');
-  box.style.setProperty('--rows',String(rows.length));refill(box,...rows);
+  const dutRow=rows.pop()!;refill(box,el('h2','','待測件'),dutRow,el('h2','','校正板'),...rows);
+ }
+ /** Boards that are there but that this method does without. They are still of use: lines to test with, pads to take off. */
+ private drawSpare(){
+  const list:HTMLElement[]=[],own=new Set(this.slots.map(s=>s.kind)),row=(pic:string,name:string,fields:HTMLElement[],why:string,lack=false)=>{const n=el('div','b-board-row'+(fields.length>1?'':' one')+(lack?' lack':''),this.picture(pic,name+'電路板'),el('b','b-board-name',name),el('div','b-board-files',...fields),el('span','b-board-use',why));list.push(n)};
+  if(this.width===2&&this.family!=='sol'&&this.family!=='deembed'&&this.files().length){
+   if(!own.has('open'))this.as('lrrm',()=>{const c=this.choices,q=this.slots.filter(s=>s.kind==='open');if(q.some(s=>c[s.key]))row('open','開路',q.map((s,i)=>this.field(s,'埠 '+(i+1),c)),'LRRM、SOLT 才會用到')});
+   if(!own.has('load'))this.as('lrrm',()=>{const c=this.choices,q=this.slots.filter(s=>s.kind==='load');if(q.some(s=>c[s.key]))row('load','匹配',q.map((s,i)=>this.field(s,'埠 '+(i+1),c)),'LRM、LRRM、SOLT 才會用到')});
+   const first=this.family==='trl'?this.choices['line1:12']:undefined;
+   if(this.family!=='mtrl')this.as('mtrl',()=>{const c=this.choices;this.slots.filter(s=>s.kind==='line'&&c[s.key]&&c[s.key]!==first).forEach((s,i)=>{const mm=this.lengthOf(s.key);row('line'+Math.min(3,i+1),mm.trim()?mm+' mm 線':'傳輸線 '+(i+1),[this.field(s,'傳輸線',c)],'沒有用到，拿來驗證結果')})});
+   for(const [key,kind,why] of [[PAD_OPEN,'padOpen','扣掉焊墊的電容'],[PAD_SHORT,'padShort','扣掉焊墊的電感']] as const){const id=this.padFile(key,kind),f=this.host.sources().find(q=>q.id===id),s:Slot={key,kind,ports:[0,1],optional:true};row(kind==='padOpen'?'padopen':'padshort',NAMES[kind],[fileField(NAMES[kind],f&&shortName(f),b=>openPicker(this.host,b,NAMES[kind]+'的檔案',()=>this.rows(s,this.choices),id,v=>{this.chosen[2][key]=v;this.render()}),true,key)],why,!f)}
+  }
+  refill(this.spare,...(list.length?[el('h2','','這個方法不用的板子'),...list]:[]));
  }
  /** Short unless the chosen files say open. */
  private get reflect():'short'|'open'{if(this.reflectKind)return this.reflectKind;const f=this.files().find(v=>v.id===this.choices.reflect0);return f&&nameHints(f.name).kind==='open'?'open':'short'}
@@ -222,24 +238,43 @@ export class CalPage {
  }
  private get state(){const need=this.slots.filter(s=>!s.optional).length*(this.family==='sol'?Math.max(1,this.whole().length):1),miss=this.missing(),length=miss.length?null:this.badLength();return {need,miss,length,ready:!miss.length&&!length}}
  ribbon():Group[]{
-  const {miss,length,ready}=this.state,setup=this.view==='setup',to=(run:()=>void)=>()=>{run();this.go('setup')},total=this.lineTotal,what=this.family==='deembed'?'開始扣除':'開始校正';
+  const {miss,length,ready}=this.state,setup=this.view==='setup',to=(run:()=>void)=>()=>{run();this.go('setup')},total=this.lineTotal,what=this.family==='deembed'?'開始扣除':'開始校正',all=this.ports===2&&this.family!=='deembed'&&this.any;
+  const busy=this.working&&'計算中',tool=(icon:string,text:string,view:View,off:string|false=false):Tool=>({icon,text,small:true,on:this.view===view,off,run:()=>this.go(this.view===view?'setup':view)});
   return [
-   {name:'網路分析儀',tools:[...([2,4] as const).map(n=>({icon:'m'+n,text:n+' 埠',on:this.width===n,run:to(()=>{this.ports=n;if(n===4&&['sol','lrm','lrrm'].includes(this.family))this.family='solt'})})),{icon:'state',text:'儀器校正檔',on:this.view==='adapter',off:this.width===4?'四埠還不能用儀器的校正檔':!this.states().length&&'先匯入儀器存的 .csa 檔',run:()=>this.go(this.view==='adapter'?'setup':'adapter')}]},
-   {name:'校正方法',tools:METHODS.map(([m,text,i])=>({icon:i,text,on:m===this.family,run:to(()=>{this.family=m;if(m==='sol'||m==='lrm'||m==='lrrm')this.ports=2})}))},
-   ...(this.family==='mtrl'?[{name:'傳輸線',tools:[{icon:'plus',text:'加一條線',off:total>=8&&'已經是最多條',run:to(()=>{this.lines=Math.min(8,total+1)})},{icon:'minus',text:'少一條線',off:total<=2&&'至少要兩條線',run:to(()=>{this.lines=total-1})}]}]:[]),
-   {name:'計算',tools:[{icon:'run',text:this.working?'計算中':what,main:true,off:this.working?'計算中':!ready&&(length??`還差 ${miss.length} 個檔案：${miss.slice(0,3).join('、').replaceAll('　',' ')}${miss.length>3?'…':''}`),run:()=>{this.go('setup');void this.start()}},{icon:'chart',text:'看結果',on:this.view==='result',off:!(this.result.ready&&this.solved)&&'還沒有結果',run:()=>this.go(this.view==='result'?'setup':'result')},{icon:'versus',text:'全部比較',on:this.view==='compare',off:this.working?'計算中':this.compare.ready?false:this.ports===4?'四埠還不能比較':!this.any&&'還沒有一種方法的檔案到齊',run:()=>{if(this.view==='compare')this.go('setup');else if(this.compare.ready&&this.choicesNow().sign===this.compared)this.go('compare');else void this.versus()}},{icon:'pads',text:'扣焊墊',on:this.view==='pads',off:!this.padDevice&&'先校正一個二埠的待測件',run:()=>this.go(this.view==='pads'?'result':'pads')}]},
-   {name:'標準件',tools:[{icon:'standard',text:'標準件與選項',on:setup&&this.options&&this.method!=='deembed',off:this.method==='deembed'&&'去嵌入不需要標準件',run:to(()=>{this.options=setup?!this.options:true})},{icon:'ruler',text:'線長設計',on:this.view==='design',run:()=>this.go(this.view==='design'?'setup':'design')},{icon:'fx',text:'參數萃取',on:this.view==='extract',run:()=>this.go(this.view==='extract'?'setup':'extract')}]}];
+   {name:'步驟',tools:[{icon:'files',text:'量測檔案',on:setup||this.view==='fail',run:()=>this.go('setup')},
+    {icon:'versus',text:'方法比較',main:all&&setup,on:this.view==='compare',off:busy||(this.compare.ready?false:this.ports===4?'四埠還不能比較':!this.any&&'還沒有一種方法的檔案到齊'),run:()=>{if(this.compare.ready&&this.choicesNow().sign===this.compared)this.go('compare');else void this.versus()}},
+    {icon:'fx',text:'計算過程',on:this.view==='steps',run:()=>this.go('steps')},
+    {icon:'chart',text:'校正結果',on:this.view==='result',off:!(this.result.ready&&this.solved)&&'還沒有結果',run:()=>this.go('result')}]},
+   {name:'校正方法',rows:[[{kind:'pick',label:'校正方法',options:METHODS.map(([m,text])=>[m,text] as const),value:this.family,wide:104,run:v=>this.choose(v as Family)}],[2,4].map(n=>({kind:'flag' as const,label:n+' 埠',face:n+' 埠',on:this.width===n,run:to(()=>{this.ports=n as 2|4;if(n===4&&['sol','lrm','lrrm'].includes(this.family))this.family='solt'})}))]},
+   {name:'計算',tools:[{icon:'run',text:this.working?'計算中':what,main:!all,off:busy||!ready&&(length??`還差 ${miss.length} 個檔案：${miss.slice(0,3).join('、').replaceAll('　',' ')}${miss.length>3?'…':''}`),run:()=>{this.go('setup');void this.start()}},
+    ...(this.family==='mtrl'?[{icon:'plus',text:'加一條線',small:true,off:total>=8&&'已經是最多條',run:to(()=>{this.lines=Math.min(8,total+1)})},{icon:'minus',text:'少一條線',small:true,off:total<=2&&'至少要兩條線',run:to(()=>{this.lines=total-1})}]:[])]},
+   {name:'設定',tools:[{icon:'standard',text:'標準件與選項',small:true,on:setup&&this.options&&this.method!=='deembed',off:this.method==='deembed'&&'去嵌入不需要標準件',run:to(()=>{this.options=setup?!this.options:true})},tool('state','儀器校正檔','adapter',this.width===4?'四埠還不能用儀器的校正檔':!this.states().length&&'先匯入儀器存的 .csa 檔'),{...tool('pads','扣焊墊','pads',!this.padDevice&&'先校正一個二埠的待測件'),run:()=>this.go(this.view==='pads'?'result':'pads')}]},
+   {name:'工具',tools:[tool('ruler','線長設計','design'),tool('extract','參數萃取','extract')]}];
  }
+ private choose(m:Family){this.family=m;if(m==='sol'||m==='lrm'||m==='lrrm')this.ports=2;this.go(this.view==='steps'?'steps':'setup')}
  private drawSide(){
   const c=this.choices,{need,miss,length,ready}=this.state;
   const some=need-miss.length,title=this.working?'計算中'+this.progress:ready?`${need} 個檔案都對上了`:length??(some?`還差 ${miss.length} 個檔案`:'選檔案'),sub=ready&&this.result.ready&&this.outdated?'設定改過，重新校正後結果才會更新':ready&&this.half(c)?this.half(c):ready?this.family==='trl'||this.family==='mtrl'?'長度與檔名點一下就能改':'檔名點一下就能換':length?'單位是 mm':some?miss.slice(0,3).join('、').replaceAll('　',' ')+(miss.length>3?'…':''):'把量測檔拖進來，會自動對到板子上';
-  const old=this.side.scrollLeft;
-  refill(this.side,el('div','b-cal-state',el('h1','',title),el('p','b-note',sub),this.instrumentLine()),this.options&&this.method!=='deembed'?this.drawOptions(c):methodSteps(this.method,this.width,this.unknownThru,this.inTime));this.side.scrollLeft=old;
+  const top=this.side.scrollTop,list=METHODS.map(([m,text,made])=>{const can=this.as(m,()=>this.width===4||m!=='lrm'&&m!=='lrrm'&&m!=='sol'?this.state.ready:this.ports===2&&this.state.ready),b=act('',()=>this.choose(m),'b-method',text),boards=el('span','',made);boards.setAttribute('aria-hidden','true');b.append(el('b','',text),boards);b.setAttribute('aria-description',made+(can?'，檔案到齊':'，檔案還沒到齊'));b.setAttribute('aria-pressed',String(m===this.family));b.classList.toggle('can',can);b.title=can?'檔案到齊':'檔案還沒到齊';return b}),values=this.found();
+  const line=this.instrumentLine();refill(this.head,el('h1','',title),el('p','b-note',sub),...(line?[line]:[]));
+  refill(this.side,...(this.options&&this.method!=='deembed'?[el('h2','','標準件與選項'),this.drawOptions(c)]:[]),el('h2','','校正方法'),...list,...(values.length?[el('h2','','從檔案算出來的值'),...values]:[]));this.side.scrollTop=top;
+ }
+ /** Values that came out of the measured files, none of them typed in. */
+ private found():HTMLElement[]{
+  const row=(name:string,value:string,from:string)=>el('div','b-found',el('span','',name),el('b','',value),el('small','',from)),out:HTMLElement[]=[],q=this.instrument;if(this.width!==2)return out;
+  try{const load=this.as('lrm',()=>this.missing().length?undefined:loadOf(this.job()));if(load)out.push(row('匹配',loadText(load),'直通、匹配'))}catch{/* the reason stands with the options */}
+  if(q&&!q.check.adapter.odd&&!q.check.adapter.none)out.push(row('轉接頭',picoseconds(q.check.adapter.seconds),q.name));return out;
+ }
+ /** How the method in use works, step by step, with what the files gave and where it was published. */
+ private drawProcess(){
+  const box=methodSteps(this.method,this.width,this.unknownThru,this.inTime),more=explained(this.method,this.unknownThru,this.inTime);box.querySelectorAll('.w-step').forEach((n,i)=>{if(more[i])n.insertBefore(el('p','b-why',more[i]),n.lastElementChild)});
+  const name=METHODS.find(([m])=>m===this.family)!,papers=topicOf(this.topic)?.papers??[],values=this.found();
+  refill(this.process,el('div','b-process-main',el('h1','',(this.unknownThru?'SOLR':name[1])+' 怎麼算'),el('p','b-note','用到的板子：'+name[2]),box),el('div','b-process-side',...(values.length?[el('h2','','從檔案算出來的值'),...values]:[]),...(papers.length?[el('h2','','文獻'),el('ol','',...papers.map(p=>el('li','',p)))]:[])));
  }
  /** One line on what the calibration of the analyzer changes. */
  private instrumentLine():HTMLElement|null{
   const q=this.instrument;if(!q)return null;const a=q.check.adapter,late=picoseconds(a.seconds),off=this.chosen[2][INSTRUMENT]===''&&q.files.some(f=>f.judged.fate==='taken');
-  return el('p','b-note b-cal-instrument'+(a.odd||off?' b-bad':''),a.odd?'儀器的校正兩個方向對不上':a.none?'儀器的校正沒有漏算':q.on?`已扣掉轉接頭 ${late}`:off?`沒有扣轉接頭 ${late}`:q.files.some(f=>f.judged.fate!=='free')?'量測檔不用扣轉接頭':`漏算的轉接頭 ${late}`,' ',act('細節',()=>this.go('adapter'),'b-link b-blue','儀器校正檔的細節'));
+  return el('p','b-note b-cal-instrument'+(a.odd||off?' b-bad':''),a.odd?'儀器的校正兩個方向對不上':a.none?'儀器的校正沒有漏算':q.on?`已扣掉轉接頭 ${late}`:off?`沒有扣轉接頭 ${late}`:q.files.some(f=>f.judged.fate!=='free')?'量測檔不用扣轉接頭':`漏算的轉接頭 ${late}`,' ',act('細節',()=>this.go('adapter'),'b-link b-accent','儀器校正檔的細節'));
  }
  /** One port of two is there, and something was chosen for the other. */
  private half(c:Record<string,string>):string{
@@ -441,7 +476,7 @@ export class CalPage {
   const usual=[...tally].sort((a,b)=>b[1]-a[1])[0][0],table=el('div','b-fail-table'),used=new Set<string>();
   for(const r of rows){const n=net(r.id);if(!n||used.has(r.id))continue;used.add(r.id);const f=this.host.sources().find(s=>s.id===r.id),odd=value(n)!==usual;table.append(el('div','',el('b','',r.name),el('span','',f?shortName(f):''),el('span','',frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0)),el('span',odd?'odd':'',value(n))))}
   const odd=rows.find(r=>{const n=net(r.id);return n&&value(n)!==usual});
-  const say=what==='z0'?`「${odd?.name??''}」的參考阻抗和其他檔案不同。先到「分析」的「矩陣數值」換成一樣的。`:common?(odd?`「${odd.name}」是 ${value(net(odd.id)!)}，其他檔案是 ${usual}。`:'點數一樣，但頻率不同。'):'這些檔案沒有任何相同的頻率點。軟體不會用猜的補點，請用同樣的頻率設定重新量測。';
+  const say=what==='z0'?`「${odd?.name??''}」的參考阻抗和其他檔案不同。先到「計算」的「參數轉換」換成一樣的。`:common?(odd?`「${odd.name}」是 ${value(net(odd.id)!)}，其他檔案是 ${usual}。`:'點數一樣，但頻率不同。'):'這些檔案沒有任何相同的頻率點。軟體不會用猜的補點，請用同樣的頻率設定重新量測。';
   refill(this.fail,el('div','',el('h1','',what==='z0'?'還不能校正：參考阻抗不一樣':'還不能校正：頻率點不一樣'),el('p','b-note',say),table,el('div','b-actions',...(what==='grid'&&common?[act(`只用共同的 ${common} 點`,()=>void this.start(true),'b-primary')]:[]),act('回去換檔案',()=>this.go('setup'),'b-link'))));
   this.go('fail');
  }

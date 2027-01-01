@@ -13,7 +13,7 @@ export function openAbout(host:BenchHost,page:string){
  if(document.querySelector('dialog[open]'))return;
  const d=el('dialog','w-keys w-about'),shut=act('',()=>d.close(),'b-icon','關閉'),text=el('textarea','b-input'),row=(k:string,v:string)=>v?[el('dt','',k),el('dd','',v)]:[];shut.append(icon('x'));d.setAttribute('aria-label','關於 RF Studio');
  text.readOnly=true;text.value=diagnosis(host,page);text.setAttribute('aria-label','診斷資料');
- const inside=el('details','',el('summary','','看內容'),text),copy=act('複製診斷資料',()=>void navigator.clipboard.writeText(text.value).then(()=>{copy.textContent='已複製'},()=>{inside.open=true;text.select();copy.textContent='請按 Ctrl+C'}),'b-link b-blue'),by=readable(host.project.savedBy);
+ const inside=el('details','',el('summary','','看內容'),text),copy=act('複製診斷資料',()=>void navigator.clipboard.writeText(text.value).then(()=>{copy.textContent='已複製'},()=>{inside.open=true;text.select();copy.textContent='請按 Ctrl+C'}),'b-link b-accent'),by=readable(host.project.savedBy);
  const others=el('details','',el('summary','','授權全文'),el('pre','',byId('licences').textContent));
  d.append(el('header','',el('h2','','關於 RF Studio'),shut),el('div','w-about-body',
   // Which build it is matters to whoever looks for a fault, so it stands in what is copied; an older program that saved the project is worth a line.

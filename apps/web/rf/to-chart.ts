@@ -15,9 +15,9 @@ export function joinChart(host:BenchHost,id:string,make:(p:Plot)=>readonly MadeC
  const old=host.plots().find(p=>p.id===id);if(!old)throw Error('那張圖已經不在了');
  const now=host.curves(old).filter(c=>!c.hidden),p=structuredClone(old),x=now.find(c=>c.xLabel)?.xLabel,labels={left:now.find(c=>c.axis!=='right'&&c.yLabel)?.yLabel,right:now.find(c=>c.axis==='right'&&c.yLabel)?.yLabel},titles:{x?:string;left?:string;right?:string}={...p.settings?.axisTitles},made=make(p);let first:'left'|'right'='left';
  made.forEach(({trace,x:mx,y},i)=>{
-  if(x&&mx&&unit(x)!==unit(mx))throw Error(`這張圖的橫軸是「${x}」，結果是「${mx}」；請畫成新圖表`);
+  if(x&&mx&&unit(x)!==unit(mx))throw Error(`這張圖的橫軸是「${x}」，結果是「${mx}」；請畫成新曲線圖`);
   const side=(['left','right'] as const).find(k=>labels[k]&&y&&unit(labels[k]!)===unit(y))??(['left','right'] as const).find(k=>!labels[k]);
-  if(!side)throw Error('左右兩個 Y 軸都有別的單位了；請畫成新圖表');
+  if(!side)throw Error('左右兩個 Y 軸都有別的單位了；請畫成新曲線圖');
   if(side==='right')trace.axis='right';else delete trace.axis;labels[side]??=y;if(!i)first=side;
   if(p.traces.some(t=>t.color.toLowerCase()===trace.color.toLowerCase()))trace.color=nextTraceColor(p);p.traces.push(trace);
  });

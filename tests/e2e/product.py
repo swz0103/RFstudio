@@ -22,7 +22,7 @@ class Analysis:
 
     def __init__(self, page, name):
         self.page, self.own = page, page.locator('.b-tool-own')
-        go(page, '分析')
+        go(page, '計算')
         page.locator('.w-rib').get_by_role('button', name=name, exact=True).click()
 
     def pick(self, name, slot=0):
@@ -192,7 +192,7 @@ class Extraction:
 
 def original(page):
     """Download the newest file exactly as it is kept."""
-    go(page, '圖表')
+    go(page, '曲線圖')
     page.locator('.b-chart').get_by_role('button', name='檔案動作：').last.click()
     with page.expect_download() as info:
         page.get_by_role('menuitem', name='下載原始檔', exact=True).click()
@@ -201,7 +201,7 @@ def original(page):
 
 def sheet(page):
     """Every value of the newest S-parameter file, through 轉成表格: names of the columns, then the rows."""
-    go(page, '圖表')
+    go(page, '曲線圖')
     page.locator('.b-chart .b-file').last.dblclick()
     page.locator('.w-win.on .b-table').wait_for()
     page.locator('.w-rib').get_by_label('數值格式', exact=True).select_option('complex')

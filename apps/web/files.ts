@@ -29,7 +29,7 @@ export const shortName=(s:Source)=>sourceLabel(s).replace(/\.[a-z0-9]{1,5}$/i,''
 const inUse=(p:Plot|undefined,id:string,param:string)=>p?.traces.find(t=>t.sourceId===id&&t.param===param&&!t.derivation);
 
 export function newPlot(host:BenchHost,kind:Plot['kind']='xy',title?:string):Plot{
- return {id:host.newId(),title:title??'圖表 '+(host.plots().length+1),kind,grid:'z',traces:[],markers:[],settings:benchPlotSettings()};
+ return {id:host.newId(),title:title??'曲線圖 '+(host.plots().length+1),kind,grid:'z',traces:[],markers:[],settings:benchPlotSettings()};
 }
 export type NewTrace=Plot['traces'][number];
 export function networkTrace(host:BenchHost,p:Plot,s:Source,i:number,j:number):NewTrace{
@@ -88,7 +88,7 @@ function likeThis(host:BenchHost,s:Source):{label:string;run:()=>void}[]{
 function swap(host:BenchHost,s:Source,x:number,y:number):{label:string;run:()=>void}[]{
  if(!host.plots().some(p=>p.traces.some(t=>t.sourceId===s.id)))return [];
  const fits=host.sources().flatMap(q=>{if(q.id===s.id)return [];try{return [{q,staged:stageSourceReplacement(host.plots(),s.id,q.id,id=>host.parsed(id))}]}catch{return []}});if(!fits.length)return [];
- return [{label:'圖表改用別的檔案',run:()=>openContextMenu(fits.slice(0,20).map(({q,staged})=>({label:shortName(q),run:()=>{if(host.dispatch({type:'replace',plots:staged.plots}))host.report(`${staged.plotCount} 張圖改用「${shortName(q)}」`)}})),x,y,'改用哪個檔案')}];
+ return [{label:'曲線圖改用別的檔案',run:()=>openContextMenu(fits.slice(0,20).map(({q,staged})=>({label:shortName(q),run:()=>{if(host.dispatch({type:'replace',plots:staged.plots}))host.report(`${staged.plotCount} 張圖改用「${shortName(q)}」`)}})),x,y,'改用哪個檔案')}];
 }
 /** Several files in one chart, whatever they hold. */
 function drawAll(host:BenchHost,list:readonly Source[]){
@@ -97,7 +97,7 @@ function drawAll(host:BenchHost,list:readonly Source[]){
 }
 export function fileMenu(host:BenchHost,s:Source,x:number,y:number,rename:()=>void,/** All that are chosen, when this is one of them. */all:readonly Source[]=[s]){
  if(all.length>1){openContextMenu([{label:'畫在同一張圖',run:()=>drawAll(host,all)},{label:'各畫一張圖',run:()=>{for(const q of all)plotFile(host,q)}},'-',{label:`移除 ${all.length} 個檔案`,shortcut:'Del',run:()=>host.remove(...all.map(q=>q.id))}],x,y,'檔案');return}
- openContextMenu([{label:'畫成新圖表',run:()=>plotFile(host,s)},...likeThis(host,s),...swap(host,s,x,y),{label:'改名',run:rename},{label:s.made?'下載數據':'下載原始檔',run:()=>host.downloadSource(s.id)},...(s.made?[{label:s.made.held?'跟著原始數據更新':'不再跟著原始數據更新',run:()=>host.follow(s.id,!!s.made?.held)}]:[]),'-',{label:'移除',shortcut:'Del',run:()=>host.remove(s.id)}],x,y,'檔案');
+ openContextMenu([{label:'畫成新曲線圖',run:()=>plotFile(host,s)},...likeThis(host,s),...swap(host,s,x,y),{label:'改名',run:rename},{label:s.made?'下載數據':'下載原始檔',run:()=>host.downloadSource(s.id)},...(s.made?[{label:s.made.held?'跟著原始數據更新':'不再跟著原始數據更新',run:()=>host.follow(s.id,!!s.made?.held)}]:[]),'-',{label:'移除',shortcut:'Del',run:()=>host.remove(s.id)}],x,y,'檔案');
 }
 /** File list used by the chart drawer and the data page. `below` fills the open row. */
 export class FileList {
@@ -147,7 +147,7 @@ export class FileList {
   const search=el('input','b-input b-find');search.type='search';search.placeholder='找檔案';search.setAttribute('aria-label','找檔案');search.value=this.query;
   search.oninput=()=>{this.query=search.value.toLowerCase();this.render();const next=this.root.querySelector<HTMLInputElement>('.b-find');next?.focus();next?.setSelectionRange(next.value.length,next.value.length)};
   const old=this.root.querySelector('.b-file-rows')?.scrollTop??0;
-  refill(this.root,...(all.length>8?[search]:[]),list,act(all.length?'匯入更多檔案':'匯入量測檔',()=>press('file'),'b-link b-blue'));
+  refill(this.root,el('div','b-files-head',el('h2','','檔案'),el('span','',all.length?String(all.length):'')),...(all.length>8?[search]:[]),list,act(all.length?'匯入更多檔案':'匯入量測檔',()=>press('file'),'b-link b-accent'));
   list.scrollTop=old;if(held)now?.focus({preventScroll:true});
  }
 }
@@ -163,7 +163,7 @@ export function parameterGrid(host:BenchHost,files:readonly Source[],plot:()=>Pl
    const on=seen(q);if(on.every(Boolean)){host.dispatch({type:'trace-remove',plotId:q.id,traceId:on[0]!.id,also:on.slice(1).map(t=>t!.id)});return}
    const fresh=add(q);if(fresh.length===1){host.dispatch({type:'trace-add',plotId:q.id,trace:fresh[0]});return}
    const n=structuredClone(q);n.traces.push(...fresh);delete n.xLink;host.dispatch({type:'replace',plots:host.plots().map(o=>o.id===q.id?n:o)})},'b-param');
-  if(lift)b.onpointerdown=e=>lift(e,label,add);b.title=label;b.setAttribute('aria-pressed',String(all));if(all)b.style.setProperty('--c',many?'var(--b-blue)':now[0]!.color);return b;
+  if(lift)b.onpointerdown=e=>lift(e,label,add);b.title=label;b.setAttribute('aria-pressed',String(all));if(all)b.style.setProperty('--c',many?'var(--b-accent)':now[0]!.color);return b;
  };
  if(d.net){const n=Math.min(...files.map(q=>host.parsed(q.id)?.net?.ports??0));if(!n)return many?el('p','b-note b-many','選了不同種類的檔案；按右鍵可以畫在同一張圖'):null;
   box.style.setProperty('--n',String(Math.min(n,4)));for(let i=0;i<n;i++)for(let j=0;j<n;j++)box.append(cell(`S${i+1}${n>9?',':''}${j+1}`,files.map(q=>({s:q,param:`${i},${j}`,build:t=>parameterTrace(host,t,q,i,j,many)}))))}
