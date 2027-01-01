@@ -91,6 +91,8 @@ class Calibration:
 
     def lines(self, lines, thru):
         """(file, length in mm) of every line after the thru."""
+        if not self.root.locator('.b-length').count():
+            self.select('線長', 'typed')
         rows = self.page.locator('.w-rib')
         while rows.get_by_role('button', name='加一條線', exact=True).count() and self.root.locator('.b-length').count() - 1 != len(lines):
             more = self.root.locator('.b-length').count() - 1 < len(lines)

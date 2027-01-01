@@ -35,6 +35,8 @@ test('four-port line calibrations recover the device, with and without a finite 
  for(const r of [single,reflect])for(const [method,ls] of [['trl',[0,4]],['mtrl',[0,4,11]]]){
   const o=await runCalibration({method,dut:dut(),lines:lines(ls),reflect:r,reflectKind:'short',plane:'thru-midpoint',permittivity:eps,switches:sw});
   assert.equal(good(o).length,fx.hz.length,JSON.stringify(o.rows.find(q=>!q.s)));assert.ok(worst(o,fx.dut)<1e-8,method+' '+worst(o,fx.dut));
+  // And with lengths that come from the files instead: 4 and 11 mm at the speed of these lines.
+  const {delaysOf,timedLines}=require(B+'calibration/workflow'),late=delaysOf(lines(ls).map(l=>l.picks[0]),sw.slice(0,2));late.forEach((t,k)=>assert.ok(Math.abs(t*1.55e8*1e3-ls[k])<1e-6,String(late)));const t=timedLines(late),q=await runCalibration({method,dut:dut(),lines:lines(ls).map((l,k)=>({...l,lengthM:t.lengths[k]})),reflect:r,reflectKind:'short',plane:'thru-midpoint',permittivity:t.permittivity,timed:t.timed,switches:sw});assert.equal(good(q).length,fx.hz.length);assert.ok(worst(q,fx.dut)<1e-8);
  }
  // The same four-port device seen from the ends of a 4 mm thru: S21 turns by that length.
  const [mid,ends]=await Promise.all(['thru-midpoint','thru-ends'].map(plane=>runCalibration({method:'trl',dut:dut(),lines:lines([4,11]),reflect:single,reflectKind:'short',plane,permittivity:eps,switches:sw})));

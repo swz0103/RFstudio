@@ -35,6 +35,12 @@ test('lines whose impedance comes from a load ask for format 12; a typed value, 
   for (const family of ['trl', 'mtrl']) { const cal = { ...base, family }, json = await pack(cal); assert.equal(json.version, 12); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); assert.deepEqual((await unpackProject(await packBinary([s], [], null, undefined, undefined, undefined, cal))).calibration, cal); await assert.rejects(unpackWorkspace({ ...json, version: 11 }), /V12/); }
   for (const more of [{ lineOhms: '46' }, { family: 'solt' }, { ports: 4 }, { chosen: { 2: { ...loads, 'line-load1': '' }, 4: {} } }]) { const cal = { ...base, ...more }, json = await pack(cal); assert.equal(json.version, 7, JSON.stringify(more)); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); }
 });
+test('lengths that come from the files ask for format 12; typed ones and projects from before do not, and stay as they are', async () => {
+  const s = await file('a.csv', 'x,y\n1,2\n'), { lengths, ...rest } = full(s.id), pack = async cal => JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, cal)));
+  for (const more of [{ lengths: {} }, { lengths, autoLengths: true }]) { const cal = { ...rest, ...more }, json = await pack(cal); assert.equal(json.version, 12); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); }
+  for (const more of [{ lengths }, { lengths, autoLengths: false }, { lengths: {}, autoLengths: false }, { lengths: {}, plane: 'thru-ends' }, { lengths: {}, family: 'solt' }, { lengths, autoLengths: true, family: 'solt' }, { lengths, autoLengths: true, plane: 'thru-ends' }]) { const cal = { ...rest, ...more }, json = await pack(cal); assert.equal(json.version, 7, JSON.stringify(more)); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); }
+  await assert.rejects(unpackWorkspace({ ...await pack({ ...rest, lengths, autoLengths: true }), version: 11 }), /線長需要專案格式 V12/); assert.throws(() => parseCalibration({ ...rest, lengths, autoLengths: 'yes' }, new Set([s.id])), /格式錯誤/);
+});
 test('a result is not kept once one of its files is gone; the other settings are', () => {
   const kept = storedCalibration(full('gone'), new Set()); assert.equal(kept.solved, undefined); assert.deepEqual(kept.chosen[2], { isolation: '' }); assert.equal(kept.lineOhms, '49');
 });

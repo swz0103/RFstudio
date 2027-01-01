@@ -2,6 +2,7 @@ import type {AdapterCheck} from '../../../packages/calibration/adapter';
 import type {Compared,Comparison} from '../../../packages/calibration/compare';
 import {seriesPart} from '../../../packages/calibration/series-part';
 import type {Job,Outcome} from '../../../packages/calibration/workflow';
+import {LIGHT} from '../../../packages/calibration/line-delay';
 import {lineOf,outcomeNetwork} from '../../../packages/calibration/workflow';
 import {frequenciesOf,permittivityOf,workedAdapter,workedFixture,workedLine,workedLines,workedOnePort,workedPart,workedReflects,workedSwitching,workedTwoPort,type Box} from '../../../packages/calibration/worked';
 import {add,div,magnitude,mul,scale,sub,type Complex} from '../../../packages/rf-core/complex';
@@ -30,7 +31,9 @@ const named=(b:Box,more='')=>({['ed'+more]:polar(b.directivity),['es'+more]:pola
 const before=(raw:readonly (readonly Complex[])[],done:readonly (readonly Complex[])[])=>({raw21:polar(raw[1][0]),done21:polar(done[1][0]),raw11:polar(raw[0][0]),done11:polar(done[0][0])});
 const through=(s:readonly (readonly Complex[])[],z0:number):Complex=>scale(div(sub(mul(add(one,s[0][0]),add(one,s[1][1])),mul(s[0][1],s[1][0])),scale(s[1][0],2)),z0);
 const band=(hz:ArrayLike<number>):readonly [number,number]=>[hz[0],hz[hz.length-1]];
-const lineName=(i:number)=>i?`線 ${i}`:'直通',isLine=(g:Complex,hz:number)=>({alpha:minus(`${(g.re*20/Math.LN10).toPrecision(3)} dB/m`),beta:`${g.im.toPrecision(4)} rad/m`,eps:(e=>e.toFixed(2)+(e<1?'，不可能小於 1，檢查線長':''))(permittivityOf(g,hz))});
+/** What one line of a job whose lengths came from its files says: there is no metre to refer to. */
+const timedLine=(w:{readonly longer:number},g:Complex)=>({longer:late(w.longer),alpha:minus(`整段 ${(g.re*w.longer*20/Math.LN10).toPrecision(3)} dB`),beta:`整段 ${(g.im*w.longer*180/Math.PI).toFixed(1)}°`});
+const late=(m:number)=>`${(m/LIGHT*1e12).toFixed(1)} ps`,lineName=(i:number)=>i?`線 ${i}`:'直通',isLine=(g:Complex,hz:number)=>({alpha:minus(`${(g.re*20/Math.LN10).toPrecision(3)} dB/m`),beta:`${g.im.toPrecision(4)} rad/m`,eps:(e=>e.toFixed(2)+(e<1?'，不可能小於 1，檢查線長':''))(permittivityOf(g,hz))});
 /** Values of a method at the measured frequency closest to `f`. */
 export function methodValues(id:ChapterId,job:Job,f:number):Shown{
  const z0=job.dut.network.z0[0].re,hzs=frequenciesOf(job),all=band(hzs);
@@ -48,8 +51,8 @@ export function methodValues(id:ChapterId,job:Job,f:number):Shown{
  if(job.method==='deembed'||job.method==='split'){const w=workedFixture(job,f);return {hz:w.hz,band:all,rows:{},text:{...(w.cut?{cutOhms:ohms(w.cut.ohms),cutDelay:ps(w.cut.seconds)}:{}),l21:polar(w.left[1][0]),l11:polar(w.left[0][0]),r21:polar(w.right[1][0]),r22:polar(w.right[1][1]),...before(w.raw,w.corrected)}}}
  const own=lineOf(job),line:Record<string,string>=typeof own==='object'?{zc:ohms(own.ohms),zc1:ohms(own.ports[0]),zc2:ohms(own.ports[1]),zl:[...new Set(own.loads.map(l=>ohms(l.ohms)))].join('、'),zcBand:span(own.from,own.to)}:{};
  const reflects=(g:Complex,hz:number)=>({reflect:polar(g),reflectIs:looksLike(div(sub(one,g),add(one,g)),hz,z0)});
- if(job.method==='trl'){const w=workedLine(job,f);return {hz:w.hz,band:all,rows:{},text:{l1:polar(w.transmission),l2:polar(w.other),product:polar(mul(w.transmission,w.other)),longer:mm(w.longer),degrees:`${w.degrees.toFixed(1)}°`,...line,...isLine(w.gamma,w.hz),pg:polar(w.leftReflect),gp:polar(w.rightReflect),...reflects(w.reflect,w.hz),...before(w.raw,w.corrected)}}}
- if(!('lines' in job))throw Error('沒有這個方法');const w=workedLines(job,f);return {hz:w.hz,band:all,rows:{lengths:w.lengths.map((l,i)=>[lineName(i),mm(l)] as const),misses:w.misses.map((m,i)=>[lineName(i),size(m)] as const)},text:{longer:mm(w.pair.longer),trace:rect(w.pair.trace,'',3),expected:rect(w.pair.expected,'',3),...line,...isLine(w.gamma,w.hz),...reflects(w.reflect,w.hz),...before(w.raw,w.corrected)}};
+ if(job.method==='trl'){const w=workedLine(job,f);return {hz:w.hz,band:all,rows:{},text:{l1:polar(w.transmission),l2:polar(w.other),product:polar(mul(w.transmission,w.other)),longer:mm(w.longer),degrees:`${w.degrees.toFixed(1)}°`,...line,...(job.timed?timedLine(w,w.gamma):isLine(w.gamma,w.hz)),pg:polar(w.leftReflect),gp:polar(w.rightReflect),...reflects(w.reflect,w.hz),...before(w.raw,w.corrected)}}}
+ if(!('lines' in job))throw Error('沒有這個方法');const w=workedLines(job,f);return {hz:w.hz,band:all,rows:{lengths:w.lengths.map((l,i)=>[lineName(i),job.timed?late(l):mm(l)] as const),misses:w.misses.map((m,i)=>[lineName(i),size(m)] as const)},text:{longer:mm(w.pair.longer),trace:rect(w.pair.trace,'',3),expected:rect(w.pair.expected,'',3),...line,...(job.timed?timedLine(w.pair,w.gamma):isLine(w.gamma,w.hz)),...reflects(w.reflect,w.hz),...before(w.raw,w.corrected)}};
 }
 /** What the calibration of the analyzer left out. */
 export function adapterValues(state:InstrumentState,q:{readonly check:AdapterCheck;readonly files:readonly {readonly name:string;readonly judged:{readonly fate:string}}[]},f:number):Shown{

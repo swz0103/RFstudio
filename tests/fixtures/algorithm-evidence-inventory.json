@@ -427,10 +427,11 @@
       "evidence": [
         "tests/unit/calibration-workflow.test.cjs",
         "tests/unit/measured-calibration.test.cjs",
+        "tests/unit/line-delay.test.cjs",
         "tests/fixtures/multiport-skrf/four-port.json"
       ],
-      "status": "partial: four-port agreement with scikit-rf on simulated data; one held-out measured PCB line",
-      "gap": "No measured four-port calibration, independent physical holdout or uncertainty; permittivity from line phase assumes low dispersion; file assignment by name is a suggestion."
+      "status": "partial: four-port agreement with scikit-rf on simulated data; one held-out measured PCB line; line delays within 0.15 mm of the nominal lengths of four measured lines",
+      "gap": "No measured four-port calibration, independent physical holdout or uncertainty; permittivity and delay from line phase assume low dispersion; file assignment by name is a suggestion."
     },
     {
       "family": "calibration-worked-out",

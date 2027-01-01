@@ -8,6 +8,8 @@ export function quantity(v:number,unit:string,digits=4):string{
 }
 /** Resistances stay in ohms, however small they are. */
 export const ohms=(v:number)=>v.toFixed(Math.abs(v)<10?2:1).replace('-','−')+' Ω';
+/** How much longer than the thru lines are, when only the time is known. */
+export const longer=(seconds:number|readonly number[])=>{const all=[seconds].flat() as number[];return `比直通${all.every(t=>t<0)?'短':'長'} ${all.map(t=>(all.every(q=>q<0)?-t*1e12:t*1e12).toFixed(1).replace('-','−')).join('、')} ps`};
 /** A load whose reactance is an inductance comes out with a capacitance below zero. */
 export const loadText=(l:{readonly ohms:number;readonly farads:number},digits=3)=>`${ohms(l.ohms)} 並聯 ${quantity(l.farads,'F',digits)}${l.farads<0?'（偏電感）':''}`;
 export const partCells=(p:SeriesPart|undefined):string[]=>p?[p.farads===undefined?'—':quantity(p.farads,'F'),quantity(p.henries,'H'),ohms(p.ohms)]:['—','—','—'];

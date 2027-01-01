@@ -173,7 +173,7 @@ export class ResultView {
  }
  private strip():Band[]{
   const o=this.outcome!,step=(o.rows.at(-1)!.hz-o.rows[0].hz)/Math.max(1,o.rows.length-1)/2,test:[(r:Row)=>boolean,string|undefined,string][]=[[r=>'reason' in r,'#c2352b','沒有結果'],[r=>'s' in r&&!!r.suspect,'#d4551c','標準件對不上，不可信'],[r=>'s' in r&&!!r.weak&&!r.suspect,'#e8a317','誤差較大'],[r=>'s' in r&&!r.weak&&!r.suspect,undefined,'線長差合適']];
-  if(!o.permittivity&&!o.rows.some(r=>'reason' in r||r.weak&&!r.suspect))return [];
-  return test.flatMap(([t,color,text])=>bands(o.rows,t).map(b=>({from:(b.from-step)/1e9,to:(b.to+step)/1e9,...(color?{color}:{}),text:o.permittivity||text==='沒有結果'||text==='誤差較大'?text:'有結果'})));
+  if(!o.permittivity&&!o.delays&&!o.rows.some(r=>'reason' in r||r.weak&&!r.suspect))return [];
+  return test.flatMap(([t,color,text])=>bands(o.rows,t).map(b=>({from:(b.from-step)/1e9,to:(b.to+step)/1e9,...(color?{color}:{}),text:o.permittivity||o.delays||text==='沒有結果'||text==='誤差較大'?text:'有結果'})));
  }
 }
