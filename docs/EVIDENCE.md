@@ -28,6 +28,7 @@
 | 多線 TRL | TU Graz MPI 與 Cascade，0.2–150 GHz 各 750 點，留一條 5250 µm 線驗證 | 見下 | 沒有獨立表徵的待測件 |
 | 多線 TRL | NIST C0，520 點，20 dB 衰減器 | 見下 | S21 有 515 點在 NIST 公布區間內；scikit-rf 的 NIST 解法是 520 點 |
 | 切換項 | TU Graz，5250 筆 | 3.5e-16 | — |
+| 切換項照用、不用、放反的判斷 | 3 組有切換項的公開多線量測，任選兩條以上的線共 109 種組合 | — | 照用 109 次、放反 109 次都判對；以前的門檻放反判對 108 次 |
 
 **多線 TRL 的差異。** 0.56 起，產品用 Hatab、Gadringer、Bösch 發表的加權特徵空間法（依論文方程式自行撰寫）。沒有參與求解的那一件：
 
@@ -143,6 +144,7 @@
 |---|---|---|
 | 實測元件的內插改用極座標、三次樣條、Akima、四點 Lagrange | NIST 晶圓上的電容與電阻、憶阻器晶圓、scikit-rf 的量測；每隔幾點拿掉再補回來 | 和現在的直線內插差在雜訊以內（NIST 元件均方根 8.8e-4 對 8.3e-4）；只有長傳輸線有好處，產品不拿它當元件 |
 | 擬合時只找非線性的參數（Golub、Pereyra 1973；Kaufman 1975） | NIST StRD | 從給定的起點一樣準，不填起始值時 25 題對 22 題（現在 25 題）；因此只用來找起點 |
+| 用固定門檻 0.6% 判斷有沒有漏掉切換項（以前的做法） | 8 組公開的多線量測，任選兩條以上的線 | 已經校正過的檔案 327 次裡誤報 248 次；拿掉，改成只寫出數值 |
 | 用排列檢定判斷線的量測檔有沒有漏掉切換項 | 8 組公開的多線量測，以及後來找到的 NIST mds2-2808 | 新資料 8 組都誤報，不採用 |
 
 ## 5. 還沒有的證據
@@ -161,7 +163,7 @@
 | LRM 與 LRRM | Eul、Schiek 1991，[10.1109/22.76439](https://doi.org/10.1109/22.76439)；Davidson 等 1990，[10.1109/ARFTG.1990.323996](https://doi.org/10.1109/ARFTG.1990.323996)；Purroy、Pradell 2001，[10.1109/19.963202](https://doi.org/10.1109/19.963202) |
 | 扣焊墊 | Koolen 等 1991，[10.1109/BIPOL.1991.160985](https://doi.org/10.1109/BIPOL.1991.160985) |
 | 投影矩陣解法 | Speciale 1981，[10.1109/MWSYM.1981.1129979](https://doi.org/10.1109/MWSYM.1981.1129979) |
-| SOLT 十二項與切換項 | Kruppa、Sodomsky 1971，[10.1109/TMTT.1971.1127466](https://doi.org/10.1109/TMTT.1971.1127466)；Marks 1997，Formulations of the Basic VNA Error Model including Switch Terms |
+| SOLT 十二項與切換項 | Kruppa、Sodomsky 1971，[10.1109/TMTT.1971.1127466](https://doi.org/10.1109/TMTT.1971.1127466)；Marks 1997，Formulations of the Basic VNA Error Model including Switch Terms；檢查檔案是否放反：Hatab、Gadringer、Bösch 2023 式 11，[10.1109/LMWT.2023.3311032](https://doi.org/10.1109/LMWT.2023.3311032)（比較三種用法的殘差是本程式的做法） |
 | 標準件模型 | Keysight 5989-4840；NIST，[Accuracy of Lumped-element Calibrations](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=20227)；[Developing Models for Type N Kits](https://www.nist.gov/publications/developing-models-type-n-coaxial-vna-calibration-kits-within-nist-microwave-uncertainty) |
 | 直通板分兩半 | IEEE 370-2020；Ellison 等 2020，[10.1002/mop.32098](https://doi.org/10.1002/mop.32098)；矩陣平方根 Higham 2008，[10.1137/1.9780898717778](https://doi.org/10.1137/1.9780898717778) |
 | 波與參考阻抗 | Kurokawa 1965，[10.1109/TMTT.1965.1125964](https://doi.org/10.1109/TMTT.1965.1125964)；Marks、Williams 1992，[10.6028/jres.097.024](https://doi.org/10.6028/jres.097.024) |

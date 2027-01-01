@@ -87,13 +87,13 @@ const pass = n => console.log('PASS', n);
   }
   pass('a normalised file is compared as it is; the reach of a line difference is pointed out');
 
-  { // Switch terms: the measured lines show that they are missing, or that the two files are the wrong way round.
+  { // Switch terms: without them the lines are only measured; with them the lines show that the two files are the wrong way round.
     const as = (from, name) => ({ name, mimeType: 'text/plain', buffer: fs.readFileSync(path.join(data, from)) }), lines = [as('line_0_0mm.s2p', 'thru_0mm.s2p'), as('line_2_5mm.s2p', 'line_2.5mm.s2p'), as('line_10_0mm.s2p', 'board.s2p'), as('short_0_0mm.s2p', 'short.s2p')], head = p.locator('.b-cal-result .b-result-head');
     const run = async more => { await open([...lines, ...more]); await button('單線 TRL').click(); await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor({ timeout: 20000 }); return head.innerText(); };
-    assert.match(await run([]), /可能少了切換項/); assert.match(await run([as('Gamma_12.s1p', 'switch_forward.s1p'), as('Gamma_21.s1p', 'switch_reverse.s1p')]), /看起來放反了/);
+    assert.doesNotMatch(await run([]), /少了切換項|放反/); await result.getByText(/沒有放切換項（儀器自己校正過就不用）；直通和線的兩個方向差 [\d.]+%/).waitFor(); assert.match(await run([as('Gamma_12.s1p', 'switch_forward.s1p'), as('Gamma_21.s1p', 'switch_reverse.s1p')]), /看起來放反了/);
     await button('對調再算').click(); await head.getByText('放反').waitFor({ state: 'detached', timeout: 20000 }); assert.match(await heading(), /^校正完成，2\d\d 點正常、\d+ 點不可信、\d+ 點誤差較大、\d+ 點沒有結果$/); await button('改設定').click(); await button('標準件與選項').click(); assert.match(await field('正向').innerText(), /switch_reverse/);
   }
-  pass('missing and swapped switch terms are noticed, and one press puts them right');
+  pass('swapped switch terms are noticed, and one press puts them right');
 
   await button('線長設計').click(); assert.equal(await heading(), '需要 2 條線'); { const body = p.locator('.b-figure:visible .b-canvas'), h = (await body.boundingBox()).height; await button('放大到整個視窗').click(); await settle(); assert.ok((await body.boundingBox()).height > h * 1.1); await p.keyboard.press('Escape'); await settle(); assert.equal(Math.round((await body.boundingBox()).height), Math.round(h)); } await p.getByLabel('最高頻率').fill('6'); await p.keyboard.press('Enter'); assert.equal(await heading(), '需要 1 條線'); await button('回到校正').click();
   const w = f => 2 * Math.PI * f, openRow = f => { const c = 5e-14 * w(f) * 50, a = [1 - c * c, -2 * c].map(v => v / (1 + c * c)), t = -2 * w(f) * 30e-12; return [a[0] * Math.cos(t) - a[1] * Math.sin(t), a[0] * Math.sin(t) + a[1] * Math.cos(t)]; };

@@ -12,7 +12,7 @@ import {correctMultiport,starTerms,termsOfCorrection,unterminateMultiport} from 
 import {passiveHalf,splitFixture,splitFixturePair} from './fixture-split';
 import {solveOnePort} from './one-port';
 import {solRows} from './session';
-import {switchSpread,switchVerdict,type SwitchFinding} from './switch-check';
+import {switchCheck,type SwitchFinding} from './switch-check';
 import {loadAdmittance,loadInductance,reflectMatch,type LoadValue,type ReflectReading} from './reflect-match';
 import {calibrateSeparateSoltBatch} from './solt-sweep';
 import {correctTwelveTerm,solveKnownThru,type TwelveTerms} from './twelve-term';
@@ -244,7 +244,7 @@ export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):
  // The lines set the reference of the result; from there it is brought to the impedance of the files. A load tells the
  // impedance of the lines at every frequency; a typed value is the same at all of them.
  const checked=():Outcome=>({...(j.timed?{...done(),delays:j.lines.map(l=>l.lengthM/LIGHT)}:done(permittivity)),switching,...(typeof own==='object'?{line:own}:own?{lineLost:own}:{}),rows:rows.map(r=>{if(!('s' in r))return r;const q=(r.residual??0)>limit?{...r,suspect:true}:r;if(typeof own!=='object'&&lineZ===z)return q;try{return {...q,s:(typeof own==='object'?renormalizeFromLine(q.s,lineImpedance(r.gamma!,r.hz,own.farads),z):renormalizeRealScattering(q.s,lineZ,z)).value}}catch(e){return {hz:r.hz,reason:reasonOf(e)}}})});
- const switching=switchVerdict(lines[0].picks.map((_,k)=>switchSpread(lines.map(l=>get(l.picks[k])),j.switches&&[get(j.switches[0]),get(j.switches[k+1])])));
+ const switching=switchCheck(lines[0].picks.map((_,k)=>({lines:lines.map(l=>get(l.picks[k])),gammas:j.switches&&[get(j.switches[0]),get(j.switches[k+1])] as const})));
  if(ports===2){for(const r of betweenLines(j,ruled,get,dut))await push(r);return checked()}
  const gammas=j.switches?.map(get);
  await each(i=>{

@@ -155,14 +155,15 @@
         "packages/calibration/switch-check.ts"
       ],
       "basis": [
-        "Marks 1997 Formulations of the Basic VNA Error Model including Switch Terms"
+        "Marks 1997 Formulations of the Basic VNA Error Model including Switch Terms",
+    "Hatab, Gadringer, Boesch 2023 10.1109/LMWT.2023.3311032 eq. 11"
       ],
       "evidence": [
         "tug-heldout-reference.json",
         "tests/unit/switch-check.test.cjs"
       ],
       "status": "measured solver agreement",
-      "gap": "Independent measured isolation not established. The thru/line comparison that flags missing or swapped switch terms was tried on one public board set; it compares three choices and proves none of them."
+      "gap": "Independent measured isolation not established. The thru/line comparison of leaving the files out, using them and using them the other way round told all 109 choices of lines of three public raw sets right; without files it gives a number and no verdict."
     },
     {
       "family": "kit",
