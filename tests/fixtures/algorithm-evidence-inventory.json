@@ -322,15 +322,16 @@
         "packages/calibration/series-part.ts"
       ],
       "basis": [
-        "Koolen/Geelen/Versleijen DOI 10.1109/BIPOL.1991.160985 (open and short de-embedding)",
-        "least squares fit of R, L and C in series"
+        "Song et al. 2001 DOI 10.1109/EPEP.2001.967628 (two equal halves of one admittance and one impedance)",
+        "Nan et al. 2007 DOI 10.1109/RFIC.2007.380889 (admittance outside) and Kobrinsky et al. 2005 DOI 10.1109/TADVP.2004.841672 (impedance outside)",
+        "JCGM 100:2008, 5.1.2 (weights of the least squares)"
       ],
       "evidence": [
         "tests/unit/series-part.test.cjs",
         "tests/reference/reference_pads.py"
       ],
-      "status": "arithmetic agrees with scikit-rf and NumPy on made-up boards; marked as not yet proven in the product; unqualified",
-      "gap": "No measured empty or bridged pads yet. The inductance of the bridge assumes that it is as wide as the line; coupling between part and pads is not separated."
+      "status": "agrees with scikit-rf SplitPi and SplitTee and with NumPy; on NIST mds2-3404 within 0.0069 to 10 GHz and 0.029 to 30 GHz of a multiline TRL; marked as not yet proven for solder in the product; unqualified",
+      "gap": "No measured solder pads yet. Both sides are taken for the same; coupling between part and pads is not separated."
     },
     {
       "family": "analyzer-forgotten-adapter",
@@ -621,6 +622,7 @@
       ],
       "basis": [
         "Chain matrices of the two-port as it was measured; the far end is grounded for a place to ground",
+        "Frickey 1994 DOI 10.1109/22.275248 (Z21 and Y21 of the part)",
         "Straight-line interpolation of S between neighbouring points, none across gaps"
       ],
       "evidence": [
@@ -633,19 +635,24 @@
     {
       "family": "component-and-filter-readings",
       "paths": [
-        "packages/rf-tools/component-model.ts",
+        "packages/rf-core/component-model.ts",
         "packages/rf-tools/filter-metrics.ts"
       ],
       "basis": [
-        "Straight-line fit of reactance over squared frequency",
+        "Naishadham 2001 DOI 10.1109/15.974635 (circuit of the part up to its first resonance)",
+        "Wheeler 1942 DOI 10.1109/JRPROC.1942.232015 (loss with the root of the frequency)",
+        "Frickey 1994 DOI 10.1109/22.275248 (Z21 and -1/Y21)",
+        "JCGM 100:2008, 5.1.2 (weights of the least squares)",
         "Direct reading of transmission and reflection"
       ],
       "evidence": [
         "tests/unit/rf-tools.test.cjs",
+        "tests/unit/measured-part.test.cjs",
+        "tests/reference/reference_part_impedance.py",
         "tests/fixtures/rf-tools/reference.json"
       ],
-      "status": "known component values and a scikit-rf ladder filter are recovered",
-      "gap": "Generated data only; no measured component or filter with an independent data sheet."
+      "status": "known component values and a scikit-rf ladder filter are recovered; impedance and passivity agree with scikit-rf on measured parts",
+      "gap": "625 measured files of one maker were compared by hand (docs/EVIDENCE.md); they may not be passed on. No measured filter with an independent data sheet."
     },
     {
       "family": "specification-verdict",

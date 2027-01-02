@@ -1,7 +1,7 @@
 // 「原理」: the chapters hold together, every formula can be set, and every number beside the text comes out of the files.
 const { test } = require('node:test'), assert = require('node:assert/strict'), katex = require('katex');
 const at = p => require('../../build/' + p), { CHAPTERS, GROUPS, chapterOf, formulas, literature, textsOf } = at('apps/web/theory/index'), { pieces } = at('apps/web/theory/types'), { PAPERS } = at('apps/web/theory/papers'), { FIGURES, plane } = at('apps/web/theory/figures'), V = at('apps/web/theory/values');
-const { runCalibration, outcomeNetwork } = at('packages/calibration/workflow'), { AdapterCheck } = at('packages/calibration/adapter'), { compareMethods } = at('packages/calibration/compare'), { parseSource } = at('packages/parsers/dispatch'), { terminateSwitchTerms } = at('packages/calibration/switch-terms');
+const { runCalibration, outcomeNetwork } = at('packages/calibration/workflow'), { AdapterCheck } = at('packages/calibration/adapter'), { compareMethods } = at('packages/calibration/compare'), { padsFromBridge } = at('packages/calibration/series-part'), { parseSource } = at('packages/parsers/dispatch'), { terminateSwitchTerms } = at('packages/calibration/switch-terms');
 const { c, times, series, shunt, line, rlc, y, boards, grid, all, net } = require('../support/boards.cjs'), { analyzer, adapter, forgot, stateFile } = require('../support/state-file.cjs');
 const inside = b => 'why' in b ? [b, ...b.body.flatMap(inside)] : [b], blocks = ch => ch.sections.flatMap(s => s.body.flatMap(inside)), sides = ch => ch.sections.flatMap(s => s.side ?? []).filter(s => s !== 'files');
 const deep = t => pieces(t).flatMap(q => 'strong' in q ? q.strong : [q]);
@@ -56,8 +56,9 @@ test('beside every method: each value that a chapter names is there, for the clo
 });
 test('beside the device, its pads, the adapter and the comparison', async () => {
   const outcome = await runCalibration(jobs.lrrm[0]), raw = outcomeNetwork(outcome), plain = V.partValues(outcome, 1e9); assert.equal(plain.text.c, '5.4 pF'); assert.equal(plain.text.l, '450 pH'); assert.equal(plain.text.srf, plain.text.srfLC);
-  fills('part', [plain]); const pads = { raw, open: raw, both: raw, farads: [1.4e-13, 1.2e-13], cKind: '推算', to: 1e9, henries: 3e-10, lKind: '量測', boards: { bridgeHenries: 1e-10 }, line: { ohms: 48 } }; fills('pads', [V.partValues(outcome, 1e9, pads)]);
-  const none = V.partValues(outcome, 1e9, { ...pads, henries: undefined, both: undefined, boards: undefined, line: undefined }).text; assert.equal(none.l, '量不到'); assert.equal(none.both, '量不到'); assert.ok(!('bridge' in none) && !('zc' in none) && !('lKind' in none));
+  fills('part', [plain]); const some = { raw, farads: [1.4e-13, 1.2e-13], to: 1e9 }, guessed = V.partValues(outcome, 1e9, { ...some, cKind: '推算', open: raw, both: raw, henries: 3e-10, lKind: '估計' }), halved = V.partValues(outcome, 1e9, { ...some, cKind: '量測', both: raw, henries: 3e-10, lKind: '量測', bridged: { ...padsFromBridge(raw, raw), uneven: .012 }, bridgeHenries: 1e-10 }); fills('pads', [guessed, halved]);
+  assert.ok(!('half' in guessed.text) && !('apart' in guessed.text) && !('bridge' in guessed.text)); assert.ok(!('c1' in halved.text) && !('l' in halved.text) && !('opened' in halved.text)); assert.equal(halved.text.both, '300 pH'); assert.equal(halved.text.bare, guessed.text.bare);
+  const none = V.partValues(outcome, 1e9, { ...some, cKind: '量測', open: raw, lKind: '量不到' }).text; assert.equal(none.l, '量不到'); assert.ok(!('bare' in none) && !('lKind' in none));
   const bytes = stateFile(hz, hz.map(analyzer).map((t, k) => forgot(t, adapter(53.7, .002)(hz[k])))), state = parseSource('x.csa', bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)).instrument, check = new AdapterCheck(state);
   const a = V.adapterValues(state, { check, files: [{ name: 'a', judged: { fate: 'taken' } }, { name: 'b', judged: { fate: 'free' } }] }, 1e9); fills('adapter', [a]); assert.equal(a.text.delay, '53.7 ps'); assert.equal(a.text.taken, '1 個'); assert.equal(a.text.kept, '1 個');
   // The lines as the benchmark, one method with its name from the list and one that cannot be solved.

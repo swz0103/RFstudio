@@ -58,7 +58,7 @@ function signText(job:Job,o:Outcome):string[]{
 }
 export class CalPage {
  readonly root=el('section','b-page b-cal');private readonly setup=el('div','b-cal-setup');private readonly boards=el('div','b-boards');private readonly head=el('div','b-cal-state');private readonly spare=el('div','b-more-boards');private readonly side=el('div','b-cal-side');private readonly process=el('div','b-cal-process');private readonly fail=el('div','b-cal-fail');
- private readonly result:ResultView;private readonly design:DesignView;private readonly extract:ExtractView;private readonly compare:CompareView;private readonly pads:PadsView;private readonly adapter:AdapterView;/** What the last comparison was made from. */private compared='';/** Inductance of the pads as typed, an estimate. */private padInductance='';
+ private readonly result:ResultView;private readonly design:DesignView;private readonly extract:ExtractView;private readonly compare:CompareView;private readonly pads:PadsView;private readonly adapter:AdapterView;/** What the last comparison was made from. */private compared='';/** Inductance of the pads, and of the bridge of solder, as typed: estimates. */private padInductance='';private padBridge='';
  private family:Family='solt';private ports:2|4=2;private lines=0;private split=false;/** Halves of a thru board: told apart in time, or taken as equal. */private apart=true;private view:View='setup';private options=false;private working=false;
  /** Choices by hand ('' means deliberately none) for two- and four-port work; guesses are made anew each time. */
  private readonly chosen:Record<2|4,Record<string,string>>={2:{},4:{}};private readonly more:Record<2|4,readonly string[]>={2:[],4:[]};private lengths:Record<string,string>={};private autoLengths:boolean|undefined;
@@ -129,10 +129,10 @@ export class CalPage {
  // ---- what the project remembers ----
  private take():CalibrationSetup{
   const text=(m:Readonly<Record<string,string>>)=>Object.fromEntries(Object.entries(m).map(([k,v])=>[k,v.slice(0,CAL_TEXT)])),short=(v:string)=>v.slice(0,CAL_TEXT);
-  return {family:this.family,ports:this.ports,lines:this.lines,split:this.split,apart:this.apart,chosen:{2:{...this.chosen[2]},4:{...this.chosen[4]}},more:{...this.more},lengths:text(this.lengths),...(this.autoLengths===undefined?{}:{autoLengths:this.autoLengths}),standards:Object.fromEntries(KNOWN.map(k=>[k,{kind:this.standards[k].kind,values:text(this.standards[k].values)}])) as Record<Known,Standard>,plane:this.plane,reflectKind:this.reflectKind,permittivity:short(this.permittivity),lineOhms:short(this.lineOhms),thruDelay:short(this.thruDelay),...(this.loadOhms.trim()?{loadOhms:short(this.loadOhms)}:{}),...(this.padInductance.trim()?{padInductance:short(this.padInductance)}:{})};
+  return {family:this.family,ports:this.ports,lines:this.lines,split:this.split,apart:this.apart,chosen:{2:{...this.chosen[2]},4:{...this.chosen[4]}},more:{...this.more},lengths:text(this.lengths),...(this.autoLengths===undefined?{}:{autoLengths:this.autoLengths}),standards:Object.fromEntries(KNOWN.map(k=>[k,{kind:this.standards[k].kind,values:text(this.standards[k].values)}])) as Record<Known,Standard>,plane:this.plane,reflectKind:this.reflectKind,permittivity:short(this.permittivity),lineOhms:short(this.lineOhms),thruDelay:short(this.thruDelay),...(this.loadOhms.trim()?{loadOhms:short(this.loadOhms)}:{}),...(this.padInductance.trim()?{padInductance:short(this.padInductance)}:{}),...(this.padBridge.trim()?{padBridge:short(this.padBridge)}:{})};
  }
  private put(s:CalibrationSetup){
-  Object.assign(this,{family:s.family,ports:s.ports,lines:s.lines,split:s.split,apart:s.apart,lengths:{...s.lengths},autoLengths:s.autoLengths,plane:s.plane,reflectKind:s.reflectKind,permittivity:s.permittivity,lineOhms:s.lineOhms,thruDelay:s.thruDelay,loadOhms:s.loadOhms??'',padInductance:s.padInductance??''});
+  Object.assign(this,{family:s.family,ports:s.ports,lines:s.lines,split:s.split,apart:s.apart,lengths:{...s.lengths},autoLengths:s.autoLengths,plane:s.plane,reflectKind:s.reflectKind,permittivity:s.permittivity,lineOhms:s.lineOhms,thruDelay:s.thruDelay,loadOhms:s.loadOhms??'',padInductance:s.padInductance??'',padBridge:s.padBridge??''});
   this.chosen[2]={...s.chosen[2]};this.chosen[4]={...s.chosen[4]};this.more[2]=s.more[2];this.more[4]=s.more[4];for(const k of KNOWN)this.standards[k]={kind:s.standards[k].kind,values:{...s.standards[k].values}};
   // A result from before the second port had places of its own is worked out again as it was.
   if(s.family==='sol'&&s.solved&&s.chosen[2].dut1===undefined)for(const k of ['short1','open1','load1','dut1'])this.chosen[2][k]??='';
@@ -153,10 +153,10 @@ export class CalPage {
  private work(s:CalibrationSetup){const {family:_f,ports:_p,lines:_l,split:_s,solved:_r,...rest}=this.withPads(s);return JSON.stringify(rest)}
  /** The pads are taken off after the calibration, so they are no part of what it was made from. Given another setup, its pads are put in. */
  private withPads(s:CalibrationSetup,from?:CalibrationSetup):CalibrationSetup{
-  const {padInductance:_l,...rest}=s,{[PAD_OPEN]:_o,[PAD_SHORT]:_b,...own}=s.chosen[2],more=Object.fromEntries([PAD_OPEN,PAD_SHORT].flatMap(k=>from&&k in from.chosen[2]?[[k,from.chosen[2][k]]]:[]));
-  return {...rest,chosen:{...s.chosen,2:{...own,...more}},...(from?.padInductance===undefined?{}:{padInductance:from.padInductance})};
+  const {padInductance:_l,padBridge:_g,...rest}=s,{[PAD_OPEN]:_o,[PAD_SHORT]:_b,...own}=s.chosen[2],more=Object.fromEntries([PAD_OPEN,PAD_SHORT].flatMap(k=>from&&k in from.chosen[2]?[[k,from.chosen[2][k]]]:[]));
+  return {...rest,chosen:{...s.chosen,2:{...own,...more}},...(from?.padInductance===undefined?{}:{padInductance:from.padInductance}),...(from?.padBridge===undefined?{}:{padBridge:from.padBridge})};
  }
- private padsOf(s:CalibrationSetup){return JSON.stringify([s.chosen[2][PAD_OPEN]??'',s.chosen[2][PAD_SHORT]??'',s.padInductance??''])}
+ private padsOf(s:CalibrationSetup){return JSON.stringify([s.chosen[2][PAD_OPEN]??'',s.chosen[2][PAD_SHORT]??'',s.padInductance??'',s.padBridge??''])}
  private get outdated(){return !!this.solved&&ordered(this.withPads(this.pinned()))!==this.solved.pinned}
  private keep(){
   if(this.waiting||this.host.calibration()!==this.kept)return;const live=this.take(),next=this.solved&&this.solved.live===this.work(live)?this.withPads(this.solved.setup,live):live,old=this.kept??emptyCalibration;if(ordered(next)===ordered(old))return;
@@ -428,19 +428,14 @@ export class CalPage {
  private get padDevice():Device|undefined{const d=this.result.current;return this.solved&&d?.outcome?.ports===2&&d.info&&!['split','deembed'].includes(d.info.job.method)?d:undefined}
  /** The board chosen for the pads, or the one whose name says so. */
  private padFile(key:string,kind:'padOpen'|'padShort'):string{const files=this.files(),id=this.chosen[2][key];return id===''||id!==undefined&&files.some(f=>f.id===id)?id:files.find(f=>f.net?.ports===2&&nameHints(f.name).kind===kind)?.id??''}
- private padParts(job:Job){
+ private padParts(){
   const slots=([[PAD_OPEN,'padOpen'],[PAD_SHORT,'padShort']] as const).map(([key,kind]):Slot=>({key,kind,ports:[0,1],optional:true})),ids=slots.map(s=>this.padFile(s.key,s.kind as 'padOpen'|'padShort')),at=this.measured(),pick=(k:number):Pick|undefined=>{const n=at(ids[k]);return n&&pickOf(slots[k],n)};
-  return {slots,ids,empty:pick(0),bridged:pick(1),line:'lines' in job?undefined:this.padLine(job),typed:this.padInductance};
- }
- /** Impedance of the lines beside a calibration that does without them, from the load that it used itself. */
- private padLine(job:Job){
-  const q=this.choicesNow().list.find(l=>l.benchmark)?.job;if(!q||!('lines' in q))return undefined;if(q.lineOhms!==undefined)return {ohms:q.lineOhms,from:'填的線阻抗'};
-  const load='measured' in job&&job.method!=='sol'?job.measured.load:[],own=lineOf(load.length===2?{...q,load:[load[0],load[1]],loadOhms:'loadOhms' in job?job.loadOhms:undefined}:q);return typeof own==='object'?{ohms:own.ohms,from:'由匹配和傳輸線算出'}:undefined;
+  return {slots,ids,empty:pick(0),bridged:pick(1),typed:this.padInductance,bridge:this.padBridge};
  }
  private drawPads(){
   const device=this.padDevice;if(!device){this.go('setup');return}
-  const c=this.choices,{slots,ids,...work}=this.padParts(device.info!.job);
-  void this.pads.show({device,...work,text:(n,more)=>this.result.text(device,n,more),type:v=>{this.padInductance=v.slice(0,CAL_TEXT);this.render()},
+  const c=this.choices,{slots,ids,...work}=this.padParts();
+  void this.pads.show({device,...work,text:(n,more)=>this.result.text(device,n,more),type:v=>{this.padInductance=v.slice(0,CAL_TEXT);this.render()},typeBridge:v=>{this.padBridge=v.slice(0,CAL_TEXT);this.render()},
    fields:()=>slots.map((s,k)=>{const f=this.host.sources().find(q=>q.id===ids[k]);return fileField(NAMES[s.kind],f&&shortName(f),b=>openPicker(this.host,b,NAMES[s.kind]+'的檔案',()=>this.rows(s,{...c,[slots[1-k].key]:ids[1-k]}),ids[k],v=>{if(v)this.chosen[2][s.key]=v;else{delete this.chosen[2][s.key];if(this.padFile(s.key,s.kind as 'padOpen'|'padShort'))this.chosen[2][s.key]=''}this.render()}),true)})});
  }
  private drawAdapter(){
@@ -468,7 +463,7 @@ export class CalPage {
   const q=this.judgement,best=q?.list.find(c=>c.key===q.data.lead);if(best)return {...this.study(best.key==='solr'?'solt':best.key.startsWith('trl')?'trl':best.key as Family),name:best.name.replace('　',' '),job:best.job,outcome:q!.data.rows.find(r=>r.key===best.key)?.outcome};
   const all=(['lrrm','lrm','solt','mtrl','trl','sol'] as const).map(f=>this.study(f));return all.find(s=>s.job)??this.study(this.family==='deembed'?'lrrm':this.family);
  }
- padWork(device:{readonly outcome:Outcome;readonly job:Job}):PadWork{return this.two(()=>{const {empty,bridged,line,typed}=this.padParts(device.job);return {device:{outcome:device.outcome,info:{job:device.job}},empty,bridged,line,typed}})}
+ padWork(device:{readonly outcome:Outcome;readonly job:Job}):PadWork{return this.two(()=>{const {empty,bridged,typed,bridge}=this.padParts();return {device:{outcome:device.outcome,info:{job:device.job}},empty,bridged,typed,bridge}})}
  get analyzer():{readonly name:string;readonly check:AdapterCheck;readonly files:readonly Looked[]}|undefined{return this.two(()=>this.instrument)}
  /** The comparison, as long as it was made from the files that are there. */
  get judgement():Judgement|undefined{return this.ports===2&&this.compare.ready&&this.choicesNow().sign===this.compared?this.compare.latest:undefined}

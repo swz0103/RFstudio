@@ -1,122 +1,156 @@
-"""Taking pads off a part in line, against scikit-rf and against a derivation of its own in NumPy.
+"""Taking pads off a part in line, against scikit-rf and against measured boards of NIST.
 
-The boards are made up, because no public measurement has an empty board, a bridged board and a part on the same pads.
-So this shows that the arithmetic is right and says nothing about how well the method does on a real board.
+1. Made-up boards: the arithmetic. Half of a bridged board on either side against scikit-rf's `SplitPi` (admittance to
+   ground outside) and `SplitTee` (impedance in line outside); the capacitors of an empty board against a fit and a
+   removal worked out here with NumPy.
+2. NIST mds2-3404 (10.18434/mds2-3404): an empty board (Og), pads joined by a short line (L1), a resistor and a capacitor
+   in line, all on one wafer. What is right comes from a multiline TRL calibration with the other eight lines, which the
+   halving does not see. These are probe pads on a wafer, not solder pads on a board.
 
-- Empty board only: scikit-rf's `Open`, which subtracts the admittance matrices.
-- Empty and bridged board: worked out here with admittance matrices. scikit-rf's `OpenShort` does not apply, because its
-  short goes to ground and this one joins the two ports.
-
-Reference for the method: Koolen et al., 10.1109/BIPOL.1991.160985."""
-import json
-import subprocess
+Method: Song et al., 10.1109/EPEP.2001.967628; the two halves: Nan et al., 10.1109/RFIC.2007.380889, and Kobrinsky et al.,
+10.1109/TADVP.2004.841672, as scikit-rf has them."""
+import hashlib, io, json, os, subprocess, sys, warnings, zipfile
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from pathlib import Path
 
 import numpy as np
 import skrf as rf
-from skrf.calibration.deembedding import Open
+from skrf.calibration import TUGMultilineTRL
+from skrf.calibration.deembedding import SplitPi, SplitTee
+from public_data import urlopen
 
+warnings.filterwarnings('ignore')
 ROOT = Path(__file__).resolve().parents[2]
-ALLOWED = 1e-9
-Z0, LINE = 50.0, 46.0
-f = np.linspace(1e8, 7e9, 277)
-w = 2 * np.pi * f
+ALLOWED, Z0 = 1e-9, 50.0
 JS = r"""
-const { padsFromBoards } = require('./build/packages/calibration/series-part');
+const { padsFromBridge, padShunt, removePads, spread } = require('./build/packages/calibration/series-part');
 const x = JSON.parse(require('node:fs').readFileSync(0, 'utf8')), fifty = { re: 50, im: 0 };
-const net = (v, k) => v && { sourceId: 'n' + k, ports: 2, waveDef: 'power', z0: [fifty, fifty], freqHz: Float64Array.from(x.f), data: Float64Array.from(v), mask: new Uint8Array(4 * x.f.length).fill(1) };
-process.stdout.write(JSON.stringify(x.jobs.map(j => {
-  const p = padsFromBoards(net(j.device, 1), net(j.empty, 2), net(j.bridged, 3) ?? undefined, x.line, j.henries);
-  return { ...p, network: undefined, s: [...p.network.data], ok: p.network.mask.every(m => m === 1) };
+const net = (v, f, k) => ({ sourceId: 'n' + k, ports: 2, waveDef: 'power', z0: [fifty, fifty], freqHz: Float64Array.from(f), data: Float64Array.from(v), mask: new Uint8Array(4 * f.length).fill(1) });
+const out = n => { if (!n.mask.every(m => m === 1)) throw Error('a point was not solved'); return [...n.data]; };
+process.stdout.write(JSON.stringify(x.map(j => {
+  const device = net(j.device, j.f, 1);
+  if (j.empty) { const c = padShunt(net(j.empty, j.f, 2)); return { ...c, s: out(removePads(device, c.farads)) }; }
+  const p = padsFromBridge(device, net(j.bridged, j.f, 3), j.bridge ?? 0); return { farads: p.farads, henries: p.henries, to: p.to, uneven: p.uneven, spread: spread(p), s: out(p.network), other: out(p.other) };
 })));
 """
+flat = lambda s: np.stack([s.real, s.imag], -1).ravel().tolist()
+values = lambda v: (np.array(v).reshape(-1, 4, 2) @ [1, 1j]).reshape(-1, 2, 2)
+
+
+def product(jobs):
+    done = subprocess.run(['node', '-e', JS], cwd=ROOT, input=json.dumps([{k: flat(v) if k in ('device', 'empty', 'bridged') else v for k, v in j.items()} for j in jobs]), text=True, capture_output=True)
+    assert done.returncode == 0, done.stderr[-2000:]
+    return json.loads(done.stdout)
+
+
+def network(f, s):
+    return rf.Network(frequency=rf.Frequency.from_f(f, unit='hz'), s=s, z0=Z0)
+
+
+def apart(a, b, use=slice(None)):
+    return float(abs(a - b)[use].max())
 
 
 def chain(*parts):
     """Chain matrix of pieces in a row: ('z', impedance in line) or ('y', admittance to ground)."""
-    total = np.tile(np.eye(2, dtype=complex), (len(f), 1, 1))
+    total = np.eye(2)[None]
     for kind, value in parts:
-        m = np.tile(np.eye(2, dtype=complex), (len(f), 1, 1))
-        m[:, 0, 1 if kind == 'z' else 0] = value if kind == 'z' else 1
-        if kind == 'y':
-            m[:, 1, 0] = value
+        m = np.tile(np.eye(2, dtype=complex), (len(value), 1, 1))
+        m[:, 0, 1] = value if kind == 'z' else 0
+        m[:, 1, 0] = value if kind == 'y' else 0
         total = total @ m
     return total
 
 
-def board(part, more=0.0, left=1.44e-13, right=1.3e-13, inductance=1e-10, gap=1.5e-14):
-    """Pads on both sides of a gap, with `part` across it and `more` capacitance to ground beside it."""
-    across = 1j * w * gap + (0 if part is None else 1 / part)
-    half = [('y', 0.5j * w * left), ('z', 0.5j * w * inductance), ('y', 0.5j * w * (left + more))]
-    back = [('y', 0.5j * w * (right + more)), ('z', 0.5j * w * inductance), ('y', 0.5j * w * right)]
-    return rf.network.a2s(chain(*half, ('z', 1 / across), *back), np.full((len(f), 2), Z0))
+def scattering(a):
+    return rf.network.a2s(a, np.full((len(a), 2), Z0))
 
 
-def admittance(s):
-    one = np.eye(2)
-    return np.linalg.solve(one + s, one - s) / Z0
-
-
-def scattering(y):
-    one = np.eye(2)
-    return np.linalg.solve(one + Z0 * y, one - Z0 * y)
-
-
-def pi(y):
-    """Branch between the ports and what goes to ground on either side. Both directions are averaged as impedances, as the product does."""
+def capacitors(f, s):
+    """Susceptance to ground over w, as a straight line in w^2, at 0 Hz. Weights from how an error of S moves the reading."""
+    y = np.linalg.solve(np.eye(2) + s, np.eye(2) - s) / Z0
     between = -0.5 * (1 / y[:, 0, 1] + 1 / y[:, 1, 0])
-    return 1 / between, y[:, 0, 0] + y[:, 0, 1], y[:, 1, 1] + y[:, 1, 0]
+    w = 2 * np.pi * f
+    weight = w * abs(between / (2 * Z0 + between))
+    return [float(np.polyfit((w / w[-1]) ** 2, (y[:, i, i] + y[:, i, 1 - i]).imag / w, 1, w=weight)[1]) for i in (0, 1)]
 
 
-def slope(y, use):
-    return float(np.sum(w[use] * y[use].imag) / np.sum(w[use] ** 2))
+# 1. Made-up boards: pads on both sides of a gap with a part, a bridge or nothing across it. Halving takes both sides for
+# the same; when they are not, scikit-rf keeps A and B of the chain matrix and the product B and C, which is another answer.
+# The empty board has unlike pads.
+f = np.linspace(1e8, 7e9, 277)
+w = 2 * np.pi * f
 
 
-def reference(device, empty, bridged):
-    yd, ye, yb = (pi(admittance(s)) for s in (device, empty, bridged))
-    # The low end is a third of the frequency where the part turns from a capacitor to an inductor.
-    x = (1 / yd[0]).imag
-    k = int(np.argmax((x[1:] >= 0) & (x[:-1] < 0)))
-    resonance = f[k] + (f[k + 1] - f[k]) * x[k] / (x[k] - x[k + 1])
-    low, fitted = f < resonance / 3, f < resonance * 0.75
-    band = f < f[fitted][-1]  # The product reads the inductance below the last point of its fit.
-    c = [slope(ye[i], low) for i in (1, 2)]
-    bridge = LINE ** 2 * (slope(yb[1], low) + slope(yb[2], low) - sum(c))
-    both = 1 / (yb[0] - ye[0])
-    inductance = slope(both, band) - bridge
-    branch = 1 / (1 / (yd[0] - ye[0]) - (both - 1j * w * bridge))
-    y = np.zeros((len(f), 2, 2), complex)
-    y[:, 0, 0], y[:, 1, 1] = yd[1] - ye[1] + branch, yd[2] - ye[2] + branch
-    y[:, 0, 1] = y[:, 1, 0] = -branch
-    return dict(farads=c, bridgeHenries=bridge, henries=inductance, s=scattering(y))
+def board(part, left=1.4e-13, right=1.4e-13, inductance=1e-10, gap=1.5e-14):
+    across = 1j * w * gap + (0 if part is None else 1 / part)
+    return scattering(chain(('y', 0.5j * w * left), ('z', 0.5j * w * inductance), ('y', 0.5j * w * left), ('z', 1 / across), ('y', 0.5j * w * right), ('z', 0.5j * w * inductance), ('y', 0.5j * w * right)))
 
 
 own = 1.22e-10
-capacitor = 0.14 + 1j * w * 3.62e-10 + 1 / (1j * w * 5.4e-12)
-device, empty = board(capacitor), board(None)
-bridged = board(0.01 + 1j * w * own, more=own / LINE ** 2)
-flat = lambda a: np.stack([a.real, a.imag], -1).ravel().tolist()
-jobs = [dict(device=flat(device), empty=flat(empty), bridged=None, henries=0), dict(device=flat(device), empty=flat(empty), bridged=flat(bridged), henries=0)]
-done = subprocess.run(['node', '-e', JS], cwd=ROOT, input=json.dumps(dict(f=f.tolist(), line=LINE, jobs=jobs)), text=True, capture_output=True)
-assert done.returncode == 0, done.stderr[-2000:]
-first, second = json.loads(done.stdout)
-assert first['ok'] and second['ok'], 'a point was not solved'
-values = lambda a: (np.array(a['s']).reshape(-1, 4, 2) @ [1, 1j]).reshape(-1, 2, 2)
+device, empty, bridged = board(0.14 + 1j * w * 3.62e-10 + 1 / (1j * w * 5.4e-12)), board(None, left=1.44e-13, right=1.3e-13), board(0.01 + 1j * w * own)
+halved, back, opened = product([dict(f=f.tolist(), device=device, bridged=bridged), dict(f=f.tolist(), device=device, bridged=bridged, bridge=own), dict(f=f.tolist(), device=device, empty=empty)])
+thru, part = network(f, bridged), network(f, device)
+pi, tee = SplitPi(thru).deembed(part).s, SplitTee(thru).deembed(part).s
+half = ('z', 0.5j * w * own)
+with_bridge = scattering(chain(half) @ rf.network.s2a(pi, np.full((len(f), 2), Z0)) @ chain(half))
+c = capacitors(f, empty)
+bare = scattering(chain(('y', -1j * w * c[0])) @ rf.network.s2a(device, np.full((len(f), 2), Z0)) @ chain(('y', -1j * w * c[1])))
+made_up = dict(points=len(f), halves_against_scikit_rf=apart(values(halved['s']), pi), other_halves_against_scikit_rf=apart(values(halved['other']), tee), bridge_put_back=apart(values(back['s']), with_bridge),
+               empty_board_against_numpy=apart(values(opened['s']), bare), capacitors_against_numpy=float(max(abs(np.array(opened['farads']) / c - 1))), pads_matter_by=apart(device, pi), two_halvings_apart=apart(pi, tee))
 
-frequency = rf.Frequency.from_f(f, unit='hz')
-net = lambda s, name: rf.Network(frequency=frequency, s=s, z0=Z0, name=name)
-opened = Open(net(empty, 'empty')).deembed(net(device, 'device')).s
-expected = reference(device, empty, bridged)
-relative = lambda key: float(np.max(abs(np.array(second[key]) / np.array(expected[key]) - 1)))
-report = dict(points=len(f), made_up_boards=True,
-              empty_board_against_scikit_rf=float(abs(values(first) - opened).max()),
-              both_boards_against_numpy=float(abs(values(second) - expected['s']).max()),
-              values_against_numpy={k: relative(k) for k in ('farads', 'bridgeHenries', 'henries')},
-              pads_matter_by=float(abs(device - expected['s']).max()))
+# 2. Measured on one wafer.
+with urlopen('https://data.nist.gov/od/ds/mds2-3404/V2.zip', timeout=90) as r:
+    data = r.read(64 * 1024 * 1024 + 1)
+assert hashlib.sha256(data).hexdigest() == '7bd942ca23ff2910a17414dd291c6a3288473661f35f62e91a753140d4ac11b7', 'NIST archive changed'
+names = ['Cs', 'Rs', 'Og', 'S1', *(f'L{i}' for i in range(1, 10))]
+with zipfile.ZipFile(io.BytesIO(data)) as archive:
+    entries = {Path(e).name: e for e in archive.namelist()}
+    table = {}
+    for n in names:
+        rows = np.array([[float(x) for x in l.split()] for l in archive.read(entries[f'Ref_{n}_g25_HF_0.s2p']).decode().splitlines() if l.strip() and l[0] not in '#!'])
+        # Every 0.1 GHz from 1 GHz: the whole file has over ten thousand points.
+        at = np.round(rows[:, 0] * 10)
+        keep = (abs(rows[:, 0] - at / 10) < 1e-7) & (at >= 10)
+        _, first = np.unique(at[keep], return_index=True)
+        table[n] = rows[keep][first]
+    impedance = np.loadtxt(io.BytesIO(archive.read(next(e for e in archive.namelist() if Path(e).name == 'Z.txt'))))
+hz = table['L1'][:, 0] * 1e9
+s = {n: (t[:, 1::2] + 1j * t[:, 2::2]).reshape(-1, 2, 2).transpose(0, 2, 1) for n, t in table.items()}
+length = np.array([.4128, .4788, .7892, 1.427, 1.9474, 4.3168, 5.912, 6.9606, 8.9927]) * 1e-3
+line_z = np.interp(hz, impedance[:, 0] * 1e9, impedance[:, 1]) + 1j * np.interp(hz, impedance[:, 0] * 1e9, impedance[:, 2])
+net = {n: network(hz, v) for n, v in s.items()}
+trl = TUGMultilineTRL(line_meas=[net[f'L{i}'] for i in range(2, 10)], line_lengths=list(length[1:] - length[1]), er_est=6.3 - 1j, reflect_meas=[net['Og'], net['S1']], reflect_est=[1, -1], reflect_offset=[0, 0])
+trl.run()
+
+
+def truth(name):
+    """Seen from the middle of L1, in 50 ohm."""
+    moved = trl.apply_cal(net[name]).s * np.exp(trl.gamma * (length[0] - length[1]))[:, None, None]
+    n = rf.Network(frequency=net[name].frequency, s=moved, z0=np.repeat(line_z[:, None], 2, 1), s_def='traveling')
+    n.renormalize(Z0)
+    return n.s
+
+
+bands = [hz <= top for top in (10e9, 30e9, 67.1e9)]
+error = lambda a, b: [round(apart(a, b, u), 4) for u in bands]
+measured = dict(points=len(hz))
+for name in ('Rs', 'Cs'):
+    halved, opened = product([dict(f=hz.tolist(), device=s[name], bridged=s['L1']), dict(f=hz.tolist(), device=s[name], empty=s['Og'])])
+    right, mine, other = truth(name), values(halved['s']), values(halved['other'])
+    wrong, between = abs(mine - right).max((1, 2)), abs(mine - other).max((1, 2))
+    measured[name] = dict(largest_error_to_10_30_67_GHz=dict(nothing_off=error(s[name], right), empty_board=error(values(opened['s']), right), half_of_bridged_board=error(mine, right)),
+                          against_scikit_rf=apart(mine, SplitPi(net['L1']).deembed(net[name]).s), above_10_GHz_error_below_the_two_halvings=round(float(np.mean((wrong < between)[hz > 10e9])), 3), uneven=halved['uneven'])
+report = dict(made_up=made_up, nist=measured)
 out = ROOT / 'release/public-solt'
 out.mkdir(parents=True, exist_ok=True)
 (out / 'pads.json').write_text(json.dumps(report, indent=2))
 print(json.dumps(report, indent=1))
-# Otherwise leaving the pads on would pass as well.
-assert report['pads_matter_by'] > 0.05, report
-assert max(report['empty_board_against_scikit_rf'], report['both_boards_against_numpy'], *report['values_against_numpy'].values()) < ALLOWED, report
+# Otherwise leaving the pads on, or taking the other halves, would pass as well.
+assert made_up['pads_matter_by'] > 0.05 and made_up['two_halvings_apart'] > 0.001, report
+assert max(made_up[k] for k in ('halves_against_scikit_rf', 'other_halves_against_scikit_rf', 'bridge_put_back', 'empty_board_against_numpy', 'capacitors_against_numpy')) < ALLOWED, report
+for name, limits in (('Rs', (.008, .032, .18)), ('Cs', (.005, .021, .21))):
+    found = measured[name]['largest_error_to_10_30_67_GHz']
+    assert all(a < b for a, b in zip(found['half_of_bridged_board'], limits)), report
+    assert all(a < b / 2 for a, b in zip(found['half_of_bridged_board'][:2], found['empty_board'])), report
+    assert measured[name]['against_scikit_rf'] < .002 and measured[name]['above_10_GHz_error_below_the_two_halvings'] > .95, report

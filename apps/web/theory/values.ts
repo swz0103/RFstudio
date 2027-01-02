@@ -1,6 +1,6 @@
 import type {AdapterCheck} from '../../../packages/calibration/adapter';
 import {closest,largest,type Compared,type Comparison} from '../../../packages/calibration/compare';
-import {seriesPart} from '../../../packages/calibration/series-part';
+import {seriesPart,spread} from '../../../packages/calibration/series-part';
 import type {Job,Outcome} from '../../../packages/calibration/workflow';
 import {LIGHT} from '../../../packages/calibration/line-delay';
 import {lineOf,outcomeNetwork} from '../../../packages/calibration/workflow';
@@ -65,7 +65,10 @@ export function partValues(outcome:Outcome,f:number,pads?:PadsFound):Shown{
  const n:NetworkView=pads?.raw??outcomeNetwork(outcome),w=workedPart(n,f),p=seriesPart(n),to=(y:Complex)=>rect(scale(y,1e3),'mS'),part=(m:NetworkView|undefined)=>{const q=m&&seriesPart(m);return q?partCells(q).filter(t=>t!=='—').join('，'):'量不到'};
  const text:Record<string,string>={s21:polar(w.s[1][0]),s11:polar(w.s[0][0]),z:rect(w.impedance,'Ω'),y1:to(w.shunt[0]),y2:to(w.shunt[1]),ceff:quantity(w.farads,'F')};
  if(p){const srf=p.resonanceHz;Object.assign(text,{c:p.farads===undefined?'量不到':quantity(p.farads,'F'),l:quantity(p.henries,'H'),r:ohms(p.ohms),to:'到 '+hertz(p.to),misfit:percent(p.misfit),srf:srf===undefined?'頻率範圍內沒有':hertz(srf),srfLC:p.farads===undefined||p.henries<=0?'量不到':hertz(1/(TAU*Math.sqrt(p.farads*p.henries)))})}
- if(pads){const b=pads.boards;Object.assign(text,{c1:quantity(pads.farads[0],'F',3),c2:quantity(pads.farads[1],'F',3),cKind:pads.cKind,cTo:'到 '+hertz(pads.to),l:pads.henries===undefined?'量不到':quantity(pads.henries,'H',3),...(pads.henries===undefined?{}:{lKind:pads.lKind}),...(b?.bridgeHenries===undefined?{}:{bridge:quantity(b.bridgeHenries,'H',3)}),...(pads.line?{zc:ohms(pads.line.ohms)}:{}),before:part(pads.raw),opened:part(pads.open),both:part(pads.both)})}
+ if(pads){const b=pads.bridged,to='到 '+hertz(pads.to),l=pads.henries===undefined?'量不到':quantity(pads.henries,'H',3);
+  Object.assign(text,{before:part(pads.raw),...(pads.open?{opened:part(pads.open)}:{}),...(pads.both?{bare:part(pads.both)}:{})},b?{half:quantity(b.farads,'F',3),both:l,below:to,uneven:b.uneven.toFixed(3),apart:spread(b).map(([hz,d])=>`${hertz(hz)} 以下 ${d.toFixed(3)}`).join('，'),...(pads.bridgeHenries===undefined?{}:{bridge:quantity(pads.bridgeHenries,'H',3)})}
+   :{c1:quantity(pads.farads[0],'F',3),c2:quantity(pads.farads[1],'F',3),cKind:pads.cKind,cTo:to,l,...(pads.henries===undefined?{}:{lKind:pads.lKind})});
+  if(b)delete text.l}
  return {hz:w.hz,band:band(Array.from(n.freqHz)),rows:{},text};
 }
 /** How far every method is from the one with the lines. */

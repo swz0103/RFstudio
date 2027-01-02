@@ -47,11 +47,12 @@ export function compareSteps():HTMLElement{
 }
 /** What the pads add, and how it is taken off. */
 export function padSteps(measured:boolean,bridged:boolean):HTMLElement{
- const w=()=>v('jω');
+ if(bridged)return steps([['短接板就是左右兩半的焊墊，中間用焊錫接起來',v('T','短接'),' = ',v('T','左'),' ',v('T','右'),' = ','(',v('A'),' ',v('B'),' ; ',v('C'),' ',v('A'),')'],
+  ['每一半當成外面一個到地的電容、裡面一個串聯的電感',v('Y','焊墊'),' = ',frac([v('C')],['1 + ',v('A')]),' ,  ',v('Z','焊墊'),' = ',frac([v('B')],['2'])],
+  ['左右各乘反矩陣，就只剩待測件',v('T','待測件'),' = ',v('T','左','−1'),' ',v('T','量測'),' ',v('T','右','−1')]]);
  return steps([['兩埠之間是待測件，兩埠到地是焊墊',v('Z'),' = −',frac(['1'],[v('Y','21')]),' ,  ',v('Y','地'),' = ',v('Y','11'),' + ',v('Y','21')],
-  measured?['空焊墊板直接量到電容',v('C'),' = ',frac(['Im ',v('Y','地,空')],[v('ω')])]:['低頻時，到地的部分就是焊墊的電容',v('C'),' = ',frac(['Im ',v('Y','地')],[v('ω')])],
-  ...(bridged?[['短接板扣掉空焊墊，剩下焊墊加短接的電感',w(),'(',v('L','焊墊'),' + ',v('L','短接'),') = 1 / (',v('y','短'),' − ',v('y','空'),')'] as Step,['短接和走線一樣寬時，由多出來的電容算它的電感',v('L','短接'),' = ',v('Z','c','2'),'(',v('C','短'),' − ',v('C','空'),')'] as Step]:[]),
-  ['扣掉電容，再扣電感',v('Z','待測件'),' = ',frac(['1'],[v('y'),measured?' − ':'',...(measured?[v('y','空')]:[])]),' − ',w(),v('L','焊墊')]]);
+  [measured?'空焊墊板直接量到電容，取 0 Hz 的值':'到地的部分就是焊墊的電容，取 0 Hz 的值',v('C'),' = ',frac(['Im ',v('Y',measured?'地,空':'地')],[v('ω')]),' ,  ',v('ω'),' → 0'],
+  ['左右各扣掉電容，再扣電感',v('T','待測件'),' = ',v('T','左','−1'),' ',v('T','量測'),' ',v('T','右','−1')]]);
 }
 /** What the terms of the analyzer say about an adapter that was not taken into account. */
 export function adapterSteps(/** With the switch terms. */whole=false):HTMLElement{

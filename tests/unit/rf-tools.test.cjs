@@ -1,6 +1,6 @@
 const test = require('node:test'), assert = require('node:assert/strict'), at = p => require('../../build/packages/' + p);
 const { cascade, gainRange } = at('rf-tools/budget'), { noiseCircle, noiseFactorAt, gainCircle, availableGain, inputMismatch, possibleNoise, quietestAt, topGain } = at('rf-tools/circles'), { lineOf, permittivityAt, planes, widthFor } = at('rf-tools/line-size');
-const { judge, repeatability, worstOf } = at('rf-tools/limits'), { studentFactor } = at('rf-core/student'), { filterMetrics } = at('rf-tools/filter-metrics'), { componentModel, likelyMount, valueAt } = at('rf-tools/component-model'), { parseTouchstone, readNoise } = at('parsers/touchstone');
+const { judge, repeatability, worstOf } = at('rf-tools/limits'), { studentFactor } = at('rf-core/student'), { filterMetrics } = at('rf-tools/filter-metrics'), { componentModel, componentImpedance, mounting, partPassivity, valueAt } = at('rf-core/component-model'), { parseTouchstone, readNoise } = at('parsers/touchstone');
 const ref = require('../fixtures/rf-tools/reference.json'), near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m ?? ''} ${a} vs ${b}`), db = x => 10 * Math.log10(x);
 const net = (rows, ports = 2, z = 50) => ({ ports, waveDef: 'power', freqHz: Float64Array.from(rows, r => r[0]), data: Float64Array.from(rows.flatMap(r => r.slice(1))), mask: new Uint8Array(rows.length * ports * ports).fill(1), z0: Array.from({ length: ports }, () => ({ re: z, im: 0 })), sourceId: 'x' });
 
@@ -161,16 +161,25 @@ test('component models recover known parts, with and without the resonance in ra
     const c = componentModel(part(cap, mount, top), mount); assert.equal(c.kind, 'capacitor'); near(c.value * 1e12, 10, .05); near(c.parasitic * 1e9, .5, .005); near(c.ohms, .3, .01); assert.ok(c.measured);
   }
 });
+test('the loss of a coil is a resistance and a part that grows with the root of the frequency', () => {
+  const hz = Array.from({ length: 200 }, (_, k) => (k + 1) * 2e7), R = f => .8 + 2.5 * Math.sqrt(f / 1e9), inv = ([a, b]) => { const d = a * a + b * b; return [a / d, -b / d]; };
+  for (const noise of [0, .0005]) { const m = componentModel(net(hz.map((f, k) => { const w = 2 * Math.PI * f, y = inv([R(f), w * 6.8e-9]), [r, x] = inv([y[0], y[1] + w * 8e-14]), q = inv([r + 100, x]), t = [100 * q[0] + noise * Math.cos(7 * k), 100 * q[1] + noise * Math.sin(5 * k)], g = [1 - 100 * q[0], -100 * q[1]]; return [f, ...g, ...t, ...t, ...g]; })), 'series');
+    near(m.value * 1e9, 6.8, .02); near(m.parasitic * 1e15, 80, 1); near(m.ohms, .8, noise ? .15 : .005); near(m.skin * Math.sqrt(1e9), 2.5, noise ? .2 : .005); const last = m.rows.at(-1); near(last.model.im / last.z.im, 1, .01); }
+});
 test('how a part is mounted is read from S11 and S21, and its value from the reactance', () => {
   const div = ([a, b], [c, d]) => [(a * c + b * d) / (c * c + d * d), (b * c - a * d) / (c * c + d * d)], hz = Array.from({ length: 60 }, (_, k) => (k + 1) * 5e7), z = (f, l, c, r) => [r, 2 * Math.PI * f * l - 1 / (2 * Math.PI * f * c)];
   const line = q => { const d = [q[0] + 100, q[1]], s = div(q, d), t = div([100, 0], d); return [...s, ...t, ...t, ...s]; }, ground = q => { const d = [q[0] + 25, q[1]], s = div([-25, 0], d), t = div(q, d); return [...s, ...t, ...t, ...s]; };
   // A capacitor and an inductor each way, with a little of the error a calibration leaves.
   for (const [l, c, kind, value] of [[4e-10, 5.7e-12, 'capacitor', 5.7e-12], [8e-9, 1, 'inductor', 8e-9]]) for (const [f, mount] of [[line, 'series'], [ground, 'shunt']]) {
-    const n = net(hz.map(h => [h, ...f(z(h, l, c, .3)).map((v, i) => v + .01 * Math.cos(h / 1e8 + i))])); assert.equal(likelyMount(n), mount); const m = componentModel(n, mount); assert.equal(m.kind, kind); near(m.value / value, 1, .05);
+    const n = net(hz.map(h => [h, ...f(z(h, l, c, .3)).map((v, i) => v + .01 * Math.cos(h / 1e8 + i))])); assert.equal(mounting(n).mount, mount); const m = componentModel(n, mount, mounting(n).lead); assert.equal(m.kind, kind); near(m.value / value, 1, .05);
   }
-  // The other way round the same S21 is another part altogether, so the choice matters.
-  assert.equal(componentModel(net(hz.map(h => [h, ...line(z(h, 4e-10, 5.7e-12, .3))])), 'shunt').kind, 'inductor');
-  assert.equal(likelyMount(net(hz.map(h => [h, .5, .5, 0, 0, 0, 0, .1, 0]))), 'one'); assert.equal(likelyMount(net(hz.map(h => [h, .5, .5]), 1)), 'one');
+  // Read the other way round, a part in line leaves nothing to ground that could be one; S21 alone would have called it a coil.
+  const inLine = net(hz.map(h => [h, ...line(z(h, 4e-10, 5.7e-12, .3))])); assert.throws(() => componentModel(inLine, 'shunt'), /確認接法/);
+  const onlyS21 = { ...inLine, mask: inLine.mask.map((_, i) => i % 4 === 2 ? 1 : 0) }; assert.equal(componentModel(onlyS21, 'shunt').kind, 'inductor'); near(componentImpedance(onlyS21, 20, 'series').im, z(hz[20], 4e-10, 5.7e-12, .3)[1], 1e-9);
+  assert.equal(mounting(net(hz.map(h => [h, .5, .5, 0, 0, 0, 0, .1, 0]))).mount, 'one'); assert.equal(mounting(net(hz.map(h => [h, .5, .5]), 1)).mount, 'one');
+  assert.throws(() => mounting(net(hz.map(h => [h, ...Array(18).fill(0)]), 3)), /一埠或二埠/);
+  // What gives out more than it takes in is no part: one point of sixty at twice the allowed excess of IEEE 370.
+  assert.ok(partPassivity(inLine) > 99.99); near(partPassivity(net(hz.map((h, k) => [h, k ? .5 : 1.20001, 0]), 1)), 100 * (1 - 2 / 60), 1e-9); assert.equal(partPassivity({ ...inLine, mask: new Uint8Array(240) }), undefined);
   const w = 2 * Math.PI * 1e9; near(valueAt('capacitor', 1e9, -1 / (w * 3e-12)) * 1e12, 3, 1e-9); near(valueAt('inductor', 1e9, w * 2e-9) * 1e9, 2, 1e-9); assert.ok(Number.isNaN(valueAt('capacitor', 1e9, 5)) && Number.isNaN(valueAt('inductor', 1e9, -5)), 'beyond the resonance there is no such value');
 });
 test('a two-port file with noise rows opens, and its noise is read', () => {

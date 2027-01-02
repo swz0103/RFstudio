@@ -3,8 +3,8 @@ import type {Complex} from '../../../packages/rf-core/complex';
 import {finiteQMatchPower,finiteQTwoSectionReflection,losslessLimit,matchBandSummary,refineTwoSection,scanTwoSectionMatch,synthesizeLMatch,synthesizeTwoSectionMatch,tuneTwoSection,twoSectionReflection,twoSectionTolerance,type Element,type LMatch} from '../../../packages/rf-core/l-match';
 import {sampleNetworkMatrix} from '../../../packages/rf-core/network-matrix';
 import {act,el,refill} from '../dom';
-import {matchWithParts,mountOf,partValue,type MeasuredPart} from '../../../packages/rf-tools/measured-part';
-import type {Mount} from '../../../packages/rf-tools/component-model';
+import {matchWithParts,partValue,type MeasuredPart} from '../../../packages/rf-tools/measured-part';
+import {mounting,type Mount} from '../../../packages/rf-core/component-model';
 import {steps,v} from '../cal/formulas';
 import type {BenchHost} from '../host';
 import {DARK,fixed,ghz,inOhms,number,ohmNote,ORANGE,plain,show,type NetFile} from './frame';
@@ -46,7 +46,7 @@ export class MatchTool extends NetworkTool{
   catch(e){this.refuse('這組數值配不出來',plain(e,'請檢查阻抗和頻率'),...head);return}
   const {load,hz,z0,sweep,lo,hi,limit,answers,least}=work;this.pick=Math.min(this.pick,answers.length-1);
   const fits=(f:NetFile)=>f.net.ports>2?'需要一埠或二埠檔':undefined,base=answers[this.pick].q;let q=base;if(this.edited)try{q=tuneTwoSection(base,this.edited)}catch{this.edited=undefined}
-  const ql=s.ql?number(s.ql):Infinity,qc=s.qc?number(s.qc):Infinity,tol=s.tol?number(s.tol):0,used=chain(q).flatMap(p=>{const key='p'+p.at+p.e.kind,f=this.other(key,fits);if(!f)return [];const net=inOhms(f.net);let auto:Mount='one';try{auto=mountOf(net)}catch{return []}return [{...p,key,f,part:{net,mount:net.ports===1?'one':this.mounts[key]??auto} as MeasuredPart}]}),swapped:(MeasuredPart|undefined)[]=[undefined,undefined,undefined,undefined],real=(ql>0&&ql<Infinity)||(qc>0&&qc<Infinity),bad=!(ql>0)||!(qc>0)?'Q 要大於 0':!(tol>=0&&tol<100)?'容差要在 0 到 100% 之間':'';
+  const ql=s.ql?number(s.ql):Infinity,qc=s.qc?number(s.qc):Infinity,tol=s.tol?number(s.tol):0,used=chain(q).flatMap(p=>{const key='p'+p.at+p.e.kind,f=this.other(key,fits);if(!f)return [];const net=inOhms(f.net);try{const part:MeasuredPart={net,...this.once(`mounting ${f.source.id} ${this.mounts[key]??''}`,()=>mounting(net,this.mounts[key]))};return [{...p,key,f,part}]}catch{return []}}),swapped:(MeasuredPart|undefined)[]=[undefined,undefined,undefined,undefined],real=(ql>0&&ql<Infinity)||(qc>0&&qc<Infinity),bad=!(ql>0)||!(qc>0)?'Q 要大於 0':!(tol>=0&&tol<100)?'容差要在 0 到 100% 之間':'';
   for(const u of used)swapped[u.at]=u.part;
   const response=sweep.map(p=>({hz:p.hz,reflection:p.z?used.length?bad?NaN:matchWithParts(q,swapped,p.z,p.hz,z0,ql,qc)?.reflection??NaN:real&&!bad?finiteQTwoSectionReflection(q,p.z,p.hz,z0,ql,qc):twoSectionReflection(q,p.z,p.hz,z0):NaN})),band=matchBandSummary(response,lo,hi,limit),at=response.reduce((a,b)=>Math.abs(b.hz-hz)<Math.abs(a.hz-hz)?b:a),db=(g:number)=>g>0?20*Math.log10(g):g===0?-120:NaN;
   let toLoad:number|undefined;try{if(!bad)toLoad=used.length?matchWithParts(q,swapped,load,hz,z0,ql,qc)?.toLoad:finiteQMatchPower([q.first,q.second],load,hz,z0,ql,qc).transducerGain}catch{/* The headline then only gives the reflection. */}
@@ -57,7 +57,7 @@ export class MatchTool extends NetworkTool{
   const now=parts(q),values=list.map(p=>this.input((s.sections==='1'?PLACES[p.at].slice(3):PLACES[p.at])+(p.e.kind==='L'?'電感':'電容'),show(p.e.value*scale(p.e),5),unit(p.e),t=>{const x=number(t);if(x>0){this.edited=now.map(e=>e.value);this.edited[p.at]=x/scale(p.e)}}));
   const named=(p:typeof list[number])=>(s.sections==='1'?PLACES[p.at].slice(3):PLACES[p.at])+(p.e.kind==='L'?'電感':'電容'),measured=list.flatMap(p=>{
    const key='p'+p.at+p.e.kind,u=used.find(u=>u.key===key),row=el('div','b-opt b-opt-file',el('span','',named(p)),this.otherRow(key,named(p)+'的量測檔',fits,true).lastElementChild as HTMLElement);if(!u)return [row];const m=partValue(u.part,p.shunt?'shunt':'series',hz);
-   return [row,this.row(ghz(hz)+' 實測',m?`${show(m.value*scale(m),4)} ${unit(m)}`:'—'),this.row('實測 Q',m?show(m.q,3):'—'),...(u.f.net.ports===2?[this.option('量測時',[['series','串在兩埠之間'],['shunt','並到地']] as const,u.part.mount as 'series'|'shunt',k=>{this.mounts[key]=k})]:[])]});
+   return [row,this.row(ghz(hz)+' 實測',m?`${show(m.value*scale(m),4)} ${unit(m)}`:'—'),this.row('實測 Q',m?show(m.q,3):'—'),...(u.f.net.ports===2?[this.option('量測時',[['series','串在兩埠之間'],['shunt','並到地'],['one','只用 S11']] as const,u.part.mount,k=>{this.mounts[key]=k})]:[])]});
   const middle=this.input('中間阻抗',s.mid,'Ω',set('mid'));middle.querySelector('input')!.placeholder='自動';middle.title='自動時，四個元件一起調到頻帶內最差的 S11 最小；填了數值時，中心頻率完全匹配';
   const back=this.edited?act('還原算出的數值',()=>{this.edited=undefined;this.render()},'b-link b-accent'):null;
   refill(this.form,circuit(q),...head,el('p','b-opt-head','解答'),choose,el('p','b-opt-head','元件數值'),...values,...(back?[back]:[]),el('p','b-opt-head','換成量測檔'),...measured,...([['電感 Q',s.ql,'ql'],['電容 Q',s.qc,'qc']] as const).map(([n,v,k])=>{const row=this.input(n,v,'',set(k));row.title=`${ghz(hz)} 的 Q。其他頻率：電感的電阻照頻率的平方根變，電容的電阻不變`;return row}),...(used.length?[]:[this.input('元件容差',s.tol,'%',set('tol'))]),el('p','b-opt-head','評估頻帶'),this.input('開始',s.lo||show(lo/1e9,5),'GHz',set('lo')),this.input('結束',s.hi||show(hi/1e9,5),'GHz',set('hi')),this.input('S11 要低於',s.limit,'dB',set('limit')),...(least!==undefined&&least>Math.min(-60,limit)?[this.row('無損耗電路的極限',`${fixed(least)} dB`)]:[]),...(s.sections==='2'?[middle]:[]),
