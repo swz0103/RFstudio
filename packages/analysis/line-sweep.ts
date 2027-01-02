@@ -62,7 +62,8 @@ export function characterizeLine(input:LineInput):LineResult{
 }
 /** ln(Y/jω) = ln C₁ − κ·ln(jω/ω₀) is linear in ln C₁ and κ. A small error of B and C moves ln √(C/B) in proportion to 1/|sinh γℓ|,
  * so every reading counts by |sinh γℓ|²; what then still stands out counts less (P. J. Huber, Ann. Math. Statist. 35, 1964,
- * 10.1214/aoms/1177703732, with the constant 1.345 that keeps 95 % of the efficiency and the scale from the median). A dielectric
+ * 10.1214/aoms/1177703732, with the constant 1.345 that keeps 95 % of the efficiency and the scale from the median). 50 rounds, and
+ * 1e-12 for what is rounding, are our own, and matter by 4e-7 of the impedance at most (docs/DERIVATIONS.md). A dielectric
  * gives no energy back: κ is not below zero. */
 function shuntLaw(seen:readonly {readonly w:number;readonly y:Complex;readonly weight:number}[]){
  // y is Y/ω = G/ω + jC, so Y/(jω) = C − jG/ω has the size of y and the angle atan2(−y.re, y.im).

@@ -20,9 +20,31 @@ test('readings that are already corrected are noticed when switch terms are used
     return { ...q, data } });
   assert.ok(say(clean).spread < .3 * say(['0_0', '2_5', '10_0'].map(n => pcb(`line_${n}mm.s2p`))).spread, 'the correction itself works'); assert.equal(say(clean, ...g).verdict, 'worse');
 });
-test('without switch terms the lines are measured, not judged', () => {
+test('without switch terms a few lines are measured, not judged', () => {
   // Readings without their switch terms and readings that were corrected by the analyzer: the numbers overlap, so neither is called wrong.
   for (const lines of [['line_0_0mm.s2p', 'line_2_5mm.s2p'].map(pcb), ['wafer-lines/Cascade_line_0450u.s2p', 'wafer-lines/Cascade_line_1800u.s2p'].map(read)]) { const q = say(lines); assert.equal(q.verdict, undefined); assert.ok(q.spread > 1e-4 && q.spread < .05) }
+});
+test('from six lines on, the lines themselves show switch terms that nobody gave', () => {
+  // Made-up boxes, lines, terms and chance errors: every reading differs by about 0.001 from what the line gives.
+  const { cascadeScattering } = require('../../build/packages/rf-core/two-port'), C = (re, im = 0) => ({ re, im }), turn = a => C(Math.cos(a), Math.sin(a)), { add, div, mul, sub } = require('../../build/packages/rf-core/complex');
+  const hz = Float64Array.from({ length: 120 }, (_, i) => 2e8 * (i + 1)), box = (s, r, t) => f => [[mul(C(r), turn(s * f / 3e9)), mul(C(t), turn(-f / 4e9))], [mul(C(t), turn(-f / 4e9)), mul(C(r / 2), turn(s * f / 5e9))]], left = box(1, .15, .9), right = box(-2, .12, .92);
+  const readings = ({ terms = 0, drift = 0, lines = 6, same = false, seed = 5, noise = .002 }) => { const chance = () => noise * ((seed = seed * 16807 % 2147483647) / 2147483647 - .5); return [0, 1.1, 2.3, 3.9, 6.1, 8.3].slice(0, lines).map((mm, n) => { const data = []; for (const f of hz) {
+    const t = turn(-2 * Math.PI * f * (same ? 1 : mm) * 1e-3 / 1.5e8), m = cascadeScattering(cascadeScattering(left(f), [[C(0), t], [t, C(0)]]), right(f)), [[a, b], [c, d]] = m, gf = mul(C(terms), turn(f / 2e9)), gr = mul(C(-terms * .8), turn(f / 3e9)), x = div(C(1), sub(C(1), mul(d, gf))), y = div(C(1), sub(C(1), mul(a, gr)));
+    // The oscillator drifts from one line to the next: S21 and S12 turn by opposite phases that grow with frequency.
+    const way = drift * [0, 1, -1, .5, 2, -1.5][n] * f / hz[119];
+    [[add(a, mul(mul(b, c), mul(gf, x))), mul(mul(b, y), turn(-way))], [mul(mul(c, x), turn(way)), add(d, mul(mul(b, c), mul(gr, y)))]].flat().forEach(z => data.push(z.re + chance(), z.im + chance())) }
+    return { sourceId: 'line' + n, ports: 2, waveDef: 'power', z0: [C(50), C(50)], freqHz: hz, data: Float64Array.from(data), mask: new Uint8Array(4 * hz.length).fill(1) } }) };
+  for (const seed of [5, 17, 99, 1234]) for (const drift of [0, .02]) { assert.equal(say(readings({ seed, drift })).verdict, undefined, `no terms, drift ${drift}`); assert.equal(say(readings({ seed, drift, terms: .05 })).verdict, 'missing', `terms, drift ${drift}`) }
+  // With five lines it says nothing, and lines that are all alike cannot show it. Two pairs of ports are taken together.
+  assert.equal(say(readings({ terms: .05, lines: 5 })).verdict, undefined); assert.ok(Number.isFinite(say(readings({ terms: .05, same: true })).spread));
+  assert.equal(switchCheck([{ lines: readings({ terms: .05 }) }, { lines: readings({ terms: .05, seed: 8 }) }]).verdict, 'missing'); assert.equal(switchCheck([{ lines: readings({}) }, { lines: readings({ seed: 8 }) }]).verdict, undefined);
+  // Ideal files, as a simulation gives them, are exactly alike in both directions. Points that are not there do not count.
+  const exact = readings({}).map(n => ({ ...n, data: n.data.map((v, i) => i % 8 > 3 && i % 8 < 6 ? n.data[i - 2] : v) })); assert.equal(say(exact).verdict, undefined); assert.equal(say(exact).spread, 0);
+  // Ten times the chance errors hide the terms at a single point, but not over the points beside it, which share them.
+  for (const seed of [5, 17, 99, 1234]) { assert.equal(say(readings({ seed, terms: .05, noise: .02 })).verdict, 'missing', `noise, ${seed}`); assert.equal(say(readings({ seed, noise: .02 })).verdict, undefined, `noise and no terms, ${seed}`) }
+  // A device that stands in for a line has no switch terms to tell about.
+  assert.equal(switchCheck([{ lines: readings({ terms: .05 }) }], true).verdict, undefined);
+  const holes = readings({ terms: .05 }); holes[2].mask.fill(0, 40, 60); assert.equal(say(holes).verdict, 'missing');
 });
 test('a line calibration carries the finding', async () => {
   const all = n => ({ network: n, ports: [0, 1] }), one = (n, p) => ({ network: n, ports: [p] }), short = pcb('short_0_0mm.s2p'), g = [one(pcb('Gamma_12.s1p'), 0), one(pcb('Gamma_21.s1p'), 0)];

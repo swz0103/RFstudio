@@ -8,7 +8,9 @@ the product finds the delays from the files.
 1. Every frequency of every calibration has to have an answer.
 2. The resistor, corrected by the product, against the program of the authors of the method (pinned, see
    reference_published_tug.py), which follows the propagation from point to point by itself. That program takes the
-   transmission from the first line; here it is set by all lines, as in the product, by a calculation of its own.
+   transmission from the first line; here it is set by all lines, as in the product, by a calculation of its own. All lines count
+   the same in it, and in the product a line that does not fit counts less. So both are held against one solver in numpy
+   (reference_multiline_robust.py), once with equal weights and once with those of the product.
 3. Single-line TRL with the first line as the thru and each of the others: every frequency where the two lines are told
    apart (20 to 160 degrees) has to have an answer, with the propagation of all lines together up to a quarter turn.
 4. The thru with one other reciprocal part, as in an LRM, LRRM or SOLR job: are the switch terms right, swapped, or already used.
@@ -21,6 +23,7 @@ import numpy as np
 import skrf as rf
 from skrf.calibration import unterminate
 from line_sets import LINES,PIN,URL,calibrations
+from reference_multiline_robust import weighted
 from reference_published_tug import level,published_tug,shown_lengths
 ROOT=Path(__file__).resolve().parents[2]
 # The product takes one round from the delays to the lengths. Another round, which is what the check does, may still move them
@@ -35,7 +38,7 @@ const two=k=>({network:net(k,2,nets[k]),ports:[0,1]}),short=two('S1').network,re
 const held=Object.fromEntries(Object.keys(nets).map(k=>[k,two(k)]));
 (async()=>{
  const all=['L1','L2','L3','L4','L5','L6','L7'],solve=async ids=>{const picks=ids.map(k=>held[k]),delays=delaysOf(picks,switches);if(typeof delays==='string')throw Error(delays);
-  const {lengths,...timed}=timedLines(delays),o=await runCalibration({method:ids.length>2?'mtrl':'trl',dut:held.Rs,lines:picks.map((p,k)=>({lengthM:lengths[k],picks:[p]})),...timed,reflect,reflectKind:'short',plane:'thru-midpoint',switches});return {delays,lengths:o.lengths,rows:o.rows.map(r=>({hz:r.hz,s:r.s,gamma:r.gamma,reason:r.reason,weak:r.weak}))}};
+  const {lengths,...timed}=timedLines(delays),o=await runCalibration({method:ids.length>2?'mtrl':'trl',dut:held.Rs,lines:picks.map((p,k)=>({lengthM:lengths[k],picks:[p]})),...timed,reflect,reflectKind:'short',plane:'thru-midpoint',switches});return {delays,lengths:o.lengths,rows:o.rows.map(r=>({hz:r.hz,s:r.s,gamma:r.gamma,weights:r.weights,reason:r.reason,weak:r.weak}))}};
  const check=order=>switchCheck([{lines:all.map(k=>held[k].network),gammas:order.map(k=>switches[k].network)}]),turned=[check([0,1]),check([1,0])];
  const clean=n=>{const data=new Float64Array(n.data.length);for(let i=0;i<hz.length;i++)unterminateMultiport(sampleScattering(n,i).value,switches.map(s=>sampleScattering(s.network,i).value[0][0])).flat().forEach((v,k)=>{data[i*8+2*k]=v.re;data[i*8+2*k+1]=v.im});return {...n,data}};
  const L1=held.L1.network,one=Object.keys(held).filter(k=>k!=='L1'&&k!=='S1').map(k=>{const n=held[k].network,say=(lines,order)=>switchCheck([{lines,gammas:order.map(q=>switches[q].network)}],true).verdict??'silent';return [k,say([L1,n],[0,1]),say([L1,n],[1,0]),say([clean(L1),clean(n)],[0,1])]});
@@ -65,7 +68,9 @@ def check(name,f,raw,switch):
     # The lengths that the product found have to be those that come out of the lines as the authors' program corrects them.
     again=shown_lengths(f,solved,lengths,their_gamma);length_gap=float(max(abs(again-lengths)));assert length_gap<LENGTH_LIMIT,(name,length_gap)
     theirs=level(theirs,solved,lengths,their_gamma)
-    gap=np.abs(s-theirs).max((1,2));assert gap.max()<LIMIT,(name,float(gap.max()),float(f[gap.argmax()]))
+    bare=[net(raw[k]).s for k in LINES];solver=lambda w,guess:weighted(bare,raw['S1'][:,0,0],raw['S1'][:,1,1],net(raw['Rs']).s,lengths,w,guess)[0]*np.exp(guess*lengths[0])[:,None,None]
+    worst=lambda a,b:(lambda gap:(float(gap.max()),float(f[gap.argmax()])))(np.abs(a-b).max((1,2)));alike,own=worst(solver(np.ones((len(f),len(LINES))),their_gamma),theirs),worst(solver(np.array([r['weights'] for r in rows]),gamma),s)
+    assert max(alike[0],own[0])<LIMIT,(name,alike,own);gap=np.abs(s-theirs).max((1,2))
     # Slowing down: the speed at each frequency against the one at 50 GHz.
     speed=f/gamma.imag;slow=speed/np.interp(50e9,f,speed);beta=gamma.imag;clear=none=wrong=0
     for k,one in got['single'].items():
@@ -76,7 +81,7 @@ def check(name,f,raw,switch):
             if not r.get('gamma'):none+=1
             elif abs(r['gamma']['im']-b)*d>np.pi/2:wrong+=1
     assert clear>500 and not none and not wrong,(name,clear,none,wrong)
-    return dict(calibration=name,parts_with_the_thru=[len(got['one']),*with_one_part],choices_of_lines=[len(got['some']),*some],points=len(f),no_answer=0,delays_ps=[round(t*1e12,3) for t in got['many']['delays']],spread_of_the_two_directions=[round(t['spread'],5) for t in got['turned']],max_difference_from_authors_program=float(gap.max()),
+    return dict(calibration=name,parts_with_the_thru=[len(got['one']),*with_one_part],choices_of_lines=[len(got['some']),*some],points=len(f),no_answer=0,delays_ps=[round(t*1e12,3) for t in got['many']['delays']],spread_of_the_two_directions=[round(t['spread'],5) for t in got['turned']],max_difference_from_numpy=own[0],numpy_from_authors_program_with_equal_weights=alike[0],max_difference_from_authors_program_with_equal_weights=float(gap.max()),
                 max_gamma_difference=float(np.abs(gamma-their_gamma).max()),slowest_part_of_speed_at_50_GHz=round(float(slow.min()),3),below_88_percent_of_that_speed=int((slow<.88).sum()),
                 single_line_clear_points=clear,single_line_without_answer=none,single_line_wrong=wrong),meta
 report=[];meta=None
@@ -87,4 +92,4 @@ out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
 (out/'nist-2808-lines.json').write_text(json.dumps(dict(source=URL,sha256=PIN,published_program=meta,calibrations=report),indent=2,allow_nan=False))
 print(json.dumps(dict(dataset='NIST mds2-2808 lines of thin gold',calibrations=len(report),points=sum(r['points'] for r in report),no_answer=0,
     switch_terms_with_one_part_right_swapped_used=[sum(r['parts_with_the_thru'][k] for r in report) for k in range(4)],switch_terms_with_lines_right_swapped=[sum(r['choices_of_lines'][k] for r in report) for k in range(3)],
-    max_difference_from_authors_program=max(r['max_difference_from_authors_program'] for r in report),single_line_clear_points=sum(r['single_line_clear_points'] for r in report))))
+    max_difference_from_numpy=max(r['max_difference_from_numpy'] for r in report),numpy_from_authors_program_with_equal_weights=max(r['numpy_from_authors_program_with_equal_weights'] for r in report),single_line_clear_points=sum(r['single_line_clear_points'] for r in report))))

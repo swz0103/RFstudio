@@ -3,6 +3,8 @@ import type {ComplexMatrix} from '../rf-core/matrix';
 const one:Complex={re:1,im:0};
 export interface SwitchTerms{readonly forward:Complex;readonly reverse:Complex;}
 function check(s:ComplexMatrix,t:SwitchTerms){if(s.length!==2||s.some(r=>r.length!==2))throw Error('Two-port switch correction required');for(const r of s)for(const z of r)assertComplex(z);assertComplex(t.forward);assertComplex(t.reverse);}
+/** The terms are less than one, so the feedback is never near one in a measurement; 1e-12 and, for the way back, 1e-9 only catch numbers that
+ * rounding has spoiled. Ten times more or less of both changes no result of public measurements: docs/DERIVATIONS.md. */
 function guarded(d:Complex,feedback:Complex){if(magnitude(d)/Math.max(1,magnitude(feedback))<1e-12)throw Error('Switch term feedback near singular');}
 /** Forward source active: a2=Gamma_f*b2. Reverse source active:
  * a1=Gamma_r*b1. Measured columns use active incident wave normalization.

@@ -14,7 +14,7 @@ ROOT=Path(__file__).resolve().parents[2]
 # a little: 5 µm is the way of light in 17 fs.
 TUG_LIMIT,NIST_LIMIT,LENGTH_LIMIT=1e-9,.006,5e-6
 SOLVE="""const fs=require('node:fs'),B='./build/packages/',{prepareMultilineTrl}=require(B+'calibration/trl-multiline'),{shownLengths}=require(B+'calibration/line-lengths'),{expectation}=require(B+'rf-core/propagation');
-const cases=JSON.parse(fs.readFileSync(0,'utf8')),solve=(k,lengths,expectedPerM)=>prepareMultilineTrl({...cases[k],lines:lengths.map((lengthM,i)=>({lengthM,measured:cases[k].measured[i]})),expectedPerM});
+const cases=JSON.parse(fs.readFileSync(0,'utf8')),alike=process.argv[3]==='alike',solve=(k,lengths,expectedPerM)=>prepareMultilineTrl({...cases[k],...(alike?{weights:lengths.map(()=>1)}:{}),lines:lengths.map((lengthM,i)=>({lengthM,measured:cases[k].measured[i]})),expectedPerM});
 const {lengths,speed}=shownLengths({hz:cases.map(q=>q.frequencyHz),lengths:JSON.parse(process.argv[2]),speed:Number(process.argv[1]),line:(i,k)=>cases[k].measured[i],solve:(k,l,e)=>solve(k,l,e).diagnostics}),e=expectation(speed);
 const rows=cases.map((q,k)=>{try{const p=solve(k,lengths,e.at(q.frequencyHz));e.learn(q.frequencyHz,p.diagnostics.gammaPerM,lengths);return {status:'estimated',calibrated:p.apply(q.dut),diagnostics:p.diagnostics}}catch(x){return {status:'refused',reason:x.message}}});
 process.stdout.write(JSON.stringify({lengths,rows}));"""
@@ -22,7 +22,9 @@ def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms
     """The product's multiline solver against the authors' program for the same method and scikit-rf's NIST one.
     Both limits are asserted, so a solver that gets worse fails here. Both programs take the transmission from the first
     line; the product sets it by all lines, and so do the references here, by a calculation of their own (`level`). The
-    lengths are those that the lines themselves show; the product finds them and `shown_lengths` has to find them as well."""
+    lengths are those that the lines themselves show; the product finds them and `shown_lengths` has to find them as well.
+    In both programs all lines count the same, so they do here, too. What it is worth that the product lets a line with a bad
+    contact count less, and that it does that right, is in reference_multiline_robust.py. The check of the page has it."""
     def resolved(n):return unterminate(n,*switch_terms) if switch_terms is not None else n.copy()
     lc=[resolved(n) for n in lines];rc=resolved(reflect);dc=resolved(dut);typed=list(absolute_lengths)
     def c(v):return dict(re=float(v.real),im=float(v.imag))
@@ -36,7 +38,7 @@ def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms
            for i,f in enumerate(dut.f)]
     # The product follows the propagation from point to point, as its own sweep does; the speed starts it.
     speed=299792458/np.sqrt(float(np.real(er_est)))
-    run=lambda inputs:json.loads(subprocess.run(['node','-e',SOLVE,str(speed),json.dumps(typed)],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
+    run=lambda inputs,shares='alike':json.loads(subprocess.run(['node','-e',SOLVE,str(speed),json.dumps(typed),shares],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
     solution=run(cases);actual=solution['rows'];absolute_lengths=solution['lengths'];assert len(actual)==len(dut)
     ref=NISTMultilineTRL(measured=[lines[0],reflect,*lines[1:]],Grefls=[-1],
                          l=list(absolute_lengths),refl_offset=[reflect_offset],
@@ -81,7 +83,7 @@ def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms
     browser=None
     if browser_check:
         # What the page assumes: the reflect at the middle of the thru.
-        er=float(np.real(er_est));page=run([dict(q,reflectOffsetM=typed[0]/2) for q in cases])['rows']
+        er=float(np.real(er_est));page=run([dict(q,reflectOffsetM=typed[0]/2) for q in cases],'as the page')['rows']
         browser=browser_measured_sweep(lc,rc,dc,typed,er,page)
         print(json.dumps(dict(dataset='measured MPI multiline Web sweep',**browser)),flush=True)
     return dict(first_line_transmission=start,browser_sweep=browser,published_tug=tug_meta,scope='external physical holdout; natural line impedance; zero isolation assumption; not formal qualification',

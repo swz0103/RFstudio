@@ -51,8 +51,8 @@ def calibrations():
             # Which of the two columns belongs to which port is not documented. This order is the one of NIST's mds2-2970;
             # the check of the product for swapped files has to agree with it, for every calibration by itself.
             yield f'{day}, chip {chip}',f,{k:table(v)[1] for k,v in files.items()},(switch[:,1,0],switch[:,0,0])
-def graz():
-    """Name, frequencies, lines and short of both sets of TU Graz, free of the switch terms."""
+def graz(raw=False):
+    """Name, frequencies, lines and short of both sets of TU Graz, free of the switch terms, or as the files have them."""
     for name,d in GRAZ.items():
         nets={}
         with tempfile.TemporaryDirectory() as tmp:
@@ -60,7 +60,7 @@ def graz():
                 with urlopen(f"https://raw.githubusercontent.com/ZiadHatab/multiline-trl-calibration/{GRAZ_REV}/{d['folder']}/{file}",timeout=60) as response:data=response.read(2*1024*1024+1)
                 assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==blob,file
                 path=Path(tmp)/file;path.write_bytes(data);nets[file]=rf.Network(str(path))
-        gamma=nets.get(d['switch']);clean=lambda n:unterminate(n,gamma.s21,gamma.s12).s if gamma else n.s
+        gamma=None if raw else nets.get(d['switch']);clean=lambda n:unterminate(n,gamma.s21,gamma.s12).s if gamma else n.s
         yield 'TU Graz '+name,nets[d['reflect']].f,[clean(n) for file,n in nets.items() if 'line' in file],clean(nets[d['reflect']])
 def gold():
     """The same of the ten calibrations of NIST. Of the short only the reflections are used, which have no switch terms in them."""

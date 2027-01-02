@@ -42,7 +42,8 @@ export function lineLevel(read:readonly {readonly hz:number;readonly weight:numb
 }
 /** Ends of the search, in units of the resistance and the highest frequency: ωL/R, ωCR, ln of the impedance of the short line over R, ωt. */
 const ENDS=[[-3,12],[0,8],[-1.5,1.5],[0,Math.PI]] as const,inside=(q:number,k:number)=>ENDS[k][0]+(ENDS[k][1]-ENDS[k][0])*(Math.sin(q)+1)/2,at=(v:number,k:number)=>Math.asin(2*(v-ENDS[k][0])/(ENDS[k][1]-ENDS[k][0])-1),/** The same just inside the ends, where the sine still moves. */bounded=(v:number,k:number)=>at(Math.max(ENDS[k][0]+1e-6,Math.min(ENDS[k][1]-1e-6,v)),k);
-/** Starts of the search for every number that is not known, how many of them are followed, and the points that it uses until the best is known. */
+/** Starts of the search for every number that is not known, how many of them are followed, and the points that it uses until the best is known.
+ * Our own choices, as are the rounds below (40, then 200): more of any of them finds no better fit on public lines, docs/DERIVATIONS.md. */
 const STARTS=40,FOLLOWED=6,ROUGH=60,/** Steps when the search goes on from an answer: ten already give the same 95 % range to three digits as two hundred (docs/DERIVATIONS.md). */AGAIN=20;
 interface Found{readonly p:readonly number[];readonly sse:number;readonly size:2|4}
 /** Reflections of the loads less those of the model, one port after the other. p: ln of the capacitance over `first`, then the parts of every port. */
@@ -78,6 +79,8 @@ export function lineFromLoad(read:readonly LineReading[],load:LineValue['load'],
  };
  // The short line of no length is where the longer model begins, so that it is never the worse one.
  const resumed=(v:LineValue):Found|undefined=>{const size=v.parts.some(p=>p.line)?4:2,every=make(points,all,size),start=[Math.log(v.farads/first),...v.parts.flatMap(({henries,farads,line})=>[henries*top/load.ohms,farads*top*load.ohms,...(size===4?[Math.log((line?.ohms??load.ohms)/load.ohms),(line?.seconds??0)*top]:[])].map(bounded))],q=leastSquares(every.at,[start],{slopes:every.slopes,rough:0,most:AGAIN});return q&&{...q,size}};
+ // The short line of no length is where the longer model begins, so that it is never the worse one: .01 is half a degree at the highest
+ // frequency. And 1e-24 only keeps the logarithm of a perfect fit finite. Ten times more or less of either changes nothing.
  const again=near&&resumed(near),plain=again?undefined:search(2,[]),longer=plain&&search(4,[[plain.p[0],...all.flatMap(k=>[plain.p[1+2*k],plain.p[2+2*k],at(0,2),at(.01,3)])]]),count=4*points.length,bic=(q:Found)=>count*Math.log(Math.max(q.sse/count,1e-24))+(1+2*q.size)*Math.log(count),best=again??(longer&&bic(longer)<bic(plain)?longer:plain);
  if(!best)throw Error('由匹配算不出線的電容');
  const farads=first*Math.exp(best.p[0]),mean=points.reduce((s,p)=>s+p.weight*lineImpedance(p.gamma,p.hz,1).re,0)/total,ohms=mean/farads;

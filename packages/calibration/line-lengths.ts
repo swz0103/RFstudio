@@ -2,7 +2,7 @@ import type {Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
 import {CLEAR,expectation,toldApart} from '../rf-core/propagation';
 import {lineDelay} from './line-delay';
-/** Frequencies that the lengths are worked out from, evenly spread: one number per line needs no more. */
+/** Most frequencies that the lengths are worked out from, evenly spread: one number per line needs no more. Our own choice, docs/DERIVATIONS.md. */
 const MOST=600;
 export interface ShownLengths{readonly lengths:readonly number[];/** Metres per second, in the same metres. */readonly speed:number}
 /** The lengths of the lines as the lines themselves show them. Only the first one, which sets the plane, and the metre are

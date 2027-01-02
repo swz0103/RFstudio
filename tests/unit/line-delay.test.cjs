@@ -14,6 +14,11 @@ test('the delay of each line over the thru, whatever the lines, the connectors a
   const [thru, long] = made([24]); ps(delaysOf([long, thru])).forEach((t, k) => close(t, [24, 0][k], 1e-3));
   const t = timedLines([0, 24e-12]); close(t.lengths[1], 7.195e-3, 1e-6); assert.equal(t.permittivity, 1); assert.equal(t.timed, true);
 });
+test('the permittivity of lines that are very long for their band is found as well', () => {
+  // 5 m at 67 GHz: from one candidate to the next a fixed step would turn the last phase by more than four whole turns.
+  const { estimatePermittivity } = at('calibration/line-delay'), f = Float64Array.from({ length: 4000 }, (_, i) => (i + 1) * 67e9 / 4000), made = (lengthM, eps) => ({ lengthM, network: net(f, 2, (_, k) => { const a = -2 * Math.PI * f[k] * lengthM * Math.sqrt(eps) / 299792458, t = c(Math.cos(a), Math.sin(a)); return [[c(0), t], [t, c(0)]] }) });
+  for (const length of [.01, .1, 2, 5]) for (const eps of [1, 1.07, 2.13, 3.48, 6.9, 13.1]) { const q = estimatePermittivity([made(0, eps), made(length, eps)]); assert.ok(q, `${length} m, ${eps}`); close(q.value / eps, 1, 3e-4, `${length} m, ${eps}:`) }
+});
 test('switch terms are taken off first', () => {
   const [f, r] = [c(.2, .1), c(-.15, .1)], ended = p => all(net(hz, 2, (_, k) => terminateSwitchTerms([0, 1].map(i => [0, 1].map(j => c(p.network.data[8 * k + 4 * i + 2 * j], p.network.data[8 * k + 4 * i + 2 * j + 1]))), { forward: f, reverse: r }))), switches = [r, f].map(g => all(net(hz, 1, () => [[g]])));
   close(ps(delaysOf(made([24], { ended }), switches))[1], 24, 1e-3);

@@ -182,15 +182,18 @@
       "basis": [
         "Marks 1997 Formulations of the Basic VNA Error Model including Switch Terms",
         "Hatab, Gadringer, Boesch 2023 10.1109/LMWT.2023.3311032 eq. 11",
+        "Stone DOI 10.1111/j.2517-6161.1974.tb00994.x (each line left out once)",
+        "Arsenovic DOI 10.1109/ARFTG47584.2020.9071755 (drift of the local oscillator)",
         "Davidson/MacKinnon 1981 DOI 10.2307/1911522 (which of two explanations is nearer)",
         "Lazarus/Lewis/Stock/Watson 2018 DOI 10.1080/07350015.2018.1506926 eqs. 4 and 10 (error of a sum whose neighbours err alike)"
       ],
       "evidence": [
         "tug-heldout-reference.json",
+        "switch-missing.json",
         "tests/unit/switch-check.test.cjs"
       ],
       "status": "measured solver agreement",
-      "gap": "Independent measured isolation not established. The thru/line comparison of leaving the files out, using them and using them the other way round told all 109 choices of lines of three public raw sets right; without files it gives a number and no verdict. With one thru the device stands in for a line: on NIST mds2-2808 (reference_nist_2808.py) 70 of 70 swapped files are found, 61 of 70 right ones confirmed, 52 of 70 readings noticed that were corrected already, nothing said about the rest and nothing wrong. Nothing is said either where more is left than the files can cause, or no more than noise can. With 32 frequencies 7 of 70 right ones were called swapped."
+      "gap": "Independent measured isolation not established. The thru/line comparison of leaving the files out, using them and using them the other way round told all 109 choices of lines of three public raw sets right; without files it gives a number, and from six lines on a verdict: 81 of 81 public choices that still hold the terms found, 2 of 82 corrected ones named wrongly. With one thru the device stands in for a line: on NIST mds2-2808 (reference_nist_2808.py) 70 of 70 swapped files are found, 61 of 70 right ones confirmed, 52 of 70 readings noticed that were corrected already, nothing said about the rest and nothing wrong. Nothing is said either where more is left than the files can cause, or no more than noise can. With 32 frequencies 7 of 70 right ones were called swapped."
     },
     {
       "family": "kit",
@@ -227,7 +230,8 @@
         "Eul/Schiek DOI 10.1109/22.76439",
         "Marks 1997 switch terms",
         "Hatab/Gadringer/Bösch 2023 DOI 10.1109/TIM.2023.3296123, eq. 15: eigenvalue and whole turns nearest to the estimate",
-        "Keysight TRL Calibration: nonzero Thru is LRL; practical 20–160 degree line separation"
+        "Keysight TRL Calibration: nonzero Thru is LRL; practical 20–160 degree line separation",
+        "Marks DOI 10.1109/22.85388, eqs. 78 and 79 (how much the errors of the contacts grow with the lengths chosen)"
       ],
       "evidence": [
         "public-trl-reference.json",
@@ -250,14 +254,18 @@
         "Reynoso-Hernandez DOI 10.1109/LMWC.2002.804572 (the phase of each line without its length)",
         "Hatab DOI 10.1109/ARFTG52954.2022.9844064",
         "Hatab DOI 10.1109/TIM.2023.3296123, eq. 15 (whole turns and direction)",
-        "Speciale DOI 10.1109/MWSYM.1981.1129979"
+        "Speciale DOI 10.1109/MWSYM.1981.1129979",
+        "Huber DOI 10.1214/aoms/1177703732, Holland/Welsch DOI 10.1080/03610927708827533, Campbell DOI 10.2307/2346896 (weight of a line that does not fit the others)",
+        "Cook DOI 10.1080/00401706.1977.10489493 (each line left out in turn where much is left)",
+        "Lopez-Gonzalez et al. DOI 10.1109/MELCON.2006.1653068 (robust weights in multiline TRL)"
       ],
       "evidence": [
+        "multiline-robust.json",
         "nist-2970/rf-studio-multiline.json",
         "multiline-literature-evidence.json",
         "nist-2808-lines.json"
       ],
-      "status": "agrees with the authors' program within 1e-9 on thirteen measured calibrations; physical uncertainty unqualified",
+      "status": "with equal weights agrees with the authors' program within 1e-9 on thirteen measured calibrations, with its own weights with NumPy within 1e-9; physical uncertainty unqualified",
       "gap": "Uncertainty budget and absolute impedance of the lines."
     },
     {

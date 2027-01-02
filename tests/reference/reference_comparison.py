@@ -1,14 +1,15 @@
 """The comparison of calibrations (Williams, Marks and Davidson 1991, 10.1109/ARFTG.1991.324040) on a real circuit board.
 
 Is the arithmetic right? The matrices X and Y are worked out here in another way: from the error boxes, which are found from
-what the product makes of eight boards, or come from elsewhere altogether: those of the lines from scikit-rf's
-NISTMultilineTRL, those of LRM and LRRM from the equations of Hayden's patent (hayden_lrrm.py), the ten terms of SOLT from
+what the product makes of eight boards, or come from elsewhere altogether: those of the lines from a multiline
+TRL in numpy that is told how much each line counts (reference_multiline_robust.py) and with equal lines is held against
+scikit-rf's NISTMultilineTRL, those of LRM and LRRM from the equations of Hayden's patent (hayden_lrrm.py), the ten terms of SOLT from
 scikit-rf. Equations (3) to (13) are then applied with NumPy, and the largest difference is looked for among devices without
 losses, each of which is carried through as a whole matrix; the product uses a formula for part of it.
 Is there nothing worse? Devices with losses, drawn at random, must stay below.
 Is it better than the first-order bound (14) to (19) that was used before? Both are held against every board that was
 measured, standards included, corrected with both methods, as in figures 5 and 6 of the paper.
-What the benchmark does by itself is worked out again with scikit-rf, one line left out at a time, and held against two
+What the benchmark does by itself is worked out again with the same numpy, one line left out at a time, and held against two
 calibrations that share no line, on this board and two others from the same group.
 Data: the microstrip board of Hatab et al. (see reference_load_value.py), 1 to 50 GHz; the load has 49 ohms at 0 Hz."""
 import hashlib
@@ -26,6 +27,7 @@ import numpy as np
 import skrf as rf
 from line_sets import GRAZ_LENGTHS, graz
 from public_data import urlopen
+from reference_multiline_robust import weighted
 from reference_published_tug import by_all_lines
 from skrf.calibration import SOLT, NISTMultilineTRL
 
@@ -66,7 +68,9 @@ const jobs = { mtrl: { method: 'mtrl', ...line(1, 2, 3, 4, 5) }, lrm: { method: 
     }
     ratio.sort((a, b) => a - b); halves[q.name] = { points: ratio.length, ...Object.fromEntries([5, 50, 95].map(p => ['p' + p, ratio[Math.floor(p / 100 * (ratio.length - 1))]])) };
   }
-  process.stdout.write(JSON.stringify({ halves, rows: Object.fromEntries(q.rows.map(r => [r.key, { deviation: r.deviation && { ...r.deviation, rest: r.deviation.hz.map((_, i) => r.deviation.rest(i)) }, reason: r.reason, load: r.outcome?.load }])), benchmark: q.benchmark, floor: q.floor, farads: lineOf(jobs.mtrl).farads, boards }));
+  // How much each line counts when one of them is left out, and with the other reflect.
+  const moved = []; for (const j of [...jobs.mtrl.lines.map((_, i) => ({ lines: jobs.mtrl.lines.filter((_, k) => k !== i) })), { reflect: [ends('short')], reflectKind: 'short' }]) { const o = await runCalibration({ ...jobs.mtrl, load: undefined, ...j }); moved.push({ lengths: o.lengths, weights: o.rows.map(r => r.weights) }); }
+  process.stdout.write(JSON.stringify({ halves, rows: Object.fromEntries(q.rows.map(r => [r.key, { deviation: r.deviation && { ...r.deviation, rest: r.deviation.hz.map((_, i) => r.deviation.rest(i)) }, reason: r.reason, load: r.outcome?.load }])), benchmark: q.benchmark, floor: q.floor, farads: lineOf(jobs.mtrl).farads, boards, lines: (o => ({ lengths: o.lengths, weights: o.rows.map(r => r.weights) }))(await runCalibration(jobs.mtrl)), moved }));
 })();
 """
 with tempfile.TemporaryDirectory() as tmp:
@@ -121,26 +125,36 @@ def boxes_between(readings, devices):
     return left, np.linalg.solve(left @ device[0], seen[0])
 
 
-def multiline(lengths, ids=range(len(LENGTHS)), reflect=opened, kind=1):
-    """The calibration with some of the lines. Between two lines other than the thru the reflect lies behind the planes."""
+def multiline(lengths, ids=range(len(LENGTHS))):
     first, *others = [lines[i] for i in ids]
-    cal = NISTMultilineTRL([first, reflect, *others], [kind], lengths, er_est=2.5, refl_offset=[-lengths[0] / 2])
+    cal = NISTMultilineTRL([first, opened, *others], [1], lengths, er_est=2.5, refl_offset=[0])
     cal.run()
     return cal
 
 
-def in_ohms(cal, correct):
+def in_ohms(correct, gamma):
     """The same with 50 ohm as the reference; the capacitance of the line is that of the product."""
-    line = cal.gamma / (1j * w * got['farads'])
+    line = gamma / (1j * w * got['farads'])
     return lambda s: np.array([rf.network.renormalize_s(m, a, 50, s_def='pseudo', s_def_old='pseudo') for m, a in zip(correct(s)[:, None], line)])[:, 0]
 
 
 with warnings.catch_warnings():
     warnings.simplefilter('ignore')
     # scikit-rf lets the first line alone set the transmission. Like the product, all of them do here.
-    cal, correct = by_all_lines(f, multiline, lines, LENGTHS)
-    gamma = cal.gamma
-    trl = boxes(correct)
+    cal, library = by_all_lines(f, multiline, lines, LENGTHS)
+
+
+def solver(lengths, weights, ids=range(len(LENGTHS)), reflect=opened, sign=1):
+    """The multiline TRL of numpy: what it makes of a reading, and the propagation. Planes in the middle of the first line."""
+    lengths = np.array(lengths) - lengths[0]
+    take = lambda s: weighted([lines[i].s for i in ids], reflect.s[:, 0, 0], reflect.s[:, 1, 1], s, lengths, np.array(weights), cal.gamma, sign)
+    return lambda s: take(s)[0], take(dut.s)[1]
+
+
+clear = np.array(got['rows']['lrm']['deviation']['clear'])
+alike = float(abs(solver(got['lines']['lengths'], np.ones((len(f), len(lines))))[0](dut.s) - library(dut.s)).max((1, 2))[clear].max())
+correct, gamma = solver(got['lines']['lengths'], np.array(got['lines']['weights']))
+trl = boxes(correct)
 both = lambda n: (n.s[:, 0, 0], n.s[:, 1, 1])
 line_ohms = gamma / (1j * w * got['farads'])
 G = (50 - line_ohms) / (50 + line_ohms)  # (8)
@@ -263,7 +277,7 @@ def furthest(carry):
 
 
 made = lambda s: rf.Network(f=f, f_unit='hz', s=s, z0=50)
-report, clear = {}, np.array(got['rows']['lrm']['deviation']['clear'])
+report = {}
 own = {}
 for method, opens in (('lrm', None), ('lrrm', both(opened))):
     x, y, _ = hayden_lrrm.solve(w, lines[0].s, both(short), both(match), OHMS, opens)
@@ -272,7 +286,8 @@ with warnings.catch_warnings():
     warnings.simplefilter('ignore')
     for name, k in (('trl 5.5 mm', 3), ('trl 6.5 mm', 4)):
         one_line = lambda lengths: multiline(lengths, [0, k])
-        own[name] = boxes(in_ohms(*by_all_lines(f, one_line, [lines[0], lines[k]], LENGTHS[[0, k]])))
+        alone, corrected = by_all_lines(f, one_line, [lines[0], lines[k]], LENGTHS[[0, k]])
+        own[name] = boxes(in_ohms(corrected, alone.gamma))
     flat_board = lambda g, t: made(np.broadcast_to(np.array([[g, t], [t, g]], complex), (len(f), 2, 2)))
     solt = SOLT(measured=[short, opened, match, lines[0]], ideals=[flat_board(-1, 0), flat_board(1, 0), flat_board(0, 0), flat_board(0, 1)], n_thrus=1)
     solt.run()
@@ -330,16 +345,16 @@ for method, boxed in own.items():
         above = [v + int(n) for v, n in zip(above, (limit.sum(), (off > most)[limit].sum(), (off > bound)[limit].sum()))]
     report[method].update(largest_part_shown_by_a_board=here, boards_and_frequencies=above[0], above_the_largest=above[1], above_first_order=above[2])
 
-# How much the lines move by themselves: one left out at a time and the short in place of the open, all with scikit-rf.
+# How much the lines move by themselves: one left out at a time and the short in place of the open, all with numpy.
 with warnings.catch_warnings():
     warnings.simplefilter('ignore')
     squares = np.zeros(len(f))
     for gone in range(len(lines)):
         ids = [i for i in range(len(lines)) if i != gone]
-        moved = boxes(in_ohms(*by_all_lines(f, lambda lengths: multiline(lengths, ids), [lines[i] for i in ids], LENGTHS[ids])))
+        moved = boxes(in_ohms(*solver(**got['moved'][gone], ids=ids)))
         d, e, _ = toward(moved, trl)
         squares += 2 * (len(lines) - 1) / len(lines) * furthest(two_boxes(d, e))[0] ** 2
-    with_short = boxes(in_ohms(*by_all_lines(f, lambda lengths: multiline(lengths, reflect=short, kind=-1), lines, LENGTHS)))
+    with_short = boxes(in_ohms(*solver(**got['moved'][-1], reflect=short, sign=-1)))
     d, e, _ = toward(with_short, trl)
     squares += furthest(two_boxes(d, e))[0] ** 2
 floor = got['floor']
@@ -352,7 +367,9 @@ out = ROOT / 'release/public-solt'
 out.mkdir(parents=True, exist_ok=True)
 (out / 'comparison.json').write_text(json.dumps(report, indent=2))
 print(json.dumps(report, indent=1))
-
+# scikit-rf weights the lines in another way, which is all that is left.
+print(json.dumps(dict(numpy_from_scikit_rf_with_equal_lines=alike)))
+assert alike < .002, alike
 for method, q in report.items():
     if method == 'floor':
         continue
@@ -362,7 +379,6 @@ for method, q in report.items():
     # A board read with some noise may seem to give back a little more than it gets.
     assert max(q['largest_part_shown_by_a_board'].values()) < 1.05 and q['above_the_largest'] < .01 * q['boards_and_frequencies'], (method, q)
 for method in ('lrm', 'lrrm', 'solt'):
-    # scikit-rf weights the lines in another way, which is all that is left.
     assert report[method]['median_difference_with_boxes_from_elsewhere'] < .01 and abs(report[method]['seconds'] - report[method]['seconds_here']) < 1e-17 + 1e-4 * abs(report[method]['seconds']), (method, report[method])
 assert report['solt']['above_first_order'] > 0 == report['solt']['above_the_largest'] and report['solt']['found_device_corrected_by_scikit_rf'] < 1e-3, 'the first-order bound is none for SOLT'
 for method in ('trl 5.5 mm', 'trl 6.5 mm'):
