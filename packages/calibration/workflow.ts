@@ -5,7 +5,7 @@ import {type Complex,magnitude} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
 import {removeFixtures,renormalizeFromLine,renormalizeRealScattering,sampleScattering} from '../rf-core/network-matrix';
 import {commonGrid,connectionRows,equalFixtureRows,sameReference,type EqualFixtureRow} from '../analysis/two-port-workspace';
-export {commonGrid,referredTo} from '../analysis/two-port-workspace';
+export {commonGrid,referredTo,sameReference} from '../analysis/two-port-workspace';
 import {standardResponse,type KitOffset} from './kit-fit';
 import {estimatePermittivity,LIGHT,lineDelay,velocityOf} from './line-delay';
 import {lineFromLoad,lineImpedance,type LineValue} from './line-impedance';

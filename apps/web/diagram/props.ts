@@ -57,7 +57,7 @@ const kindName=(q:Shape)=>{const v=vectorNodes(q);return v?v.closed?'圖形':'�
 const row=(name:string,...v:(Node|null)[])=>el('div','b-row',el('span','',name),el('div','b-cell',...v));
 const layerLabel=(name:string)=>name===DEFAULT_LAYER?'預設圖層':name;
 const same=<T,>(v:readonly T[]):T|undefined=>v.every(x=>x===v[0])?v[0]:undefined;
-export interface PropsEvents{close():void;chart(id:string):void;budget(r:ChainResult):void;importFile():void;edit():void;operate(what:ShapeOperation):void;/** The output settings changed. */changed():void}
+export interface PropsEvents{close():void;chart(id:string):void;budget?(r:ChainResult):void;importFile():void;edit():void;operate(what:ShapeOperation):void;/** The output settings changed. */changed():void}
 /** Everything about what is chosen; with nothing chosen, about the page and the file it becomes. */
 export class DiagramProps{
  readonly root=el('div','b-props');/** Fixes the window at the side. */pin:HTMLElement|null=null;private input='';private array:{columns:number;rows:number;gapX:number;gapY:number}|null=null;
@@ -255,6 +255,6 @@ export class DiagramProps{
   if(r.missing.length)g.append(el('p','b-note bd-missing',`還缺 ${[...new Set(r.missing)].slice(0,3).join('、')}${new Set(r.missing).size>3?' 等':''} 的${r.gainDb===undefined?'增益或損耗':'雜訊指數'}`));
   const left=[...new Set(r.chain.others)];if(left.length)g.append(el('p','b-note',`不在這條路上，沒有算：${left.slice(0,3).join('、')}${left.length>3?` 等 ${left.length} 個`:''}`));
   const head=r.chain.inputDbm,level=entry('輸入功率',head===undefined?this.input:show(head,6),v=>{this.input=v},true),mark=deed('text','標在線上',()=>{const v=level.value;if(Number.isNaN(typedNumber(v))){this.host.report('請先填輸入功率');level.focus();return}this.input=v;s.edit(d=>writeLevels(d,r.chain,Number(v)))});level.placeholder='未填';level.readOnly=head!==undefined;mark.disabled=r.gainDb===undefined;
-  g.append(row('輸入功率',level,el('span','b-dash','dBm')),deeds(mark,deed('sum','打開系統增益與雜訊',()=>this.on.budget(r))));return {key:'chain',name:'訊號鏈',note:r.gainDb===undefined?'':fixed(r.gainDb)+' dB',rows:[g]};
+  g.append(row('輸入功率',level,el('span','b-dash','dBm')),deeds(mark,...(this.on.budget?[deed('sum','打開系統增益與雜訊',()=>this.on.budget?.(r))]:[])));return {key:'chain',name:'訊號鏈',note:r.gainDb===undefined?'':fixed(r.gainDb)+' dB',rows:[g]};
  }
 }

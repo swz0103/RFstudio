@@ -1,12 +1,17 @@
+import {CURVE_OPS} from '../../packages/app/curve-tool';
+import type {AnalysisPage,AnalysisPart} from './analysis';
 import {el,refill} from './dom';
+import {chainRows} from './diagram/chain';
 import type {Group} from './frame/ribbon';
 import type {BenchHost} from './host';
-import {CurveTool} from './data/curve-tool';
+import {CurveTool,startCurve} from './data/curve-tool';
 import {FitTool} from './data/fit-tool';
-import {BudgetTool} from './rf/budget';
+import {BudgetTool,loadBudget} from './rf/budget';
 import {ComponentTool} from './rf/component';
 import {FilterTool} from './rf/filter';
 import type {RfTool} from './rf/frame';
+import {ANALYSIS_HELP} from './rf/help';
+import {keepIn} from './rf/kept';
 import {CascadeTool,CompareTool} from './rf/cascade';
 import {GainTool} from './rf/gain';
 import {LineExtractTool} from './rf/line-extract';
@@ -45,10 +50,10 @@ export const ANALYSES:readonly Analysis[]=[
 /** The tools by what they are for, in the order of the ribbon and of the first page. */
 export const TOOLS:readonly (readonly [string,readonly string[]])[]=[['元件特性',['電容與電感','傳輸線','濾波器','時域 TDR','參數轉換']],['電路設計',['阻抗匹配','線寬計算','S 參數串接','系統增益與雜訊']],['放大器與差動',['穩定度','最大增益','低雜訊匹配','差動 S 參數']],['資料處理',['規格檢查','檔案比對','批次統計','曲線處理','公式擬合']]];
 /** The analyses: chosen in the ribbon, one at a time on the page. */
-export class ToolsPage {
+class ToolsPage implements AnalysisPage {
  readonly root=el('section','b-page b-tools-page');private readonly own=el('div','b-tool-own');private readonly made=new Map<Analysis,RfTool>();private analysis:Analysis=ANALYSES.find(t=>t.name===TOOLS[0]![1][0])!;
  constructor(private readonly host:BenchHost,private readonly go:Omit<Ways,'tool'>,private readonly changed:()=>void){
-  this.root.append(this.own);
+  keepIn(host);this.root.append(this.own);
   // A file dropped on a tool is meant for it.
   this.root.addEventListener('drop',e=>{if(e.dataTransfer?.types.includes('Files'))this.made.get(this.analysis)?.expect()});
  }
@@ -66,3 +71,9 @@ export class ToolsPage {
  /** Files came or went while a tool is on screen. */
  update(){if(!this.root.hidden&&!this.own.contains(document.activeElement?.closest('input')??null))this.made.get(this.analysis)?.open()}
 }
+export const ANALYSIS:AnalysisPart={
+ groups:TOOLS,tools:ANALYSES,curves:CURVE_OPS,help:ANALYSIS_HELP,
+ page:(host,chart,changed)=>new ToolsPage(host,{chart},changed),
+ curve(page,op,file){startCurve(op,file);page.open('曲線處理')},
+ budget(page,r){loadBudget(chainRows(r.chain));page.open('系統增益與雜訊')},
+};

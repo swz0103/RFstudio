@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url');
 const { engine } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..');
+const { TOOLS } = require('./product.cjs');
 const url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
 const data = path.join(root, 'tests/fixtures/measured/pcb-sma-multiline');
 const pass = n => console.log('PASS', n);
@@ -270,13 +271,16 @@ const pass = n => console.log('PASS', n);
       await button('放大到整個視窗').click(); for (const f of [range, compare]) { await f.click(); assert.ok(await p.locator('.b-picker').evaluate(e => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 12)); }), 'a box opens above the large picture'); await p.keyboard.press('Escape'); } await button('回到原本大小').click();
       await button('畫成曲線圖').click(); await p.locator('.b-stage svg').first().waitFor(); await settle(); const drawn = await p.locator('.b-stage svg text').allTextContents(); assert.ok(drawn[0] === '1' && drawn.includes('3.5') && drawn.some(v => /^[-−]40$/.test(v)) && drawn.includes('10') && !drawn.includes('6') && !drawn.some(v => /^[-−]50$/.test(v)), 'the chart begins with the same ranges: ' + drawn); await go('校正'); await range.click(); await button('全部自動').click(); assert.deepEqual(await ends(), whole); assert.equal(await p.locator('.b-picker').count(), 0);
     }
-    const analyse = p.locator('.b-cal-result').getByRole('button', { name: '計算', exact: true }), item = n => p.getByRole('menuitem', { name: n, exact: true }), own = p.locator('.b-tool-own'), value = async n => Number((await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()));
+    const analyse = p.locator('.b-cal-result').getByRole('button', { name: '計算', exact: true }); assert.equal(await analyse.count(), TOOLS ? 1 : 0);
+    if (TOOLS) {
+    const item = n => p.getByRole('menuitem', { name: n, exact: true }), own = p.locator('.b-tool-own'), value = async n => Number((await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()));
     await analyse.click(); await item('元件值（電容、電感、Q）').click(); await own.locator('h1').getByText(/^電容 5\.7\d* pF$/).waitFor(); assert.ok(Math.abs(await value('電容 C') - 5.7) < .01 && Math.abs(await value('串聯電感') - 400) < 2); assert.match(await own.locator('.b-canvas svg').innerHTML(), /電容 \(pF\)/);
     { const w = p.waitForEvent('download'); await button('輸出數值').click(); const t = fs.readFileSync(await (await w).path(), 'utf8').trim().split('\r\n').map(l => l.split(',')); assert.equal(t[0].at(-1), '量測 C (pF)'); assert.equal(t.at(-1).at(-1), '', 'no capacitance beyond the resonance'); const f = Number(t[10][0]) * 1e9, x = 2 * Math.PI * f * 4e-10 - 1 / (2 * Math.PI * f * 5.7e-12); assert.ok(Math.abs(Number(t[10].at(-1)) + 1e12 / (2 * Math.PI * f * x)) < 2e-3); }
     { // Each quantity keeps the range that was typed for it.
       const range = own.getByRole('button', { name: '圖的範圍', exact: true }), low = p.getByRole('textbox', { name: 'Y 軸下限', exact: true }), art = () => own.locator('.b-canvas svg').textContent(); await range.click(); await low.fill('5'); await p.getByRole('textbox', { name: 'Y 軸上限', exact: true }).fill('8'); await p.keyboard.press('Enter'); await settle(); await p.keyboard.press('Escape'); assert.match(await art(), /7\.5/); await button('電抗').click(); await range.click(); assert.equal(await low.inputValue(), '', 'ohms have a range of their own'); await p.keyboard.press('Escape'); await button('電容值').click(); assert.match(await art(), /7\.5/);
     }
     await go('校正'); assert.match(await heading(), /^校正完成/); const kept = await files(); for (const [n, head] of [['時域（沿線阻抗、時間閘）', '時域 TDR'], ['濾波器', '濾波器'], ['元件值（電容、電感、Q）', '電容與電感']]) { await go('校正'); await analyse.click(); await item(n).click(); await p.locator('.w-rib [aria-pressed="true"]').getByText(head, { exact: true }).waitFor(); await own.locator('.b-field').getByText('part_校正').first().waitFor(); } assert.equal(await files(), kept, 'the same result is one file');
+    }
     // A standard is taken out on the page of the boards.
     await button('改設定').click(); await field('直通：thru').click(); await line('thru').hover(); await line('thru').getByRole('button', { name: '移除 thru.s2p' }).click(); await field('直通：選檔案').waitFor(); assert.equal(await p.locator('.b-picker').count(), 1); await p.keyboard.press('Escape'); assert.equal(await heading(), '還差 1 個檔案');
   }

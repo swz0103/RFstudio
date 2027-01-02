@@ -2,7 +2,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const PAGE = pathToFileURL(process.env.RF_HTML || path.resolve(__dirname, '../../release/RF_Studio.html')).href;
+const html = process.env.RF_BENCH_HTML || process.env.RF_HTML || path.resolve(__dirname, '../../release/RF_Studio.html'), PAGE = pathToFileURL(html).href;
+/** Whether the page under test is the one with 「計算」 in it (build/RF_Studio_analysis.html). The name decides, so a page that lost its tools fails. */
+const TOOLS = path.basename(html).includes('analysis');
 const go = (page, name) => page.locator('.b-nav').getByText(name, { exact: true }).click();
 /** A button of the row above the page. */
 const tool = (page, name) => page.locator('.w-rib').getByRole('button', { name, exact: true });
@@ -46,4 +48,4 @@ async function reach(page, name) {
 async function unfold(at) { await at.evaluate(n => { const d = n.closest('details'); if (d) d.open = true; }); return at; }
 /** Chooses a value in a list, or in a row of small pictures. */
 async function choose(at, value) { await unfold(at); if (await at.evaluate(n => n.matches('.b-pics'))) await at.locator(`[data-v="${value}"]`).click(); else await at.selectOption(value); }
-module.exports = { PAGE, analysis, choose, details, go, reach, resize, section, styled, table, tool, unfold };
+module.exports = { PAGE, TOOLS, analysis, choose, details, go, reach, resize, section, styled, table, tool, unfold };

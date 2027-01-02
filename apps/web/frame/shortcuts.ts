@@ -2,7 +2,7 @@ import {el} from '../dom';
 type Keys=readonly (readonly [string,string])[];
 /** Every key the program listens to, by page. The same as in Office, Visio, Excel and Origin where these have one. */
 export const SHORTCUTS:readonly (readonly [string,Keys])[]=[
- ['每一頁',[['Ctrl S','儲存'],['Ctrl Shift S','另存新檔'],['Ctrl O','開啟專案'],['Ctrl Z','復原'],['Ctrl Y','重做'],['Ctrl K','搜尋功能、檔案、曲線圖'],['Ctrl P','輸出'],['Ctrl F1','收起或打開工具列'],['Alt 1 – 6','切換頁面'],['F1','說明']]],
+ ['每一頁',[['Ctrl S','儲存'],['Ctrl Shift S','另存新檔'],['Ctrl O','開啟專案'],['Ctrl Z','復原'],['Ctrl Y','重做'],['Ctrl K','搜尋功能、檔案、曲線圖'],['Ctrl P','輸出'],['Ctrl F1','收起或打開工具列'],['Alt 加數字','切換頁面'],['F1','說明']]],
  ['打字時',[['Ctrl B、I','粗體、斜體'],['Ctrl =','下標'],['Ctrl Shift =','上標']]],
  ['曲線圖',[['按住左鍵拖曳','放大到框選的範圍'],['連按兩下文字','改內容'],['Del','刪除選取的曲線、文字或圖形'],['Ctrl R','看全部'],['Ctrl I','放大'],['Ctrl M','縮小'],['Ctrl J','複製圖片'],['Ctrl G','輸出圖片'],['Ctrl U','曲線圖細節'],['F6','下一個視窗'],['滾輪','放大、縮小；在刻度上只縮放那一軸'],['按住右鍵或滾輪拖曳','移動範圍'],['拖曳標記、參考線、文字','移動；方向鍵移一點'],['Ctrl 點曲線','一次選好幾條'],['拖曳表格的欄名','加到圖上']]],
  ['表格',[['F2','編輯這一格'],['Tab、Enter','一列一列往下填'],['=','輸入公式，再點格子就填進去'],['Ctrl F、H','尋找、取代'],['Ctrl 點格子','分開選好幾塊'],['拖曳選取的邊框','搬移，按著 Ctrl 是複製'],['Ctrl C、X、V','複製、剪下、貼上'],['拖曳右下角方塊','填滿'],['Ctrl D','向下填滿'],['Ctrl R','向右填滿'],['Ctrl A','全選'],['Ctrl 空白鍵','選整欄'],['Shift 空白鍵','選整列'],['Ctrl Shift +','插入欄'],['Ctrl −','刪除欄或清除'],['Ctrl Shift L','篩選'],['F11、Alt F1','畫成圖']]],

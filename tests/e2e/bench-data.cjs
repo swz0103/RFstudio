@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { analysis, details, go, table, tool, styled } = require('./product.cjs');
+const { TOOLS, analysis, details, go, table, tool, styled } = require('./product.cjs');
 const { engine, kind, boxOf } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
@@ -100,12 +100,14 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
   pass('one figure becomes a one-page vector PDF of its own size');
 
   // Fit: known parameters come back, for both files.
+  if (TOOLS) {
   await analysis(p, '公式擬合'); const own = p.locator('.b-tool-own'), value = async n => Number((await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()).replace('−', '-'));
   assert.match(await own.locator('h1').innerText(), /進來$/); await own.getByRole('button', { name: '選檔案', exact: true }).first().click(); await p.locator('.b-pick').getByText('board_2', { exact: true }).click();
   await own.getByLabel('公式', { exact: true }).fill('p*sqrt(x) + q*x'); await p.keyboard.press('Enter'); assert.ok(Math.abs(await value('p') + .5) < .002); assert.ok(Math.abs(await value('q') + .02) < .001); assert.equal(await own.locator('h1').innerText(), '自訂公式擬合');
   await own.getByRole('button', { name: /也照樣擬合/ }).click(); assert.equal(await own.locator('.b-fit-files tbody tr').count(), 4); const [d] = await Promise.all([p.waitForEvent('download'), button('輸出表格').click()]); assert.match(fs.readFileSync(await d.path(), 'utf8'), /board_1/);
   await own.getByLabel('公式', { exact: true }).fill('p*sqrt('); await p.keyboard.press('Enter'); assert.equal(await own.locator('h1').innerText(), '還不能擬合');
   pass('a typed formula is fitted with its errors, for every file alike');
+  }
   // Digits of a column: what is shown changes, the numbers do not, and undo takes it back.
   await nav('曲線圖'); await table(p, 'board_2'); const head2 = p.locator('.w-win.on .b-table th[data-h="1"]'), format = async (style, n) => { await head2.click({ button: 'right' }); await item('數字格式'); const box = p.locator('.b-look'); await box.getByLabel('數字寫法').selectOption(style); if (n !== undefined) { await box.getByLabel('數字位數').fill(String(n)); await p.keyboard.press('Enter'); } await p.keyboard.press('Escape'); }, was = await text(1, 1);
   await format('fixed', 2); assert.match(await text(1, 1), /^-?\d+\.\d\d$/); await format('sci', 3); assert.match(await text(1, 1), /^-?\d\.\d{3}e/); await shot('data-digits'); await format('', undefined); assert.equal(await text(1, 1), was);

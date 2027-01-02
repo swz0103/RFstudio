@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "preview:live": "node scripts/preview.cjs",
-    "build": "node -e \"require('node:fs').rmSync('build',{recursive:true,force:true})\" && tsc && node scripts/build.cjs",
+    "build": "node -e \"require('node:fs').rmSync('build',{recursive:true,force:true})\" && tsc && node scripts/build.cjs && node scripts/build.cjs build build/RF_Studio_analysis.html apps/web/main-analysis.js",
     "test": "npm run build && node --test tests/unit/*.test.cjs",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=build/packages/** --test-coverage-lines=93 --test-coverage-branches=86 --test-coverage-functions=93 tests/unit/*.test.cjs",
     "test:e2e": "python tests/e2e/run_regression.py",

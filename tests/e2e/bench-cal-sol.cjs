@@ -51,6 +51,13 @@ const pass = n => console.log('PASS', n);
   await p.locator('.b-nav').getByText('校正', { exact: true }).click(); await list.first().waitFor(); assert.deepEqual(await each(), before, 'every number is the same'); assert.equal(await p.getByText('和存檔時不一樣').count(), 0);
   pass('one S2P fills both places; the result is saved with the project');
 
+  { // A standard and the device written at other impedances are brought to the one of the other files, and the result says so.
+    const at = (f, ohms) => ({ ...f, buffer: Buffer.from(`# Hz S RI R ${ohms}\n` + f.buffer.toString().split('\n').slice(1).map(l => { const [hz, re, im] = l.split(' ').map(Number), k = (ohms - 50) / (ohms + 50), g = div([re - k, im], [1 - k * re, -k * im]); return [hz, ...g].join(' '); }).join('\n')) });
+    await open([...singles.map(f => f.name === 'load_p1.s1p' ? at(f, 75) : f), at(s1p('part_p1.s1p', truth[0], 0), 25), s1p('part_p2.s1p', truth[1], 1)]); await button('開始校正').click(); await list.first().waitFor(); const [one] = await each();
+    for (const line of [/參考阻抗 50 Ω/, /匹配 埠 1的檔案是 75 Ω，已換成 50 Ω/, /待測件 埠 1的檔案是 25 Ω，已換成 50 Ω/]) assert.match(one, line); await list.nth(1).click(); assert.match(await p.locator('.b-result-foot').innerText(), /匹配 埠 1的檔案是 75 Ω，已換成 50 Ω/);
+    await list.nth(2).click(); assert.doesNotMatch(await p.locator('.b-result-foot').innerText(), /已換成/); pass('files of another reference impedance are converted exactly, and the result says which');
+  }
+
   // Files named .s2p that hold one port: written as a one-port table, or as a two-port table with zeros for the rest.
   const table = (f, name) => ({ ...f, name }), zeros = (name, g, port) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + hz.map(f => [f, ...raw(g, port)(f), 0, 0, 0, 0, 0, 0].join(' ')).join('\n')) });
   await open([...Object.entries(known).flatMap(([k, g]) => [table(s1p('', g, 0), k + '_p1.s2p'), zeros(k + '_p2.s2p', g, 1)]), table(s1p('', truth[0], 0), 'part_p1.s2p'), zeros('part_p2.s2p', truth[1], 1)]);

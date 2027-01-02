@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url');
 const { engine } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..');
+const { TOOLS } = require('./product.cjs');
 const url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
 const pass = n => console.log('PASS', n);
 
@@ -45,15 +46,19 @@ const pass = n => console.log('PASS', n);
   { // A typed range stays from one device to the next.
     const range = p.locator('.b-cal-result').getByRole('button', { name: '圖的範圍', exact: true }), low = p.getByRole('textbox', { name: 'Y 軸下限', exact: true }); await row('board1').click(); await range.click(); await low.fill('-90'); await p.keyboard.press('Enter'); await p.keyboard.press('Escape'); await row('board2').click(); await range.click(); assert.equal(await low.inputValue(), '-90'); await button('全部自動').click(); await row('board1').click(); await range.click(); assert.equal(await low.inputValue(), ''); await p.keyboard.press('Escape');
   }
-  { // All results against each other, or one of them by itself.
+  if (TOOLS) { // All results against each other, or one of them by itself.
     const more = p.locator('.b-cal-result').getByRole('button', { name: '計算', exact: true }), item = n => p.getByRole('menuitem', { name: n, exact: true }), own = p.locator('.b-tool-own');
     await row('全部').click(); await more.click(); await item('批次統計').click(); await own.locator('h1').waitFor(); assert.match(await own.innerText(), /board1_校正[^]*board5_校正/); await go('校正'); await row('全部').click(); await more.click(); await item('board4').hover(); await item('濾波器').click(); await own.locator('.b-field').getByText('board4_校正').waitFor(); await go('校正');
   }
-  await row('全部').click(); await button('規格檢查').click(); await button('加一條規格').click(); await p.getByLabel('第 1 條參數').selectOption('1,0'); await p.getByLabel('第 1 條方向').selectOption('min'); await p.getByLabel('第 1 條數值', { exact: true }).fill('-0.5'); await p.keyboard.press('Enter');
+  await row('全部').click(); assert.equal(await button('規格檢查').count(), TOOLS ? 1 : 0);
+  if (TOOLS) {
+  await button('規格檢查').click(); await button('加一條規格').click(); await p.getByLabel('第 1 條參數').selectOption('1,0'); await p.getByLabel('第 1 條方向').selectOption('min'); await p.getByLabel('第 1 條數值', { exact: true }).fill('-0.5'); await p.keyboard.press('Enter');
   const judged = p.locator('.b-judged .b-tab'); await p.waitForFunction(() => document.querySelectorAll('.b-judged b.fail').length > 0); assert.equal(await judged.count(), 5); assert.deepEqual(await judged.locator('b').allInnerTexts(), ['合格', '合格', '合格', '不合格', '不合格']); assert.equal(await p.locator('.b-tool-own h1').innerText(), '2 個不合格，3 個合格'); await shot('m_judge');
   await button('輸出報告').click(); const pages = p.locator('.w-report .rp-page'); assert.equal(await pages.count(), 6, 'a list and one page for each file'); assert.match(await pages.first().innerText(), /不合格[^]*5 個檔案，2 個不是「合格」/);
   const [report, origin] = (await take(() => p.locator('.w-report').getByRole('button', { name: '輸出數值' }).click())).bytes.toString('utf8').trim().split('\r\n\r\n').map(t => t.split('\r\n')); await p.keyboard.press('Escape'); assert.equal(report.length, 6); assert.equal(origin.filter(l => /,[0-9a-f]{64}$/.test(l)).length, 5, 'every file with its hash'); assert.match(report[0], /^\ufeff?檔案,參數/); assert.match(report[4], /^board4_校正,S21,.*不合格/);
-  await go('校正'); await button('畫成曲線圖').click(); await p.locator('.w-win .b-canvas > svg').waitFor(); await shot('m_chart');
+  await go('校正');
+  }
+  await button('畫成曲線圖').click(); await p.locator('.w-win .b-canvas > svg').waitFor(); await shot('m_chart');
   assert.deepEqual(errors, []); pass('all are judged against one specification and drawn in one chart');
   await b.close(); console.log('PASS bench several devices');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { analysis, choose, details, section, styled, tool, unfold } = require('./product.cjs');
+const { TOOLS, analysis, choose, details, section, styled, tool, unfold } = require('./product.cjs');
 const { boxOf, engine, kind } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
@@ -108,6 +108,7 @@ const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i =
   await tab('檔案'); pass('symbols have a shape, a size and a number');
 
   // Curve operations, reached from the data page and by name.
+  if (TOOLS) {
   await p.locator('.b-chart .b-file').filter({ hasText: 'low' }).dblclick(); await tool(p, '曲線處理').click(); const own = p.locator('.b-tool-own'), pick = (n, v) => field(n, own).selectOption(v), value = async n => Number((await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()).replace('−', '-')), title = () => own.locator('h1').innerText();
   await pick('檔案', { label: 'low' }); await pick('要做什麼', 'width'); near(await value('帶寬'), 1.6, .01); near(await value('中心'), 4, .001); await set('數值', '-5', own); assert.equal(await field('數值', own).inputValue(), '3', 'a drop is positive'); await shot('curve-width');
   await pick('要做什麼', 'delay'); near(await value('延遲'), 600, .01); await pick('要做什麼', 'peaks'); await pick('參數', '0,0'); await pick('要找', '1'); assert.equal(await title(), '1 個谷'); near(await value('最低處'), 4, .001); assert.match((await save(() => button('輸出表格', own).click())).text, /深度/);
@@ -123,6 +124,7 @@ const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i =
   }
   await p.keyboard.press('Control+k'); await p.locator('.b-search input').fill('頻譜'); await p.keyboard.press('Enter'); assert.equal(await title(), '頻譜');
   pass('curve operations give the numbers they were made from');
+  }
   { // A press on the picture shows the settings of what was pressed, also with the settings closed; a curve less, and the axes fit the others.
     const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); p.setDefaultTimeout(10000); p.on('pageerror', e => errors.push(String(e))); await p.goto(url); await p.locator('#bench').waitFor(); await p.locator('#file').setInputFiles([filter('low.s2p', 4)]); await p.locator('.b-stage svg').first().waitFor();
     const props = p.locator('.b-chart .b-props'), button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), tab = n => props.locator('.b-props-head').getByText(n, { exact: true }).click(), stage = p.locator('.b-stage .b-canvas > svg'), axis = n => section(p, n);

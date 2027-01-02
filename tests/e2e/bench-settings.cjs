@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { choose, section, styled } = require('./product.cjs');
+const { TOOLS, choose, section, styled } = require('./product.cjs');
 const { engine } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
@@ -69,11 +69,13 @@ const coil = file('coil.s2p', ['# Hz S RI R 50', ...Array.from({ length: 150 }, 
   pass('reference lines, the look of the legend and the letters of each part can be set');
 
   // The picture of an analysis as a chart of the project.
+  if (TOOLS) {
   await nav('計算'); await p.locator('#file').setInputFiles([coil]); await p.waitForFunction(() => /已匯入/.test(document.querySelector('#status').textContent) && !document.querySelector('#bench').inert);
   for (const [tool, name] of [['時域 TDR', 'line 時域 TDR'], ['濾波器', 'line 濾波器'], ['電容與電感', 'coil 電容與電感'], ['線寬計算', '線寬計算'], ['規格檢查', 'line 規格檢查']]) {
     await nav('計算'); await button(tool, p.locator('.w-rib')).click(); if (tool !== '線寬計算') { await p.locator('.b-tool-own').locator('.b-field, .b-primary[aria-haspopup]').click(); await p.locator('.b-pick').filter({ hasText: name.split(' ')[0] }).click(); } await button('畫成曲線圖', p.locator('.b-tool-own')).click(); await p.locator('.w-stat .b-tabs [aria-pressed="true"]').getByText(name, { exact: true }).waitFor(); assert.equal(await here(), '曲線圖'); assert.ok(await stage.locator('svg path').count() > 2, tool);
   }
   await nav('計算'); await button('穩定度', p.locator('.w-rib')).click(); await p.locator('.b-tool-own .b-field').click(); await p.locator('.b-pick').filter({ hasText: 'line' }).click(); assert.equal(await button('畫成曲線圖', p.locator('.b-tool-own')).count(), 1, 'one button, not two');
   pass('analyses are drawn as charts');
+  }
   assert.deepEqual(errors, []); await b.close(); console.log('PASS bench settings');
 })().catch(e => { console.error(e); process.exit(1); });

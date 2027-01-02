@@ -2,7 +2,7 @@
 // Run after `npm run build`: node tests/e2e/bench-mouse.cjs
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { PAGE, go, table, tool } = require('./product.cjs');
+const { PAGE, TOOLS, go, table, tool } = require('./product.cjs');
 const { boxOf, engine } = require('../support/browser.cjs');
 
 const pass = n => console.log('PASS', n), plain = t => t.replace(/−/g, '-');
@@ -55,8 +55,10 @@ const file = (name, shift) => ({ name, mimeType: 'text/plain', buffer: Buffer.fr
   const was = await names(); await drop(board(2).locator('.b-board'), .8, [['odd-name.s2p', text(2)]]); await seen(() => document.querySelector('.b-boards').textContent.includes('odd-name')); const now = await names(); assert.deepEqual(now.map((v, i) => v === was[i] ? '' : i + v).filter(Boolean), ['4odd-name'], 'only the place it was dropped on'); await shot('m_dropped'); pass('all of a board takes a press or a file');
 
   // ---- analyses
+  if (TOOLS) {
   await go(p, '計算'); await tool(p, '濾波器').click(); const ready = p.locator('.b-ready-file'); assert.ok(await ready.count() >= 4); await shot('m_ready'); await ready.filter({ hasText: 'dut-b' }).click(); await ready.first().waitFor({ state: 'detached' }); assert.match(await p.locator('.b-tool-own .b-field').first().innerText(), /dut-b/);
   await tool(p, '批次統計').click(); await ready.filter({ hasText: 'dut-a' }).first().click(); await ready.filter({ hasText: 'dut-c' }).click(); await p.locator('.b-tool-own h1').filter({ hasText: '最多差' }).waitFor(); await tool(p, '參數轉換').click(); await p.locator('.b-ready-row').getByRole('button', { name: 'dut-b', exact: true }).click(); assert.match(await p.locator('.b-tool-own .b-field').first().innerText(), /dut-b/); pass('files of the project are one press away in an analysis, and none is taken unasked');
+  }
 
   // ---- drawings
   await go(p, '方塊圖'); const part = n => p.locator('.bd-art [data-shape]').nth(n), put = async (word, kind, at) => { await p.getByLabel('搜尋元件').fill(word); await drag(await center(p.locator(`.bd-library [data-kind="${kind}"]`)), at); await p.waitForTimeout(150); }, words = n => part(n).locator('text').allTextContents(); { const r = await boxOf(p.locator('.bd-stage')); await put('lna', 'lna', [r.x + 400, r.y + 250]); await put('ganpa', 'ganpa', [r.x + 600, r.y + 400]); }
@@ -68,7 +70,7 @@ const file = (name, shift) => ({ name, mimeType: 'text/plain', buffer: Buffer.fr
   // ---- names of functions are never cut off: what has no room stands behind 「更多」
   await go(p, '曲線圖'); await p.locator('.w-stat:visible .b-tab').filter({ hasText: '2 個檔案' }).click();
   for (const width of [1440, 1280, 1024]) {
-    await p.setViewportSize({ width, height: 800 }); for (const page of ['校正', '曲線圖', '計算', '方塊圖', '原理']) {
+    await p.setViewportSize({ width, height: 800 }); for (const page of ['校正', '曲線圖', ...(TOOLS ? ['計算'] : []), '方塊圖', '原理']) {
       await go(p, page); await p.waitForTimeout(150);
       const cut = await p.locator('.w-rib').evaluate(root => [...root.querySelectorAll('.w-g>button>span')].filter(n => n.getClientRects().length).filter(n => { const r = n.getBoundingClientRect(), hit = x => n.parentElement.contains(document.elementFromPoint(x, r.y + r.height / 2)); return n.scrollWidth > n.clientWidth + 1 || !hit(r.x + 1) || !hit(r.right - 1); }).map(n => n.textContent)); assert.deepEqual(cut, [], page + ' ' + width);
     }

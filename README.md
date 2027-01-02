@@ -11,11 +11,10 @@
 | 首頁 | 開啟專案、匯入、最近的專案（點一下預覽，點兩下開啟） |
 | 校正 | 2 埠與 4 埠校正（SOLT、TRL、多線 TRL、SOL）、2 埠 LRM 與 LRRM、從檔案算出 TRL 的線長和線的阻抗、各方法一次比較、扣焊墊（驗證中）、從儀器校正檔找出漏算的轉接頭（自行推導的算法）、去嵌入（左右治具各一檔，或只有一片直通板）、線長設計、校正件參數萃取（可整組）；結果可顯示誤差範圍 |
 | 曲線圖 | 圖與表格並排的視窗。直角座標、史密斯圖、極座標；標記、參考線、局部放大、多圖合成；輸出 PNG、SVG、PDF。座標軸可設刻度間距、數字格式、反向與斷軸。表格可放文字與日期，加欄、改名、搬移、整欄或單一格公式、遮罩、色圖與分布圖 |
-| 計算 | 曲線運算、擬合、規格判定、濾波器、元件、雜訊、串接、穩定度、時域等；同一種運算或擬合可以一次套用到多個檔案；結果可畫成曲線圖。規格判定可輸出 A4 報告 |
 | 方塊圖 | RF 系統與 MMIC 電路圖；直角、直線、曲線連接線，共用的背景頁與標題欄 |
 | 原理 | 每種校正方法、去嵌入、扣焊墊與方法比較的公式、推導和論文出處；旁邊是目前專案的檔案在每一步算出的數字 |
 
-按 F1 看使用說明，會直接開到目前的頁面或工具，快捷鍵也在裡面。按 Ctrl+F1 收起工具列。
+按 F1 看使用說明，會直接開到目前的頁面，快捷鍵也在裡面。按 Ctrl+F1 收起工具列。
 
 可匯入 Touchstone（S1P–S16P、TS，1.x 到 2.1；S、Y、Z 參數）、CITI、CSV、TXT、TSV、XLSX（公式用 Excel 存下的結果），以及 PNA 網路分析儀含二埠校正的 CSA。儀器匯出的 CSV（前面有說明、單位列、多段數據）和 Big5、UTF-16 文字也能直接打開；略過或換算了什麼，畫面會說明。
 
@@ -42,13 +41,17 @@ npm run preview:live
 
 | 位置 | 內容 |
 |---|---|
-| `apps/web/` | 介面。`main.ts` 是起點，`project.ts` 管資料與存檔；`cal`、`theory`、`chart`、`data`、`rf`、`diagram` 是各頁面，`browser` 是下載、讀檔等瀏覽器功能 |
+| `apps/web/` | 介面。`main.ts` 是起點，`start.ts` 組合各頁，`project.ts` 管資料與存檔；`cal`、`theory`、`chart`、`data`、`diagram` 是各頁面，`browser` 是下載、讀檔等瀏覽器功能 |
 | `packages/` | 計算與資料：`rf-core`、`calibration`、`analysis`、`chart`、`parsers`、`model`、`project`、`platform`、`app` |
 | `scripts/` | 建置、本機預覽與發行說明 |
 | `tests/unit/` | 單元測試 |
-| `tests/e2e/` | 在瀏覽器裡操作正式產品的測試 |
+| `tests/e2e/` | 在瀏覽器裡操作正式產品的測試；`analysis` 那一組測的是另一個有「計算」分頁的檔案 |
 | `tests/reference/` | 用公開量測資料與 scikit-rf 等獨立程式比對；`engine/` 是比對用的 Python 校正程式 |
 | `tests/benchmark/` | 效能比較 |
+
+### 沒有放進產品的「計算」分頁
+
+濾波器、元件、擬合、規格檢查等 18 項工具在 `apps/web/tools-page.ts` 和 `apps/web/rf/`，產品檔案沒有它們。`npm run build` 另外產生 `build/RF_Studio_analysis.html`，是同一個程式加上這個分頁，只用來測試，不發行。要接回產品，把 `apps/web/main.ts` 改成和 `apps/web/main-analysis.ts` 一樣。
 
 ### 瀏覽器測試
 
@@ -56,7 +59,7 @@ npm run preview:live
 npm run test:e2e
 ```
 
-只跑一組：`npm run test:e2e -- --group pages`（或 `files`）。需要 Playwright；`RF_CHROMIUM` 可指定 Chromium 的位置，`RF_BROWSER=firefox` 或 `webkit` 換瀏覽器，`RF_SHOTS` 可指定截圖資料夾。缺少必要工具時會回報 BLOCKED，不算通過。
+只跑一組：`npm run test:e2e -- --group pages`（或 `files`、`analysis`）。需要 Playwright；`RF_CHROMIUM` 可指定 Chromium 的位置，`RF_BROWSER=firefox` 或 `webkit` 換瀏覽器，`RF_SHOTS` 可指定截圖資料夾。缺少必要工具時會回報 BLOCKED，不算通過。
 
 `tests/reference/` 的比對需要 `requirements.txt` 裡的套件，多數會下載公開資料。
 

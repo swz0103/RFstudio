@@ -2,7 +2,7 @@
 // Run after `npm run build`: node tests/e2e/bench-jobs.cjs
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { PAGE, go, tool } = require('./product.cjs');
+const { PAGE, TOOLS, go, tool } = require('./product.cjs');
 const { boxOf, engine } = require('../support/browser.cjs');
 
 const pass = n => console.log('PASS', n), plain = t => t.replace(/−/g, '-');
@@ -62,9 +62,11 @@ const pass = n => console.log('PASS', n), plain = t => t.replace(/−/g, '-');
   {
     const p = await open(b), blank = p.locator('.b-empty:visible'), drop = p.locator('.b-drop:visible'), file = (name, hz = f => f) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# GHz S RI R 50\n' + Array.from({ length: 40 }, (_, i) => (i + 1) / 4).map(f => [f, Math.cos(-hz(f) * .3), Math.sin(-hz(f) * .3)].join(' ')).join('\n')) });
     await go(p, '曲線圖'); await blank.getByText('拖到這裡').waitFor(); assert.equal(await blank.getByRole('button').count(), 3);
+    if (TOOLS) {
     await go(p, '計算'); await tool(p, '系統增益與雜訊').click(); assert.equal(await p.locator('.b-tool-own').getByRole('button', { name: '畫成曲線圖', exact: true }).count(), 0, 'no button that does nothing');
     const chain = p.locator('.b-chain'), wide = await chain.evaluate(e => e.firstElementChild.lastElementChild.getBoundingClientRect().right - e.getBoundingClientRect().left), room = await chain.evaluate(e => e.clientWidth); assert.ok(wide > room * .9, `the parts use the width: ${wide} of ${room}`);
     await tool(p, '曲線處理').click(); await drop.waitFor(); await p.locator('#file').setInputFiles([{ name: 'v.csv', mimeType: 'text/csv', buffer: Buffer.from('X,Y\n1,2\n2,5\n3,4\n') }]); await go(p, '計算'); assert.match(await p.locator('.b-ready-file').innerText(), /^v\s+2 欄　3 列$/, 'a file says what is in it'); assert.equal(await p.locator('.b-tool-own .b-form').isVisible(), false);
+    }
     await p.locator('#file').setInputFiles([file('open.s1p')]); await settle(p, 300); await go(p, '校正'); await tool(p, '參數萃取').click(); await p.getByRole('heading', { name: '選校正件的量測檔', exact: true }).waitFor(); await settle(p); await p.getByRole('button', { name: '照檔名放好：開路', exact: true }).click(); await drop.waitFor({ state: 'detached' }); assert.equal(await drop.count(), 0); await p.locator('.b-kit').waitFor();
     pass('an empty page says what to do, and files are taken only when asked'); await p.close();
   }
