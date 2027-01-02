@@ -427,7 +427,7 @@
         "tests/reference/reference_measured_time_domain.py"
       ],
       "status": "agrees with NumPy and an independent lattice on three measured files; the gate at the ends of a band and the line seen from both ends are judged on a measured stepped board",
-      "gap": "No oscilloscope measurement of the same board. Layers are peeled as if nothing were lost. Order of the predictor, at most a tenth of missing low points and the reach of uneven grids are own choices (docs/DERIVATIONS.md, 3). fourier.ts, band-extension.ts and spline.ts are shared with the fixture split."
+      "gap": "No oscilloscope measurement of the same board. Layers are peeled as if nothing were lost. Order of the predictor, at most a tenth of missing low points and the reach of uneven grids are own choices (docs/DERIVATIONS.md, 6). fourier.ts, band-extension.ts and spline.ts are shared with the fixture split."
     },
     {
       "family": "fixture-split",
