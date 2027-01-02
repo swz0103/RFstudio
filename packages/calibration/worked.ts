@@ -122,9 +122,12 @@ export function workedTwoPort(given:Extract<Job,{method:'solt'}>,f:number):Worke
 function speedOf(job:Extract<Job,{method:'trl'|'mtrl'}>,lines:Extract<Job,{method:'trl'|'mtrl'}>['lines']):number{
  const seen=job.timed?undefined:estimatePermittivity(lines.map(l=>({lengthM:l.lengthM,network:l.picks[0].network})))?.value,permittivity=seen??job.permittivity;if(!permittivity)throw Error('從這幾條線看不出傳播速度，請填等效介電常數');return velocityOf(permittivity);
 }
-/** What the propagation per metre is expected to be at point k: followed from the lowest frequency as the calibration does, over at most 200 points. */
+/** Points over which the page follows the propagation, where the calibration itself follows it over all of them: only for speed, and our own
+ * choice (docs/DERIVATIONS.md, section 4). */
+const MOST=600;
+/** What the propagation per metre is expected to be at point k, followed from the lowest frequency. */
 function expectedAt(speed:number,lengths:readonly number[],k:number,hz:Float64Array,found:(i:number,expected:Complex)=>Complex):Complex{
- const e=expectation(speed),step=Math.max(1,Math.ceil(k/200));for(let i=k%step;i<k;i+=step)try{e.learn(hz[i],found(i,e.at(hz[i])),lengths)}catch{/* A point without a result teaches nothing. */}
+ const e=expectation(speed),step=Math.max(1,Math.ceil(k/MOST));for(let i=k%step;i<k;i+=step)try{e.learn(hz[i],found(i,e.at(hz[i])),lengths)}catch{/* A point without a result teaches nothing. */}
  return e.at(hz[k]);
 }
 /** √ε of the line from its phase constant. */
@@ -140,7 +143,9 @@ export function workedLine(job:Extract<Job,{method:'trl'|'mtrl'}>,f:number):Work
  const own=(l:Complex):readonly [Complex,Complex]=>{const u=[Q[0][1],sub(l,Q[0][0])] as const,v=[sub(l,Q[1][1]),Q[1][0]] as const;return Math.hypot(...u.map(magnitude))>=Math.hypot(...v.map(magnitude))?u:v},u=own(transmission),v=own(other),basis=[[u[0],v[0]],[u[1],v[1]]];
  const [a,b]=job.reflect[0],m=read(a)[0][0],n=read(b)[0][0],leftReflect=div(sub(v[0],mul(m,v[1])),sub(mul(m,u[1]),u[0])),[[x],[y]]=times(inverse(basis),thru,[[one,zero],[n,zero]]),rightReflect=div(y,x);
  const size=root(mul(leftReflect,rightReflect)),reflect=size.re*(job.reflectKind==='short'?-1:1)>=0?size:neg(size),p=div(leftReflect,reflect),A=[[mul(u[0],p),v[0]],[mul(u[1],p),v[1]]],raw=clean(job.dut);
- return {hz:hz[k],longer,transmission,other,gamma,degrees:turned.im*360/TAU,leftReflect,rightReflect,reflect,box:boxOf(A),raw,corrected:between(inverse(A),raw,times(inverse(thru),A))};
+ // The text writes both directions with Q12 on top, whichever form was the larger one here; p is relative to that.
+ const fair=magnitude(Q[0][1])>0?div(u[0],v[0]):one;
+ return {hz:hz[k],longer,transmission,other,gamma,degrees:turned.im*360/TAU,leftReflect:mul(leftReflect,fair),rightReflect:div(rightReflect,fair),reflect,box:boxOf(A),raw,corrected:between(inverse(A),raw,times(inverse(thru),A))};
 }
 export interface WorkedLines{readonly hz:number;readonly lengths:readonly number[];/** The two lines that differ most in length: trace of the inverse of the one times the other, 2 cosh γΔℓ. */readonly pair:{readonly longer:number;readonly trace:Complex;readonly expected:Complex};readonly gamma:Complex;readonly reflect:Complex;/** How far each corrected line is from a line of its length. */readonly misses:readonly number[];readonly raw:ComplexMatrix;/** In the middle of the thru, relative to the impedance of the lines. */readonly corrected:ComplexMatrix}
 export function workedLines(job:Extract<Job,{method:'trl'|'mtrl'}>,f:number):WorkedLines{
@@ -154,7 +159,8 @@ export function workedLines(job:Extract<Job,{method:'trl'|'mtrl'}>,f:number):Wor
 
 // ---- fixtures ----
 export interface WorkedFixture{readonly hz:number;readonly left:ComplexMatrix;readonly right:ComplexMatrix;readonly cut?:{readonly ohms:number;readonly seconds:number}|undefined;readonly raw:ComplexMatrix;readonly corrected:ComplexMatrix}
-/** Half of a board that is made of two equal halves, each the same from either end: [T + I] / √(tr T + 2), by the theorem of Cayley and Hamilton. */
+/** Half of a board that is made of two equal halves, each the same from either end: [T + I] / √(tr T + 2), by the theorem of Cayley and Hamilton.
+ * Where that root should be 0 it comes out as about 1e-8, half of the digits of a number, so below 1e-7 it says nothing. */
 export function halfOf(thru:ComplexMatrix,sign=1):ComplexMatrix{const t=toWaves(thru),q=root(determinant(t)),n=scale(root(add(add(t[0][0],t[1][1]),scale(q,2))),sign);if(!(magnitude(n)>1e-7))throw Error('直通板在這個頻率正好是半個波長，看不出一半是什麼');return fromWaves([[div(add(t[0][0],q),n),div(t[0][1],n)],[div(t[1][0],n),div(add(t[1][1],q),n)]])}
 export function workedFixture(job:Extract<Job,{method:'deembed'|'split'}>,f:number):WorkedFixture{
  const {hz,k,z0,read}=readings(job,f),raw=read(job.dut),done=(left:ComplexMatrix,right:ComplexMatrix,cut?:WorkedFixture['cut']):WorkedFixture=>({hz:hz[k],left,right,cut,raw,corrected:between(inverse(toWaves(left)),raw,inverse(toWaves(right)))});

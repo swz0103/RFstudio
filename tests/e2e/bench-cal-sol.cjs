@@ -79,5 +79,25 @@ const pass = n => console.log('PASS', n);
   await list.nth(3).click(); right((await take(() => button('輸出 S1P').click())).bytes.toString('utf8'), 1);
   pass('several devices, each on the port it was measured at');
 
+  { // A capacitor to ground on a pad, which is a short line here: the same pad empty and shorted to ground leave the capacitor alone.
+    const of = z => { const d = add(z, [50, 0]); return div(add(z, [-50, 0]), d); }, cap = f => [2, -1 / (2 * Math.PI * f * 1.5e-12)];
+    const pad = z => f => { const t = 2 * Math.PI * f * 8e-12, a = [Math.cos(t), 0], up = z ? add(mul(a, z(f)), [0, 40 * Math.sin(t)]) : a, down = z ? add(mul([0, Math.sin(t) / 40], z(f)), a) : [0, Math.sin(t) / 40]; return of(div(up, down)); }, boards = p => [s1p(`empty_pad_p${p + 1}.s1p`, pad(), p), s1p(`shorted_pad_p${p + 1}.s1p`, pad(() => [0, 0]), p)];
+    await open([...singles, s1p('chip_p1.s1p', pad(cap), 0), s1p('chip_p2.s1p', pad(cap), 1), ...boards(0)]); assert.equal((await places()).open0, 'open_p1', 'an empty pad is no open standard'); await button('開始校正').click(); await list.first().waitFor(); await list.nth(1).click(); await button('扣焊墊').last().click();
+    const pads = p.locator('.b-cal-pads'), table = name => pads.getByRole('table', { name }).innerText(); await button('輸出（扣掉焊墊）').waitFor(); assert.equal(await heading(), '焊墊的電容和電感都是量測值'); assert.deepEqual(await pads.locator('.b-opt-files .b-field').allInnerTexts().then(v => v.map(s => s.trim().split('\n').pop())), ['empty_pad_p1', 'shorted_pad_p1']);
+    const seen = await table('焊墊的數值'); assert.match(seen, /電容\s+200 fF\s+量測\s+空焊墊板/); assert.match(seen, /電感\s+320 pH\s+量測\s+接地焊墊板/); assert.match(seen, /讀值的誤差放大幾倍/); assert.match(seen, /焊墊形狀的不確定/); assert.doesNotMatch(seen, /不能用的頻率點/); assert.match(await table('扣掉焊墊前後的待測件'), /扣掉焊墊\s+1\.5 pF\s+\S+ \S*H\s+2\.00 Ω/);
+    if (process.env.RF_SHOT) await p.screenshot({ path: process.env.RF_SHOT });
+    const bare = text => { const rows = text.split('\n').filter(l => /^\s*\d/.test(l)).map(l => l.trim().split(/\s+/).map(Number)); assert.equal(rows.length, hz.length); for (const [f, re, im] of rows) { const w = of(cap(f)); assert.ok(Math.hypot(re - w[0], im - w[1]) < 1e-9, 'without the pad at ' + f); } }, save = () => take(() => button('輸出（扣掉焊墊）').click());
+    const file = await save(), text = file.bytes.toString('utf8'); assert.equal(file.name, 'chip_p1 埠 1_扣焊墊.s1p'); bare(text); assert.match(text, /已扣掉 焊墊，由空焊墊和接地焊墊兩塊板算出：到地 200 fF、串聯電感 320 pH（量測，含短路自己的電感）/); assert.match(text, /假設三塊板的焊墊相同/); assert.match(text, /驗證中/);
+    // The boards of port 1 say nothing about port 2, whose errors are others.
+    await button('回到結果').click(); await list.nth(2).click(); await button('扣焊墊').last().click(); await p.waitForFunction(() => /還差空焊墊和接地焊墊/.test(document.querySelector('.b-cal-pads .b-bad')?.textContent ?? '')); assert.equal(await heading(), '扣不掉焊墊'); await p.locator('#file').setInputFiles(boards(1)); await imported(); await button('輸出（扣掉焊墊）').waitFor(); bare((await save()).bytes.toString('utf8'));
+    // The wrong way round it is refused, and the choice is saved with the project.
+    const choose = async (k, name) => { await pads.locator('.b-opt-files .b-field').nth(k).click(); await p.locator('.b-pick').filter({ hasText: name }).click(); }; await choose(0, 'shorted_pad_p2'); await choose(1, 'empty_pad_p2'); await p.waitForFunction(() => /是不是放反了/.test(document.querySelector('.b-cal-pads .b-bad')?.textContent ?? ''));
+    const kept = (await take(() => p.keyboard.press('Control+s'))).bytes; await p.goto(url); await p.locator('#bench').waitFor(); await p.locator('#project').setInputFiles({ name: 'a.rfproject', mimeType: 'application/octet-stream', buffer: kept }); await p.waitForFunction(() => /已開啟/.test(document.querySelector('#status').textContent)); await p.locator('.b-nav').getByText('校正', { exact: true }).click(); await list.first().waitFor(); assert.equal(await p.getByText('設定改過了').count(), 0, 'pads are no part of the calibration');
+    await list.nth(2).click(); await button('扣焊墊').last().click(); await p.waitForFunction(() => /是不是放反了/.test(document.querySelector('.b-cal-pads .b-bad')?.textContent ?? '')); await choose(0, 'empty_pad_p2'); await choose(1, 'shorted_pad_p2'); await button('輸出（扣掉焊墊）').waitFor(); bare((await save()).bytes.toString('utf8'));
+    // What was chosen at port 2 is that of port 2: port 1 still takes its own boards.
+    await button('回到結果').click(); await list.nth(1).click(); await button('扣焊墊').last().click(); await button('輸出（扣掉焊墊）').waitFor(); assert.deepEqual(await pads.locator('.b-opt-files .b-field').allInnerTexts().then(v => v.map(s => s.trim().split('\n').pop())), ['empty_pad_p1', 'shorted_pad_p1']); bare((await save()).bytes.toString('utf8'));
+    pass('a part on one port loses its pad, by an empty and a shorted one at the same port');
+  }
+
   assert.deepEqual(errors, []); await b.close(); console.log('PASS bench SOL on two ports');
 })().catch(e => { console.error(e); process.exit(1); });

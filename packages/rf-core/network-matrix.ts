@@ -105,6 +105,7 @@ function minusMatrix(a:ComplexMatrix,b:ComplexMatrix):Complex[][]{return a.map((
 function negMatrix(a:ComplexMatrix):Complex[][]{return a.map(r=>r.map(v=>scale(v,-1)));}
 function transMatrix(a:ComplexMatrix):Complex[][]{return a[0].map((_,j)=>a.map(r=>r[j]));}
 function maxMatrix(a:ComplexMatrix){return Math.max(...a.flatMap(r=>r.map(magnitude)));}
+/** Of a change of basis by an orthonormal matrix, there and back: it leaves rounding only, about 1e-15, whatever the file holds. */
 function checkFourResidual(a:ComplexMatrix,b:ComplexMatrix){
  const e=maxMatrix(minusMatrix(a,b))/Math.max(1,maxMatrix(a));
  if(!Number.isFinite(e)||e>1e-9)throw Error('Four-port roundtrip/re-embedding residual exceeded');
@@ -137,6 +138,7 @@ export function removeFixtures(measured:ComplexMatrix,left:ComplexMatrix,right:C
  const join=(b:readonly ComplexMatrix[][])=>b.flatMap(row=>row[0].map((_,i)=>row.flatMap(m=>m[i])));
  const y=join([0,1].map(i=>[0,1].map(j=>mm(mm(ins[i].value,i===j?minusMatrix(part(measured,i,i),i?part(right,1,1):part(left,0,0)):part(measured,i,j)),outs[j].value))));
  const yd=mm(y,join([[part(left,1,1),none],[none,part(right,0,0)]])),last=solveComplexMatrix(yd.map((r,i)=>r.map((v,j)=>i===j?add(v,{re:1,im:0}):v)),y,p);
+ // Joined again within 1e-9 of the largest reading, our own choice: a limit of the arithmetic (docs/DERIVATIONS.md, section 4).
  const joined=(a:ComplexMatrix,b:ComplexMatrix)=>n===4?cascadeFourPort(a,b,p).value:cascadeScattering(a,b),back=joined(joined(left,last.value),right),size=Math.max(1,maxMatrix(measured)),reembedResidual=maxMatrix(minusMatrix(measured,back))/size;
  if(!(reembedResidual<=1e-9))throw Error('扣掉治具後接回去，和量測不一樣');
  return {value:last.value,leftRcond:Math.min(ins[0].reciprocalCondition,outs[0].reciprocalCondition),rightRcond:Math.min(ins[1].reciprocalCondition,outs[1].reciprocalCondition),innerRcond:last.reciprocalCondition,reembedResidual};

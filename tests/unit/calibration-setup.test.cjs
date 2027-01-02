@@ -67,6 +67,13 @@ test('the inductance of the solder bridge asks for format 13; without it the pad
   const s = await file('a.csv', 'x,y\n1,2\n'), cal = { ...full(s.id), padInductance: '80', padBridge: '95' }, pack = async q => JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, q))), json = await pack(cal); assert.equal(json.version, 13); assert.deepEqual((await unpackWorkspace(json)).calibration, cal);
   assert.deepEqual((await unpackProject(await packBinary([s], [], null, undefined, undefined, undefined, cal))).calibration, cal); await assert.rejects(unpackWorkspace({ ...json, version: 12 }), /短接焊墊自己的電感需要專案格式 V13/); const { padBridge: _b, ...before } = cal; assert.equal((await pack(before)).version, 10); assert.throws(() => parseCalibration({ ...cal, padBridge: 95 }, new Set([s.id])), /校正設定/);
 });
+test('pads of a part on one port ask for format 13, at either port; those of a part between two keep format 10', async () => {
+  const s = await file('a.csv', 'x,y\n1,2\n'), pack = async q => JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, q)));
+  for (const key of ['pad-open0', 'pad-short0', 'pad-open1', 'pad-short1']) for (const id of [s.id, '']) {
+    const cal = { ...full(s.id), family: 'sol', chosen: { 2: { dut: s.id, [key]: id }, 4: {} } }, json = await pack(cal); assert.equal(json.version, 13, key); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); assert.deepEqual((await unpackProject(await packBinary([s], [], null, undefined, undefined, undefined, cal))).calibration, cal);
+    await assert.rejects(unpackWorkspace({ ...json, version: 12 }), /一埠待測件的焊墊需要專案格式 V13/);
+  }
+});
 test('a result is not kept once one of its files is gone; the other settings are', () => {
   const kept = storedCalibration(full('gone'), new Set()); assert.equal(kept.solved, undefined); assert.deepEqual(kept.chosen[2], { isolation: '' }); assert.equal(kept.lineOhms, '49');
 });

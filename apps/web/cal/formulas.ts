@@ -45,12 +45,15 @@ export function compareSteps():HTMLElement{
  const t=(a:string)=>v('T',a),d=(a:string,b:string)=>el('span','b-math-v','δ',el('sub','',b),el('sup','',a)),size=(...a:(Node|string)[])=>el('span','','|',...a,'|');
  return steps([['同一份讀值用兩種方法校正，只差左右各一個矩陣',t('方法'),' = ',v('X'),' ',t('基準'),' ',v('Y'),'′'],['待測件不同，X 和 Y 都一樣，所以用三個讀值就能解出來',v('X'),' , ',v('Y')],['參考面和阻抗調成一樣後，離「完全相同」多遠',el('span','b-math-v','δ',el('sup','','X')),' = ',v('X'),' ',v('R'),' − 1'],['反射最多差多少（另一埠相同）',size('Δ',v('S','11')),' ≤ ',size(d('X','11'),' − ',d('X','22')),' + ',size(d('X','21')),' + ',size(d('X','12')),' + ',size(d('Y','21'))],['穿透最多差多少，和自己的大小比',size('Δ',v('S','21')),' / ',size(v('S','21')),' ≤ ',size(d('Y','11'),' − ',d('X','22')),' + ',size(d('X','21')),' + ',size(d('Y','21'))]],'四個裡最大的就是「最多差」。對任何被動元件都成立，不只這個待測件。電容、電感和廠商資料接不接近，不用來選方法。');
 }
-/** What the pads add, and how it is taken off. */
-export function padSteps(measured:boolean,bridged:boolean):HTMLElement{
+/** What the pads add, and how it is taken off. `grounded`: of a part on one port. */
+export function padSteps(measured:boolean,bridged:boolean,grounded=false):HTMLElement{
+ if(grounded)return steps([['三塊板各量一個反射，換成阻抗',v('Z'),' = ',v('Z','0'),' ',frac(['1 + ',v('Γ')],['1 − ',v('Γ')])],
+  ['空焊墊和接地焊墊就說明了整段焊墊：電容在開路裡，電感在短路裡',v('C'),' = ',frac(['Im 1/',v('Z','空')],[v('ω')]),' ,  ',v('L'),' = ',frac(['Im ',v('Z','接地')],[v('ω')])],
+  ['把焊墊從量測裡拿掉，長一點的焊墊也成立',v('Z','待測件'),' = ',v('Z','空'),' ',frac([v('Z','量測'),' − ',v('Z','接地')],[v('Z','空'),' − ',v('Z','量測')])]]);
  if(bridged)return steps([['短接板就是左右兩半的焊墊，中間用焊錫接起來',v('T','短接'),' = ',v('T','左'),' ',v('T','右'),' = ','(',v('A'),' ',v('B'),' ; ',v('C'),' ',v('A'),')'],
   ['每一半當成外面一個到地的電容、裡面一個串聯的電感',v('Y','焊墊'),' = ',frac([v('C')],['1 + ',v('A')]),' ,  ',v('Z','焊墊'),' = ',frac([v('B')],['2'])],
   ['左右各乘反矩陣，就只剩待測件',v('T','待測件'),' = ',v('T','左','−1'),' ',v('T','量測'),' ',v('T','右','−1')]]);
- return steps([['兩埠之間是待測件，兩埠到地是焊墊',v('Z'),' = −',frac(['1'],[v('Y','21')]),' ,  ',v('Y','地'),' = ',v('Y','11'),' + ',v('Y','21')],
+ return steps([['兩埠之間是待測件，兩埠到地是焊墊',v('Z'),' = −',frac(['1'],[v('Y','21')]),' ,  ',v('Y','地'),' = ',v('Y','11'),' + ',v('Y','12')],
   [measured?'空焊墊板直接量到電容，取 0 Hz 的值':'到地的部分就是焊墊的電容，取 0 Hz 的值',v('C'),' = ',frac(['Im ',v('Y',measured?'地,空':'地')],[v('ω')]),' ,  ',v('ω'),' → 0'],
   ['左右各扣掉電容，再扣電感',v('T','待測件'),' = ',v('T','左','−1'),' ',v('T','量測'),' ',v('T','右','−1')]]);
 }

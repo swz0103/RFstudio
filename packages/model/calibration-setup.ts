@@ -27,6 +27,11 @@ const STANDARDS=['short','open','load','thru'] as const,ideal:StandardSetup={kin
 export const emptyCalibration:CalibrationSetup={family:'solt',ports:2,lines:0,split:false,apart:true,chosen:{2:{},4:{}},more:{2:[],4:[]},lengths:{},standards:{short:ideal,open:ideal,load:ideal,thru:ideal},plane:'thru-midpoint',reflectKind:'',permittivity:'',lineOhms:'',thruDelay:''};
 /** Places of the two boards that tell what the pads add: empty pads, and pads bridged with solder. */
 export const PAD_OPEN='pad-open',PAD_SHORT='pad-short';
+/** The same for a part on one port, at either port that is calibrated by itself: empty pads, and pads shorted to ground. They
+ * have places of their own, because pads that are bridged from port to port are another board. */
+export const PAD_GROUNDED=[['pad-open0','pad-short0'],['pad-open1','pad-short1']] as const;
+/** All places of boards that tell about pads. */
+export const PAD_PLACES:readonly string[]=[PAD_OPEN,PAD_SHORT,...PAD_GROUNDED.flat()];
 /** Place of the file with the calibration of the analyzer; '' when it is not to be used. */
 export const INSTRUMENT='instrument';
 /** What either port of the analyzer reflects while the other one sends, for that calibration: two files, the first of port 1, or one
@@ -59,6 +64,8 @@ export const usesLoadOfEachPort=(s:CalibrationSetup|undefined):boolean=>!!s&&(s.
 export const usesLoadOhms=(s:CalibrationSetup|undefined):boolean=>!!s&&s.loadOhms!==undefined;
 /** The inductance of the solder bridge came with project format 13: an older program would leave it out of the part. */
 export const usesPadBridge=(s:CalibrationSetup|undefined):boolean=>!!s&&s.padBridge!==undefined;
+/** Pads of a part on one port came with project format 13 as well: an older program would leave them in the result. */
+export const usesGroundedPads=(s:CalibrationSetup|undefined):boolean=>!!s&&PAD_GROUNDED.flat().some(k=>k in s.chosen[2]);
 /** The lengths of the lines come from their files. The middle of the thru needs no more than that; its ends need a real length.
  * This came with project format 12 as well: an older program would take the lengths from the names of the files. */
 export const linesFromFiles=(s:Pick<CalibrationSetup,'family'|'plane'|'lengths'|'autoLengths'>):boolean=>(s.family==='trl'||s.family==='mtrl')&&s.plane==='thru-midpoint'&&(s.autoLengths??!Object.keys(s.lengths).length);

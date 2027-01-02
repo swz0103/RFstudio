@@ -70,10 +70,19 @@ test('TRL and multiline TRL: propagation, reflect and the device', async () => {
       const w = W.workedLine(job, q), s = row(o, w.hz), omega = 2 * Math.PI * w.hz; assert.ok(worst(w.corrected, s) < 1e-7, `${method} ${q} ${worst(w.corrected, s)}`); assert.ok(far(mul(w.transmission, w.other), one) < 1e-9);
       assert.ok(Math.abs(w.gamma.im - omega * ps) < 1e-6 * w.gamma.im); assert.ok(Math.abs(w.degrees - w.longer * ps * w.hz * 360) < 1e-4); assert.ok(Math.abs(W.permittivityOf(w.gamma, w.hz) - (299792458 * ps) ** 2) < 1e-5);
       assert.ok(far(w.reflect, W.reflectionOf(mul((kind === 'short' ? short : open)(omega), c(50)))) < 1e-7);
+      // What the page shows for either side follows from its own formulas (6) and (7), where both directions have Q12 on top.
+      const chain = pick => W.toWaves([0, 1].map(i => [0, 1].map(j => { const d = 8 * hz.indexOf(w.hz) + 4 * i + 2 * j; return c(pick.network.data[d], pick.network.data[d + 1]); }))), ends = [...job.lines].sort((x, y) => x.lengthM - y.lengthM), thru = chain(ends[0].picks[0]), Q = times(chain(ends[1].picks[0]), W.inverse(thru)), seen = job.reflect[0].map(x => { const d = 2 * hz.indexOf(w.hz); return c(x.network.data[d], x.network.data[d + 1]); });
+      const [u, v] = [w.transmission, w.other].map(l => [Q[0][1], sub(l, Q[0][0])]), m0 = seen[0], back = times(W.inverse([[u[0], v[0]], [u[1], v[1]]]), thru, [[one, c(0)], [seen[1], c(0)]]);
+      const near = (x, want) => far(x, want) < 1e-6 * Math.hypot(want.re, want.im); assert.ok(near(w.leftReflect, div(sub(v[0], mul(m0, v[1])), sub(mul(m0, u[1]), u[0]))), `left ${q}`); assert.ok(near(w.rightReflect, div(back[1][0], back[0][0])), `right ${q}`);
       if (method === 'trl') continue; const m = W.workedLines(job, q); assert.ok(far(m.pair.trace, m.pair.expected) < 1e-7); assert.ok(far(m.gamma, w.gamma) < 1e-6); assert.ok(far(m.reflect, w.reflect) < 1e-6); assert.ok(worst(m.corrected, s) < 1e-7); assert.equal(m.misses.length, l.length); assert.ok(Math.max(...m.misses) < 1e-7);
     }
   }
   assert.throws(() => W.workedLine({ method: 'trl', dut: b.through(part), lines: [{ lengthM: 0, picks: [all(net(hz, 2, () => [[c(1), c(1e-12)], [c(1e-12), c(1)]]))] }, { lengthM: .01, picks: [all(net(hz, 2, () => [[c(1), c(1e-12)], [c(1e-12), c(1)]]))] }], reflect: [b.behind(short)], reflectKind: 'short', plane: 'thru-midpoint' }, 1e9));
+});
+test('a long line in a long file: the turns are counted although only some of the points are looked at', () => {
+  // The speed falls by a third on the way up, so a point far below says too little about the next one.
+  const many = grid(1e7, 2e10, 2000), b = boards(many, left, right), ps = hz => 968 * (1 + .3 * (hz / 2e10) ** 2), long = w => line(50, ps(w / 2 / Math.PI), .05)(w), job = { method: 'trl', dut: b.through(), lines: [{ lengthM: 0, picks: [b.through()] }, { lengthM: .15, picks: [b.through(long)] }], reflect: [b.behind(short)], reflectKind: 'short', plane: 'thru-midpoint', permittivity: (299792458 * 968e-12 / .15) ** 2 };
+  for (const q of [4.9e9, 1.23e10, 2e10]) { const w = W.workedLine(job, q); assert.ok(Math.abs(w.degrees - ps(w.hz) * 1e-12 * w.hz * 360) < .01, `${q} ${w.degrees}`); }
 });
 test('fixtures: taken off by their files, and a thru board cut in two', async () => {
   const file = h => all(device(hz, w => h(w))), job = { method: 'deembed', dut: b.through(part), left: file(left), right: file(right) }, w = W.workedFixture(job, 3.1e9); assert.ok(worst(w.corrected, row(await runCalibration(job), w.hz)) < 1e-9);

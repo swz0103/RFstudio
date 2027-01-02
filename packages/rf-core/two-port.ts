@@ -14,7 +14,10 @@ export interface ChainPolicy extends SolvePolicy{
  /** Relative transmission fidelity protects small S12 from determinant cancellation. */
  readonly maxRelativeTransmissionError?:number;
 }
+/* Limits of the arithmetic, not of the files: they decide whether a point is refused and never change a result. All are our own choice, and
+ * docs/DERIVATIONS.md, section 4, has how many of 20973 measured two-ports each of them refuses when it is ten times larger or smaller. */
 function thresholds(p:ChainPolicy){
+ // No transmission; the way there and back, where double precision leaves about 1e-15; and six digits of S12, as many as files have (matrix.ts).
  const t=p.minTransmission??1e-12,e=p.maxRoundtripError??1e-9,r=p.maxRelativeTransmissionError??1e-6;
  if(![t,e,r].every(v=>Number.isFinite(v)&&v>0&&v<1))throw Error('二埠轉換容差錯誤');
  return {t,e,r};
@@ -95,6 +98,7 @@ export function splitEqualFixture(s:ComplexMatrix,halfPhaseRad:number,tolerance:
  const root=(v:Complex)=>{const r=Math.sqrt(magnitude(v)),p=Math.atan2(v.im,v.re)/2;return {re:r*Math.cos(p),im:r*Math.sin(p)};};
  if(magnitude(sub(det,one))>tolerance)throw Error('2xThru chain determinant incompatible with near reciprocity');
  const q=root(det),den=root(add(add(a,d),scale(q,2)));
+ // Half a wave: a root that should be 0 comes out as about 1e-8. What is above 1e-10 the checks below judge.
  if(magnitude(den)<1e-10*Math.max(1,Math.sqrt(norm(t))))throw Error('Equal-half matrix root near singular branch');
  let h=t.map((r,i)=>r.map((v,j)=>div(i===j?add(v,q):v,den)));
  let fixture=fromChain(h,{});

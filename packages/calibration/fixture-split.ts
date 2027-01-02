@@ -23,25 +23,31 @@ export interface SplitQuality{
  /** Frequencies at which the board reflects at least as much as it lets through. */readonly loud:readonly number[];
  /** Pair of lines: largest conversion between the modes of the board, which the split leaves out. */readonly conversion?:number|undefined;
 }
-const MOST=10000,one:Complex={re:1,im:0};
+/** Most evenly spaced points that uneven frequencies are brought to, and the fewest that are cut. Both are our own choice, with what was
+ * tried in docs/DERIVATIONS.md, section 4. */
+const MOST=10000,FEWEST=16,one:Complex={re:1,im:0};
 type Line={readonly re:Float64Array;readonly im:Float64Array};
 const resample=(l:Line,from:ArrayLike<number>,to:Float64Array):Line=>{const a=spline(from,l.re),b=spline(from,l.im);return {re:to.map(a),im:to.map(b)}};
-/** Value at 0 Hz of a response known from its first points, which is real. */
+/** Value at 0 Hz of a response known from its first nine points, which is real. Nine are what the reference code of IEEE 370 takes, in the
+ * form that scikit-rf has it (`dc_interp`). */
 const atZero=(l:Line,f:ArrayLike<number>)=>{const k=Math.min(9,f.length),x=[],y=[];for(let i=k-1;i>=0;i--){x.push(-f[i]);y.push(l.re[i])}for(let i=0;i<k;i++){x.push(f[i]);y.push(l.re[i])}return spline(x,y)(0)};
 /** Real response in time of evenly spaced positive frequencies, with time zero in the middle. */
 function inTime(l:Line,dc:number):Float64Array{
  const n=l.re.length,N=2*n,re=new Float64Array(N),im=new Float64Array(N);re[0]=dc;for(let i=1;i<n;i++){re[i]=re[N-i]=l.re[i-1];im[i]=-l.im[i-1];im[N-i]=l.im[i-1]}re[n]=l.re[n-1];
  const t=dft(re,im).re;return Float64Array.from({length:N},(_,k)=>t[(k+n)%N]/N);
 }
-/** The value at 0 Hz for which nothing is reflected 3 ns before the signal arrives. The step is linear in it. */
+/** The value at 0 Hz for which nothing is reflected 3 ns before the signal arrives. The step is linear in it. The 3 ns are those of the same
+ * reference code (`DC`), and so is the filter: a Butterworth low-pass of fourth order, 2 + √2 and 2(cos π/8 + cos 3π/8), at half the
+ * last frequency, which scikit-rf names as eq. 93A-20 of IEEE Std 802.3-2022, 10.1109/IEEESTD.2022.9844436. */
 function quietZero(l:Line,f:Float64Array):number{
  const n=f.length,top=f[n-1]/2,step=f[1]-f[0],seen:Line={re:new Float64Array(n),im:new Float64Array(n)};
  for(let i=0;i<n;i++){const x=f[i]/top,v=mul({re:l.re[i],im:l.im[i]},div(one,{re:1-3.414214*x*x+x**4,im:2.613126*(x-x**3)}));seen.re[i]=v.re;seen.im[i]=v.im}
  const before=Math.min(2*n-1,Math.max(0,Math.round(n*(1-3e-9*step)))),t=inTime(seen,0);let sum=0;for(let i=0;i<=before;i++)sum+=t[i];return -sum*2*n/(before+1);
 }
 export function splitFixture(freqHz:ArrayLike<number>,thru:readonly ComplexMatrix[],z0:number):SplitFixture{
- const dc=freqHz[0]===0?1:0,own=Float64Array.from(freqHz).slice(dc),step=own[0],last=own[own.length-1];if(own.length<16||!(step>0))throw Error('頻率點太少，無法分開治具');
- const even=own.every((f,i)=>Math.abs(f-(i+1)*step)<=1e-6*step),count=Math.min(MOST,Math.round(last/step)),f=even?own:Float64Array.from({length:count},(_,i)=>last/count*(i+1)),m=f.length,n=2*m;if(m<16)throw Error('起始頻率太高，無法分開治具');
+ const dc=freqHz[0]===0?1:0,own=Float64Array.from(freqHz).slice(dc),step=own[0],last=own[own.length-1];if(own.length<FEWEST||!(step>0))throw Error('頻率點太少，無法分開治具');
+ // A millionth of a step is less than the digits of a file tell; through the spline the halves come out the same (DERIVATIONS.md, section 4).
+ const even=own.every((f,i)=>Math.abs(f-(i+1)*step)<=1e-6*step),count=Math.min(MOST,Math.round(last/step)),f=even?own:Float64Array.from({length:count},(_,i)=>last/count*(i+1)),m=f.length,n=2*m;if(m<FEWEST)throw Error('起始頻率太高，無法分開治具');
  const wide=Float64Array.from({length:n},(_,i)=>i<m?f[i]:f[m-1]+(i-m+1)*(f[1]-f[0]));
  const pick=(i:number,j:number):Line=>{const l={re:own.map((_,k)=>thru[k+dc][i][j].re),im:own.map((_,k)=>thru[k+dc][i][j].im)};return extended(even?l:resample(l,own,f),predictorOrder(m,8),0,m)},line=(m:readonly ComplexMatrix[],i:number,j:number):Line=>({re:Float64Array.from(m,s=>s[i][j].re),im:Float64Array.from(m,s=>s[i][j].im)}),c=(l:Line,k:number):Complex=>({re:l.re[k],im:l.im[k]});
  const [s11,s12,s21,s22]=[pick(0,0),pick(0,1),pick(1,0),pick(1,1)],through=inTime(s21,atZero(s21,wide));let cut=0;for(let i=1;i<2*n;i++)if(through[i]>through[cut])cut=i;

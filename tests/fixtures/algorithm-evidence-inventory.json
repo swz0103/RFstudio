@@ -327,13 +327,15 @@
       "basis": [
         "Song et al. 2001 DOI 10.1109/EPEP.2001.967628 (two equal halves of one admittance and one impedance)",
         "Nan et al. 2007 DOI 10.1109/RFIC.2007.380889 (admittance outside) and Kobrinsky et al. 2005 DOI 10.1109/TADVP.2004.841672 (impedance outside)",
-        "JCGM 100:2008, 5.1.2 (weights of the least squares)"
+        "A part on one port: Konstantinou/Caillaud/Rommel/Johannsen/Tafur Monroy 2021 DOI 10.1017/S1759078721000210, eqs. 9 and 10; the other order of taking pads off: Koolen/Geelen/Versleijen 1991 DOI 10.1109/BIPOL.1991.160985",
+        "JCGM 100:2008, 5.1.2 (weights of the least squares; growth of the errors of the readings)"
       ],
       "evidence": [
         "tests/unit/series-part.test.cjs",
-        "tests/reference/reference_pads.py"
+        "tests/reference/reference_pads.py",
+        "tests/reference/reference_one_port_pads.py"
       ],
-      "status": "agrees with scikit-rf SplitPi and SplitTee and with NumPy; on NIST mds2-3404 within 0.0069 to 10 GHz and 0.029 to 30 GHz of a multiline TRL; marked as not yet proven for solder in the product; unqualified",
+      "status": "agrees with scikit-rf SplitPi and SplitTee and with NumPy; on NIST mds2-3404 within 0.0069 to 10 GHz and 0.029 to 30 GHz of a multiline TRL, and for a resistor on one port within 0.0051, 0.016 and 0.057 to 10, 30 and 67 GHz; marked as not yet proven for solder in the product; unqualified",
       "gap": "No measured solder pads yet. Both sides are taken for the same; coupling between part and pads is not separated."
     },
     {
@@ -424,7 +426,7 @@
       ],
       "basis": [
         "Ellison/Smith/Agili 2020 DOI 10.1002/mop.32098",
-        "IEEE 370-2020 2x-thru without impedance correction, and its passivity figure, as implemented by scikit-rf",
+        "IEEE 370-2020 2x-thru without impedance correction, and its passivity figure, as implemented by scikit-rf; the value at 0 Hz as well: nine points, 3 ns, filter of IEEE Std 802.3-2022 DOI 10.1109/IEEESTD.2022.9844436, eq. 93A-20",
         "Chou/Kuo/Lin/Wang DOI 10.1109/TEMC.2024.3393435 (the band goes on upwards before the cut)",
         "Yoon et al. DOI 10.1109/TEMC.2014.2379627 (growth of the error at the inner side)",
         "Rother/Maier/Wojnowski/Issakov DOI 10.1109/ARFTG56062.2023.10148885 (conversion up to which modes may be split one by one)"
@@ -539,10 +541,11 @@
       ],
       "evidence": [
         "tests/unit/worked.test.cjs",
-        "tests/unit/theory.test.cjs"
+        "tests/unit/theory.test.cjs",
+        "tests/reference/reference_worked.py"
       ],
-      "status": "same result as the solvers of the product on synthetic boards, at single frequencies",
-      "gap": "Shows the steps of one frequency and is not used for any result that is exported. It agrees with the solvers; that is no independent proof of either."
+      "status": "same result as the solvers of the product on synthetic boards, at single frequencies; every number beside a chapter worked out again from the printed formulas with NumPy on public boards, within 5.1e-15",
+      "gap": "Shows the steps of one frequency and is not used for any result that is exported. The fit of the line impedance is compared with a second search, not with a closed form."
     },
     {
       "family": "kit-extraction",

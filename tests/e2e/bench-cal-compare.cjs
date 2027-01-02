@@ -100,5 +100,12 @@ const standards = [...two('short', y(rlc(0, 7e-11))), ...two('open', w => c(0, w
   assert.match(await p.locator('.b-cal-result .b-result-head').innerText(), /part_dut　LRM/); assert.ok(!/不一樣/.test(await p.locator('.b-cal-result .b-result-head').innerText())); assert.equal(await p.locator('.w-tabs').getByText('未存檔').count(), 0); await button('扣焊墊', p.locator('.b-cal-result .b-result-head')).click(); await p.getByRole('heading', { name: '焊墊的電容和電感都是量測值' }).waitFor(); assert.equal(await p.getByLabel('短接自己的電感', { exact: true }).inputValue(), '120');
   pass('saved and opened again with the same result and the same pads');
 
+  // A pad board that lacks three of the frequencies: the file holds the others and says so.
+  const swap = async name => { await view.locator('.b-opt-files .b-field').nth(1).click(); await p.locator('.b-pick[title="' + name + '"]').click(); }, lines3 = boardsOfPads[1].buffer.toString('utf8').split('\n'), count = bytes => bytes.toString('utf8').split('\n').filter(l => /^\d/.test(l)).length; lines3.splice(40, 3);
+  const before3 = await take(() => button('輸出（扣掉焊墊）').click()); assert.equal(count(before3), hz.length); assert.doesNotMatch(before3.toString('utf8'), /沒有寫入/);
+  await p.locator('#file').setInputFiles({ name: 'bridged_gap.s2p', mimeType: 'text/plain', buffer: Buffer.from(lines3.join('\n')) }); await p.waitForFunction(() => /匯入/.test(document.querySelector('#status').textContent)); await swap('bridged_gap.s2p'); await p.waitForFunction(() => /bridged_gap/.test(document.querySelectorAll('.b-cal-pads .b-opt-files .b-field')[1]?.textContent ?? '')); await view.locator('.b-methods').first().waitFor();
+  const gap = await take(() => button('輸出（扣掉焊墊）').click()); assert.equal(count(gap), hz.length - 3); assert.match(gap.toString('utf8'), /^! 3 個頻率扣不掉焊墊，沒有寫入$/m); await swap('bridged_pad.s2p'); await p.waitForFunction(() => /bridged_pad/.test(document.querySelectorAll('.b-cal-pads .b-opt-files .b-field')[1]?.textContent ?? '')); await view.locator('.b-methods').first().waitFor(); assert.ok((await take(() => button('輸出（扣掉焊墊）').click())).equals(before3));
+  pass('a pad board without some of the frequencies');
+
   assert.deepEqual(errors, []); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

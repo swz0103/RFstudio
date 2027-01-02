@@ -60,7 +60,7 @@ test('LRM and LRRM take the boards of SOLT that they need, for two ports, with s
  const lined=autofill(slotsOf('lrrm',2),[...files,file('line_4mm',2),file('line_8_5mm',2),file('line_0_5mm',2),file('匹配已知值',1)],{});assert.equal(lined['match-line'],'line_8_5mm');assert.equal(lined['match-value0'],undefined);assert.equal(lined['match-value1'],undefined);
 });
 test('boards of pads are no standards and no device, whatever word is in their name',()=>{
- for(const n of ['空焊墊','C1_空焊墊','empty_pad','pads-only'])assert.equal(nameHints(n+'.s2p').kind,'padOpen',n);for(const n of ['短接焊墊','bridged_pad','shorted pads','pad_bridged'])assert.equal(nameHints(n+'.s2p').kind,'padShort',n);
+ for(const n of ['空焊墊','C1_空焊墊','empty_pad','pads-only'])assert.equal(nameHints(n+'.s2p').kind,'padOpen',n);for(const n of ['短接焊墊','bridged_pad','接地焊墊','R1_grounded_pads','shorted pads','pad_bridged'])assert.equal(nameHints(n+'.s2p').kind,'padShort',n);
  // These could as well be standards that stand on pads, so they stay what they were.
  assert.equal(nameHints('open_pad.s2p').kind,'open');assert.equal(nameHints('pad_short.s2p').kind,'short');
  const got=autofill(slotsOf('solt',2),[file('空焊墊',2),file('短接焊墊',2),file('短路',2),file('開路',2),file('匹配',2),file('直通',2),file('amp',2)],{});assert.deepEqual([got.short0,got.open0,got.dut],['短路','開路','amp']);

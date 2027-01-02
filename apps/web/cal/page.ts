@@ -1,11 +1,11 @@
 import {typedNumber} from '../../../packages/model/typed-number';
 import {AdapterCheck,switchTermsFrom,switchTermsOfState} from '../../../packages/calibration/adapter';
 import {MOST_OHMS,type LineValue} from '../../../packages/calibration/line-impedance';
-import {autofill,filePorts,lineCount,nameHints,pickOf,portOf,rank,servesBoth,slotsOf,type Candidate,type Method,type Slot,type SlotKind} from '../../../packages/calibration/file-match';
+import {autofill,filePorts,lineCount,nameHints,pickOf,portOf,rank,servesBoth,slotsOf,type Candidate,type Method,type Slot,type SlotKind,groundedPads} from '../../../packages/calibration/file-match';
 import {checkDistance,commonGrid,delayOfThru,delaysOf,jobPicks,lineOf,loadOf,prepared,resultCheck,runCalibration,sameReference,spareSummary,timedLines,withDevice,type Definition,type Definitions,type Job,type Outcome,type Pick,type Plane,lossGrowth} from '../../../packages/calibration/workflow';
 import {compareMethods,type Entry} from '../../../packages/calibration/compare';
 import {averaged,scatter} from '../../../packages/calibration/repeats';
-import {againKey,againOf,CAL_TEXT,emptyCalibration,INSTRUMENT,INSTRUMENT_SWITCH,LINE_LOADS,linesFromFiles,MATCH_LINE,MATCH_VALUES,MOST_AGAIN,PAD_OPEN,PAD_SHORT,type CalFamily as Family,type CalibrationSetup,type DeviceResult,type KnownStandard as Known} from '../../../packages/model/calibration-setup';
+import {againKey,againOf,CAL_TEXT,emptyCalibration,INSTRUMENT,INSTRUMENT_SWITCH,LINE_LOADS,linesFromFiles,MATCH_LINE,MATCH_VALUES,MOST_AGAIN,PAD_GROUNDED,PAD_OPEN,PAD_PLACES,PAD_SHORT,type CalFamily as Family,type CalibrationSetup,type DeviceResult,type KnownStandard as Known} from '../../../packages/model/calibration-setup';
 import type {InstrumentState} from '../../../packages/model/instrument';
 import type {NetworkView} from '../../../packages/model/network';
 import {sourceLabel} from '../../../packages/model/source';
@@ -181,10 +181,10 @@ export class CalPage {
  private work(s:CalibrationSetup){const {family:_f,ports:_p,lines:_l,split:_s,solved:_r,...rest}=this.withPads(s);return JSON.stringify(rest)}
  /** The pads are taken off after the calibration, so they are no part of what it was made from. Given another setup, its pads are put in. */
  private withPads(s:CalibrationSetup,from?:CalibrationSetup):CalibrationSetup{
-  const {padInductance:_l,padBridge:_g,...rest}=s,{[PAD_OPEN]:_o,[PAD_SHORT]:_b,...own}=s.chosen[2],more=Object.fromEntries([PAD_OPEN,PAD_SHORT].flatMap(k=>from&&k in from.chosen[2]?[[k,from.chosen[2][k]]]:[]));
+  const {padInductance:_l,padBridge:_g,...rest}=s,own=Object.fromEntries(Object.entries(s.chosen[2]).filter(([k])=>!PAD_PLACES.includes(k))),more=Object.fromEntries(PAD_PLACES.flatMap(k=>from&&k in from.chosen[2]?[[k,from.chosen[2][k]]]:[]));
   return {...rest,chosen:{...s.chosen,2:{...own,...more}},...(from?.padInductance===undefined?{}:{padInductance:from.padInductance}),...(from?.padBridge===undefined?{}:{padBridge:from.padBridge})};
  }
- private padsOf(s:CalibrationSetup){return JSON.stringify([s.chosen[2][PAD_OPEN]??'',s.chosen[2][PAD_SHORT]??'',s.padInductance??'',s.padBridge??''])}
+ private padsOf(s:CalibrationSetup){return JSON.stringify([...PAD_PLACES.map(k=>s.chosen[2][k]??''),s.padInductance??'',s.padBridge??''])}
  private get outdated(){return !!this.solved&&ordered(this.withPads(this.pinned()))!==this.solved.pinned}
  private keep(){
   if(this.waiting||this.host.calibration()!==this.kept)return;const live=this.take(),next=this.solved&&this.solved.live===this.work(live)?this.withPads(this.solved.setup,live):live,old=this.kept??emptyCalibration;if(ordered(next)===ordered(old))return;
@@ -294,7 +294,7 @@ export class CalPage {
    if(!own.has('load'))this.as('lrrm',()=>{const c=this.choices,q=this.slots.filter(s=>s.kind==='load');if(q.some(s=>c[s.key]))row('load','匹配',q.map((s,i)=>this.field(s,'埠 '+(i+1),c)),'LRM、LRRM、SOLT 才會用到')});
    const first=this.family==='trl'?this.choices['line1:12']:this.matched?this.choices[MATCH_LINE]:undefined;
    if(this.family!=='mtrl')this.as('mtrl',()=>{const c=this.choices;this.slots.filter(s=>s.kind==='line'&&c[s.key]&&c[s.key]!==first).forEach((s,i)=>{const mm=this.lengthOf(s.key);row('line'+Math.min(3,i+1),mm.trim()?mm+' mm 線':'傳輸線 '+(i+1),[this.field(s,'傳輸線',c)],'沒有用到，拿來驗證結果')})});
-   for(const [key,kind,why] of [[PAD_OPEN,'padOpen','扣掉焊墊的電容'],[PAD_SHORT,'padShort','扣掉焊墊的電感']] as const){const id=this.padFile(key,kind),f=this.host.sources().find(q=>q.id===id),s:Slot={key,kind,ports:[0,1],optional:true};row(kind==='padOpen'?'padopen':'padshort',NAMES[kind],[fileField(NAMES[kind],f&&shortName(f),b=>openPicker(this.host,b,NAMES[kind]+'的檔案',()=>this.rows(s,this.choices),id,v=>{this.chosen[2][key]=v;this.render()}),true,key)],why,!f)}
+   for(const [key,kind,why] of [[PAD_OPEN,'padOpen','扣掉焊墊的電容'],[PAD_SHORT,'padShort','扣掉焊墊的電感']] as const){const s:Slot={key,kind,ports:[0,1],optional:true},id=this.padFile(s),f=this.host.sources().find(q=>q.id===id);row(kind==='padOpen'?'padopen':'padshort',NAMES[kind],[fileField(NAMES[kind],f&&shortName(f),b=>openPicker(this.host,b,NAMES[kind]+'的檔案',()=>this.rows(s,this.choices),id,v=>{this.chosen[2][key]=v;this.render()}),true,key)],why,!f)}
   }
   refill(this.spare,...(list.length?[el('h2','','這個方法不用的板子'),...list]:[]));
  }
@@ -329,7 +329,7 @@ export class CalPage {
    {name:'校正方法',rows:[[{kind:'pick',label:'校正方法',options:METHODS.map(([m,text])=>[m,text] as const),value:this.family,wide:104,run:v=>this.choose(v as Family)}],[2,4].map(n=>({kind:'flag' as const,label:n+' 埠',face:n+' 埠',on:this.width===n,run:to(()=>{this.ports=n as 2|4;if(n===4&&['sol','lrm','lrrm'].includes(this.family))this.family='solt'})}))]},
    {name:'計算',tools:[{icon:'run',text:this.working?'計算中':what,main:!all,off:busy||!ready&&(length??`還差 ${miss.length} 個檔案：${miss.slice(0,3).join('、').replaceAll('　',' ')}${miss.length>3?'…':''}`),run:()=>{this.go('setup');void this.start()}},
     ...(this.family==='mtrl'?[{icon:'plus',text:'加一條線',small:true,off:total>=8&&'已經是最多條',run:to(()=>{this.lines=Math.min(8,total+1)})},{icon:'minus',text:'少一條線',small:true,off:total<=2&&'至少要兩條線',run:to(()=>{this.lines=total-1})}]:[])]},
-   {name:'設定',tools:[{icon:'standard',text:'標準件與選項',small:true,on:setup&&this.options&&this.method!=='deembed',off:this.method==='deembed'&&'去嵌入不需要標準件',run:to(()=>{this.options=setup?!this.options:true})},tool('state','儀器校正檔','adapter',this.width===4?'四埠還不能用儀器的校正檔':!this.states().length&&'先匯入儀器存的 .csa 檔'),{...tool('pads','扣焊墊','pads',!this.padDevice&&'先校正一個二埠的待測件'),run:()=>this.go(this.view==='pads'?'result':'pads')}]},
+   {name:'設定',tools:[{icon:'standard',text:'標準件與選項',small:true,on:setup&&this.options&&this.method!=='deembed',off:this.method==='deembed'&&'去嵌入不需要標準件',run:to(()=>{this.options=setup?!this.options:true})},tool('state','儀器校正檔','adapter',this.width===4?'四埠還不能用儀器的校正檔':!this.states().length&&'先匯入儀器存的 .csa 檔'),{...tool('pads','扣焊墊','pads',!this.padTarget&&'先校正一個一埠或二埠的待測件'),run:()=>this.go(this.view==='pads'?'result':'pads')}]},
    {name:'工具',tools:[tool('ruler','線長設計','design'),tool('extract','參數萃取','extract')]}];
  }
  private choose(m:Family){this.family=m;if(m==='sol'||m==='lrm'||m==='lrrm')this.ports=2;this.go(this.view==='steps'?'steps':'setup')}
@@ -475,17 +475,23 @@ export class CalPage {
  }
  // ---- pads ----
  private get padDevice():Device|undefined{const d=this.result.current;return this.solved&&d?.outcome?.ports===2&&d.info&&!['split','deembed'].includes(d.info.job.method)?d:undefined}
- /** The board chosen for the pads, or the one whose name says so. */
- private padFile(key:string,kind:'padOpen'|'padShort'):string{const files=this.files(),id=this.chosen[2][key];return id===''||id!==undefined&&files.some(f=>f.id===id)?id:files.find(f=>f.net?.ports===2&&nameHints(f.name).kind===kind)?.id??''}
- private padParts(){
-  const slots=([[PAD_OPEN,'padOpen'],[PAD_SHORT,'padShort']] as const).map(([key,kind]):Slot=>({key,kind,ports:[0,1],optional:true})),ids=slots.map(s=>this.padFile(s.key,s.kind as 'padOpen'|'padShort')),at=this.measured(),pick=(k:number):Pick|undefined=>{const n=at(ids[k]);return n&&pickOf(slots[k],n)};
+ /** With a part on one port as well: the chapters of 「原理」 are about parts between two. */
+ private get padTarget():Device|undefined{const d=this.result.current;return this.padDevice??(this.solved&&d?.outcome?.ports===1&&d.info?.job.method==='sol'?d:undefined)}
+ /** The board chosen for the pads, or the one whose name says so. A reading of both ports may be a board that is bridged from
+  * port to port, so for a part on one port it has to be chosen. */
+ private padFile({key,kind,ports}:Slot):string{
+  const files=this.files(),id=this.chosen[2][key],one=ports.length===1,fits=(f:Candidate)=>one?!!f.net&&!servesBoth(f.net)&&(this.whole().length<2||(portOf(f)===1)===!!ports[0]):f.net?.ports===2&&!groundedPads(f.name);
+  return id===''||id!==undefined&&files.some(f=>f.id===id)?id:files.find(f=>nameHints(f.name).kind===kind&&fits(f))?.id??'';
+ }
+ private padParts(/** Port of a part on one port. */port?:number){
+  const keys=port===undefined?[PAD_OPEN,PAD_SHORT]:PAD_GROUNDED[port],slots=(['padOpen','padShort'] as const).map((kind,k):Slot=>({key:keys[k],kind,ports:port===undefined?[0,1]:[port],optional:true})),ids=slots.map(s=>this.padFile(s)),at=this.measured(),pick=(k:number):Pick|undefined=>{const n=at(ids[k]);return n&&pickOf(slots[k],n)};
   return {slots,ids,empty:pick(0),bridged:pick(1),typed:this.padInductance,bridge:this.padBridge};
  }
  private drawPads(){
-  const device=this.padDevice;if(!device){this.go('setup');return}
-  const c=this.choices,{slots,ids,...work}=this.padParts();
+  const device=this.padTarget;if(!device){this.go('setup');return}
+  const one=device.outcome!.ports===1,c=this.choices,{slots,ids,...work}=this.padParts(one?Math.max(0,device.port??0):undefined),name=(s:Slot)=>one&&s.kind==='padShort'?'接地焊墊':NAMES[s.kind];
   void this.pads.show({device,...work,text:(n,more)=>this.result.text(device,n,more),type:v=>{this.padInductance=v.slice(0,CAL_TEXT);this.render()},typeBridge:v=>{this.padBridge=v.slice(0,CAL_TEXT);this.render()},
-   fields:()=>slots.map((s,k)=>{const f=this.host.sources().find(q=>q.id===ids[k]);return fileField(NAMES[s.kind],f&&shortName(f),b=>openPicker(this.host,b,NAMES[s.kind]+'的檔案',()=>this.rows(s,{...c,[slots[1-k].key]:ids[1-k]}),ids[k],v=>{if(v)this.chosen[2][s.key]=v;else{delete this.chosen[2][s.key];if(this.padFile(s.key,s.kind as 'padOpen'|'padShort'))this.chosen[2][s.key]=''}this.render()}),true)})});
+   fields:()=>slots.map((s,k)=>{const f=this.host.sources().find(q=>q.id===ids[k]);return fileField(name(s),f&&shortName(f),b=>openPicker(this.host,b,name(s)+'的檔案',()=>this.rows(s,{...c,[slots[1-k].key]:ids[1-k]}),ids[k],v=>{if(v)this.chosen[2][s.key]=v;else{delete this.chosen[2][s.key];if(this.padFile(s))this.chosen[2][s.key]=''}this.render()}),true)})});
  }
  private drawAdapter(){
   const q=this.instrument;if(!q){this.go('setup');return}

@@ -3,13 +3,15 @@ import type {Pick} from './workflow';
 import {LINE_LOADS,MATCH_LINE,MATCH_VALUES} from '../model/calibration-setup';
 export type Method='solt'|'lrm'|'lrrm'|'trl'|'mtrl'|'sol'|'deembed'|'split';
 export type SlotKind='short'|'open'|'load'|'reflect'|'thru'|'line'|'dut'|'switch'|'isolation'|'left'|'right'|/** What a standard is, from elsewhere. */'value'|/** Boards that tell what the pads add. */'padOpen'|'padShort';
+/** Pads shorted to ground, which say what is under a part on one port. Between two ports the pads are joined to each other instead. */
+export const groundedPads=(name:string):boolean=>/接地|ground/i.test(name);
 /** One place on the calibration page that takes one file. `ports` are analyser ports, from 0. */
 export interface Slot{readonly key:string;readonly kind:SlotKind;readonly ports:readonly number[];readonly optional?:boolean}
 export interface Candidate{readonly id:string;readonly name:string;readonly net:NetworkView|undefined}
 export interface NameHints{readonly kind?:SlotKind|undefined;readonly port?:number|undefined;/** The name says port, p or 埠, so that the number is not just the second part. */readonly said?:boolean;readonly pair?:readonly [number,number]|undefined;readonly lengthM?:number|undefined;/** The length was joined from two numbers, as in 2_50mm, which could also be line 2 of 50 mm. */readonly unsure?:boolean}
 const KINDS:readonly (readonly [SlotKind,RegExp])[]=[
  // A board of pads is not a standard, although its name holds the word.
- ['padShort',/短接焊墊|焊墊短接|(shorted|bridged)[ _-]?pads?|pads?[ _-]?(shorted|bridged)/],['padOpen',/空焊墊|焊墊空板|empty[ _-]?pads?|pads?[ _-]?(only|empty)/],
+ ['padShort',/短接焊墊|焊墊短接|接地焊墊|焊墊接地|grounded[ _-]?pads?|pads?[ _-]?grounded|(shorted|bridged)[ _-]?pads?|pads?[ _-]?(shorted|bridged)/],['padOpen',/空焊墊|焊墊空板|empty[ _-]?pads?|pads?[ _-]?(only|empty)/],
  ['switch',/switch|切換|(^|[^a-z])sw([^a-z]|$)|gamma/],['isolation',/isolation|隔離|(^|[^a-z])iso([^a-z]|$)/],['dut',/(^|[^a-z])dut([^a-z]|$)|待測/],['short',/short|短路/],['open',/open|開路/],['load',/load|match(?!ing)|匹配|負載/],['reflect',/reflect|反射/],
  ['left',/left|左/],['right',/right|右/],['thru',/thru|through|直通/],['line',/(^|[^a-z])line|傳輸線|delay/]];
 /** What a file name says about its content. A wrong guess costs one click; nothing is hidden because of it. */
