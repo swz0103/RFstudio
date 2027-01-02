@@ -30,6 +30,13 @@ test('a state file of the analyzer asks for format 11, also when it was turned o
     const cal = { ...full(s.id), family: 'lrm', chosen: { 2: { instrument }, 4: {} } }, json = JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, cal))); assert.equal(json.version, 11); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); assert.deepEqual((await unpackProject(await packBinary([s], [], null, undefined, undefined, undefined, cal))).calibration, cal); await assert.rejects(unpackWorkspace({ ...json, version: 10 }), /V11/);
   }
 });
+test('switch terms for the state file of the analyzer ask for format 13; only one of the two changes nothing yet', async () => {
+  const s = await file('a.csv', 'x,y\n1,2\n'), t = await file('b.csv', 'x,y\n1,3\n'), pack = async cal => JSON.parse(JSON.stringify(await packWorkspace([s, t], [], undefined, undefined, null, undefined, cal)));
+  for (const [ends, version] of [[[s.id, t.id], 13], [[t.id, t.id], 13], [[t.id, ''], 11], [['', ''], 11]]) {
+    const cal = { ...full(s.id), family: 'lrm', chosen: { 2: { instrument: s.id, 'instrument-switch0': ends[0], 'instrument-switch1': ends[1] }, 4: {} } }, json = await pack(cal); assert.equal(json.version, version, JSON.stringify(ends)); assert.deepEqual((await unpackWorkspace(json)).calibration, cal);
+    if (version === 13) await assert.rejects(unpackWorkspace({ ...json, version: 12 }), /切換項需要專案格式 V13/);
+  }
+});
 test('lines whose impedance comes from a load ask for format 12; a typed value, another method or no load do not', async () => {
   const s = await file('a.csv', 'x,y\n1,2\n'), loads = { dut: s.id, 'line-load0': s.id, 'line-load1': s.id }, base = { ...full(s.id), lineOhms: '', chosen: { 2: loads, 4: {} } }, pack = async cal => JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, cal)));
   for (const family of ['trl', 'mtrl']) { const cal = { ...base, family }, json = await pack(cal); assert.equal(json.version, 12); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); assert.deepEqual((await unpackProject(await packBinary([s], [], null, undefined, undefined, undefined, cal))).calibration, cal); await assert.rejects(unpackWorkspace({ ...json, version: 11 }), /V12/); }

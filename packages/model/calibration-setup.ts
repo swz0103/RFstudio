@@ -29,6 +29,11 @@ export const emptyCalibration:CalibrationSetup={family:'solt',ports:2,lines:0,sp
 export const PAD_OPEN='pad-open',PAD_SHORT='pad-short';
 /** Place of the file with the calibration of the analyzer; '' when it is not to be used. */
 export const INSTRUMENT='instrument';
+/** What either port of the analyzer reflects while the other one sends, for that calibration: two files, the first of port 1, or one
+ * and the same other calibration in both places. With it the reflections of a forgotten adapter are known as well. */
+export const INSTRUMENT_SWITCH=['instrument-switch0','instrument-switch1'] as const;
+/** That came with project format 13: an older program would take the adapter for one without reflection. */
+export const usesInstrumentSwitch=(s:CalibrationSetup|undefined):boolean=>!!s&&INSTRUMENT_SWITCH.every(k=>s.chosen[2][k]);
 /** Files corrected with that calibration came with project format 11. */
 export const usesInstrument=(s:CalibrationSetup|undefined):boolean=>!!s&&INSTRUMENT in s.chosen[2];
 /** Places of the load, one for each port, from which a line method finds the impedance of its lines. */

@@ -339,16 +339,20 @@
       ],
       "basis": [
         "Marks 1997 DOI 10.1109/ARFTG.1997.327265 (relation between the terms of both directions)",
+        "Komatsu, US 7,474,975 B2 (the same relation as a check of a finished calibration)",
+        "Ferrero and Pisani 1992 DOI 10.1109/75.173410 (unknown reciprocal thru, used when the switch terms are given)",
+        "Scott 2005 DOI 10.1109/TMTT.2005.854225 (equal directions of a part as a check of a calibration)",
         "Weyl 1912 DOI 10.1007/BF01456804 (largest singular value under an error)",
         "Finding the adapter with them is derived by this program: docs/DERIVATIONS.md section 1"
       ],
       "evidence": [
         "tests/unit/instrument-adapter.test.cjs",
         "tests/reference/adapter_derivation.py",
-        "tests/reference/reference_adapter.py"
+        "tests/reference/reference_adapter.py",
+        "tests/reference/reference_adapter_nist.py"
       ],
-      "status": "own derivation, proved in exact numbers; recovers six known adapters from public raw measurements; unqualified",
-      "gap": "Not a published method. The adapter is taken to have no reflection and to be the same in both directions; both public sets come from the same authors; the layout of the state file is not published and was found on files of one model."
+      "status": "own derivation, proved in exact numbers; recovers six known adapters from public raw measurements; no wrong verdict on 420 files of ten NIST calibrations; unqualified",
+      "gap": "Not a published method. Without switch terms the adapter is taken to have no reflection; it is always taken to be the same in both directions; no uncertainty is given; the layout of the state file is not published and was found on files of one model."
     },
     {
       "family": "chart-and-curve",

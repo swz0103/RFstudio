@@ -91,6 +91,14 @@ def calibrated(e, m, taken):
     return dict(e, LF=f / taken / taken, TF=m[1][0] * (1 - e['SF'] * f) / taken, LR=r / taken / taken, TR=m[0][1] * (1 - e['SR'] * r) / taken)
 
 
+def correct(e, m):
+    """The other way round: the device that belongs to a reading."""
+    a, b, c, d = (m[0][0] - e['DF']) / e['RF'], m[1][0] / e['TF'], m[0][1] / e['TR'], (m[1][1] - e['DR']) / e['RR']
+    n = (1 + a * e['SF']) * (1 + d * e['SR']) - b * c * e['LF'] * e['LR']
+    return [[(a * (1 + d * e['SR']) - e['LF'] * b * c) / n, c * (1 + a * (e['SF'] - e['LR'])) / n],
+            [b * (1 + d * (e['SR'] - e['LF'])) / n, (d * (1 + a * e['SF']) - e['LR'] * b * c) / n]]
+
+
 def same(a, b, what):
     assert all(x == y for r, s in zip(a, b) for x, y in zip(r, s)) if isinstance(a, list) else a == b, what
 
@@ -134,6 +142,41 @@ for _ in range(rounds):
     shown = reading(x, y, gf, gr, device)
     right = dict(wrong, LF=wrong['LF'] / (t * t), TF=wrong['TF'] / t, LR=wrong['LR'] / (t * t), TR=wrong['TR'] / t)
     same(embed(right, device), shown, 'equation (12): the corrected terms give the reading')
+    # The switch terms, out of a calibration that is right.
+    for load, far, direct, track, g in (('LF', 'SR', 'DR', 'RR', gf), ('LR', 'SF', 'DF', 'RF', gr)):
+        z = (true[load] - true[far]) / true[track]
+        same(z / (1 + true[direct] * z), g, 'equation (1) solved for the switch terms')
+    # An adapter with reflections, for which the analyzer again put a thru of T0. Its terms hold the reading of the thru.
+    part = [[some(), T], [T, some()]]
+    m = reading(x, y, gf, gr, part)
+    wrong = calibrated(true, m, T0)
+    same(embed(wrong, [[q(0), T0], [T0, q(0)]]), m, 'the reading of the thru comes back from the wrong terms')
+    den = 1 - m[0][1] * m[1][0] * gf * gr
+    free = [[(m[0][0] - m[0][1] * m[1][0] * gf) / den, (m[0][1] - m[0][0] * m[0][1] * gr) / den],
+            [(m[1][0] - m[1][1] * m[1][0] * gf) / den, (m[1][1] - m[0][1] * m[1][0] * gr) / den]]
+    same(free, reading(x, y, q(0), q(0), part), 'equation (15): the reading without the switch terms')
+    # k² = ERF ERR has no root among the fractions. Only k² matters to what follows, so one of the two places gets all of it.
+    n = [[(free[0][0] - true['DF']) / true['RF'], free[0][1]], [free[1][0] / (true['RF'] * true['RR']), (free[1][1] - true['DR']) / true['RR']]]
+    i, j, k, l = 1 + n[0][0] * true['SF'], n[0][1] * true['SR'], n[1][0] * true['SF'], 1 + n[1][1] * true['SR']
+    det = i * l - j * k
+    found = [[(l * n[0][0] - j * n[1][0]) / det, (l * n[0][1] - j * n[1][1]) / det], [(i * n[1][0] - k * n[0][0]) / det, (i * n[1][1] - k * n[0][1]) / det]]
+    same([[found[0][0], found[1][1], found[0][1] * found[1][0]]], [[part[0][0], part[1][1], T * T]], 'equation (16): reflections and squared transmission')
+    for p, o, D, S, R, L, W, got in ((0, 1, 'DF', 'SF', 'RF', 'LF', 'TF', m[1][0]), (1, 0, 'DR', 'SR', 'RR', 'LR', 'TR', m[0][1])):
+        rho = (m[p][p] - true[D]) / (true[R] + true[S] * (m[p][p] - true[D]))
+        load = (rho - part[p][p]) / (T * T + part[o][o] * (rho - part[p][p]))
+        same(load, true[L], 'equation (17): load match')
+        inner = part[0][0] * part[1][1] - T * T
+        same(got * (1 - true[S] * part[p][p] - load * part[o][o] + true[S] * load * inner) / T, true[W], 'equation (17): transmission tracking')
+    # A part with equal directions, corrected with the terms that are wrong by equation (4): how far its directions come apart.
+    device[0][1] = device[1][0]
+    shown = reading(x, y, gf, gr, device)
+    u = t * t
+    wrong = dict(true, LF=true['LF'] * u, LR=true['LR'] * u, TF=true['TF'] * t, TR=true['TR'] * t)
+    seen = correct(wrong, shown)
+    same(correct(true, shown), device, 'the correction itself')
+    v, w = (shown[0][0] - true['DF']) / true['RF'], (shown[1][1] - true['DR']) / true['RR']
+    same(seen[1][0] / seen[0][1], (1 + w * (true['SR'] - u * true['LF'])) * (1 + v * (true['SF'] - true['LR']))
+         / ((1 + v * (true['SF'] - u * true['LR'])) * (1 + w * (true['SR'] - true['LF']))), 'equation (18): the directions come apart')
 
 # Equation (11), first order in the reflections of the adapter: the error left over has to fall with their square.
 worst = 0
@@ -162,4 +205,4 @@ for _ in range(rounds):
     big, small = miss(Fraction(1, 10 ** 4)), miss(Fraction(1, 10 ** 5))
     assert small < 1e-4 and .009 < small / big < .0111, (big, small)
     worst = max(worst, abs(small / big - .01))
-print(f'equations (1) to (7) and (12) hold exactly at {rounds} points; what is left of (11) falls with the square, within {worst:.1e} of 1/100')
+print(f'equations (1) to (7), (12) and (15) to (18) hold exactly at {rounds} points; what is left of (11) falls with the square, within {worst:.1e} of 1/100')

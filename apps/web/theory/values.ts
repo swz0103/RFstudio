@@ -5,7 +5,7 @@ import type {Job,Outcome} from '../../../packages/calibration/workflow';
 import {LIGHT} from '../../../packages/calibration/line-delay';
 import {lineOf,outcomeNetwork} from '../../../packages/calibration/workflow';
 import {frequenciesOf,permittivityOf,workedAdapter,workedFixture,workedLine,workedLines,workedOnePort,workedPart,workedReflects,workedSwitching,workedTwoPort,type Box} from '../../../packages/calibration/worked';
-import {add,div,magnitude,mul,scale,sub,type Complex} from '../../../packages/rf-core/complex';
+import {add,div,magnitude,mul,scale,sqrt,sub,type Complex} from '../../../packages/rf-core/complex';
 import type {InstrumentState} from '../../../packages/model/instrument';
 import type {NetworkView} from '../../../packages/model/network';
 import type {PadsFound} from '../cal/pads';
@@ -57,8 +57,8 @@ export function methodValues(id:ChapterId,job:Job,f:number):Shown{
 }
 /** What the calibration of the analyzer left out. */
 export function adapterValues(state:InstrumentState,q:{readonly check:AdapterCheck;readonly files:readonly {readonly name:string;readonly judged:{readonly fate:string}}[]},f:number):Shown{
- const w=workedAdapter(state,f),a=q.check.adapter,k=Array.from(state.freqHz).indexOf(w.hz),t={re:a.t[2*k],im:a.t[2*k+1]},none=!!a.odd||a.none,taken=none?0:q.files.filter(x=>x.judged.fate==='taken').length;
- return {hz:w.hz,band:[state.freqHz.at(0)!,state.freqHz.at(state.freqHz.length-1)!],rows:{},text:{tracks:polar(w.tracks),paths:polar(w.paths),square:polar(w.square),other:String(Number(w.other.toPrecision(2))),t:polar(t),delay:ps(a.seconds),loss:`${minus(a.lossDb.toFixed(2))} dB`,bend:a.bend<1.7e-4?'小於 0.01°':`${Number((a.bend*180/Math.PI).toPrecision(2))}°`,flip:`${(a.flip*180/Math.PI).toFixed(0)}°`,taken:`${taken} 個`,kept:`${q.files.length-taken} 個`}};
+ const w=workedAdapter(state,f),a=q.check.adapter,k=Array.from(state.freqHz).indexOf(w.hz),t={re:a.t[2*k],im:a.t[2*k+1]},none=!!a.odd||a.none,taken=none?0:q.files.filter(x=>x.judged.fate==='taken').length,own=sqrt(w.square),flat=own.re*t.re+own.im*t.im<0?scale(own,-1):own,ends=a.whole?.reflects.map(percent);
+ return {hz:w.hz,band:[state.freqHz.at(0)!,state.freqHz.at(state.freqHz.length-1)!],rows:{},text:{tracks:polar(w.tracks),paths:polar(w.paths),square:polar(w.square),other:String(Number(w.other.toPrecision(2))),t:polar(flat),r1:ends?.[0]??'不知道',r2:ends?.[1]??'不知道',ends:ends?'有':'沒有選',delay:ps(a.seconds),loss:`${minus(a.lossDb.toFixed(2))} dB`,bend:a.bend<1.7e-4?'小於 0.01°':`${Number((a.bend*180/Math.PI).toPrecision(2))}°`,flip:`${(a.flip*180/Math.PI).toFixed(0)}°`,taken:`${taken} 個`,kept:`${q.files.length-taken} 個`}};
 }
 /** The part between the ports, and its pads once they have been worked out. */
 export function partValues(outcome:Outcome,f:number,pads?:PadsFound):Shown{

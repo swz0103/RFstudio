@@ -6,7 +6,7 @@ import {validatePlots} from '../model/plot-validation';
 import {delayInNanoseconds} from '../model/delay-unit';
 export {validatePlots} from '../model/plot-validation';
 import {bookOf,parseDrawingBook,type DrawingBook} from '../rf-visio/book';
-import {linesFromFiles,parseCalibration,storedCalibration,usesInstrument,usesLineLoad,usesLoadOhms,usesReflectMatch,type CalibrationSetup} from '../model/calibration-setup';
+import {linesFromFiles,parseCalibration,storedCalibration,usesInstrument,usesInstrumentSwitch,usesLineLoad,usesLoadOhms,usesReflectMatch,type CalibrationSetup} from '../model/calibration-setup';
 import {parseTools,storedTools,usesOffsetLine,usesPortLoss,usesUncertainty,type ToolSettings} from '../model/tool-settings';
 import {JsonProjectSizeError,LIMITS,pack,unpack,validateMetadata,type Archive} from './archive';
 export function workspaceMetadata(sources:Source[],plots:Plot[],plotView?:PlotView,overviewColumns?:OverviewColumns,view:Archive['view']=null,diagram?:DrawingBook,calibration?:CalibrationSetup,settings?:ToolSettings){
@@ -15,7 +15,7 @@ export function workspaceMetadata(sources:Source[],plots:Plot[],plotView?:PlotVi
  const checked=validatePlots(plots,sources);
  const selection=validatePlotView(plotView,checked);
  const columns=validateOverviewColumns(overviewColumns);
- return {...(tools?{tools}:{}),...(cal?{calibration:cal}:{}),...(drawn?{diagram:drawn}:{}),...(columns===1?{}:{overviewColumns:columns}),...(selection===undefined?{}:{plotView:selection}),format:'RF Studio Project' as const,version:usesLoadOhms(cal)||usesOffsetLine(tools)||usesPortLoss(tools)||usesUncertainty(tools)?13:usesLineLoad(cal)||cal&&linesFromFiles(cal)?12:usesInstrument(cal)?11:usesReflectMatch(cal)?10:tools?9:usesLater(sources,checked)?8:cal?7:drawn?6:sources.some(s=>s.edits)||usesFigureExtras(checked)?5:hasEngineeringProjection(checked,view)?4:checked.some(p=>p.traces.some(t=>t.derivation))?3:2,plots:checked,operations:checked.flatMap(p=>p.traces.map(t=>({sourceId:t.sourceId,algorithm:t.derivation?'curve-math':'plot-view',version:t.derivation?1:2,parameters:{plotId:p.id,traceId:t.id,param:t.param,mode:t.mode,kind:p.kind,grid:p.grid,...(t.projectionVersion===2?{projectionVersion:'2'}:{}),...(t.derivation?{derivation:JSON.stringify(t.derivation)}:{})}})))};
+ return {...(tools?{tools}:{}),...(cal?{calibration:cal}:{}),...(drawn?{diagram:drawn}:{}),...(columns===1?{}:{overviewColumns:columns}),...(selection===undefined?{}:{plotView:selection}),format:'RF Studio Project' as const,version:usesLoadOhms(cal)||usesInstrumentSwitch(cal)||usesOffsetLine(tools)||usesPortLoss(tools)||usesUncertainty(tools)?13:usesLineLoad(cal)||cal&&linesFromFiles(cal)?12:usesInstrument(cal)?11:usesReflectMatch(cal)?10:tools?9:usesLater(sources,checked)?8:cal?7:drawn?6:sources.some(s=>s.edits)||usesFigureExtras(checked)?5:hasEngineeringProjection(checked,view)?4:checked.some(p=>p.traces.some(t=>t.derivation))?3:2,plots:checked,operations:checked.flatMap(p=>p.traces.map(t=>({sourceId:t.sourceId,algorithm:t.derivation?'curve-math':'plot-view',version:t.derivation?1:2,parameters:{plotId:p.id,traceId:t.id,param:t.param,mode:t.mode,kind:p.kind,grid:p.grid,...(t.projectionVersion===2?{projectionVersion:'2'}:{}),...(t.derivation?{derivation:JSON.stringify(t.derivation)}:{})}})))};
 }
 /** Forms of project this program reads. */
 export const VERSIONS:readonly number[]=[2,3,4,5,6,7,8,9,10,11,12,13];
@@ -36,7 +36,7 @@ export function projectDiagram(a:{version:number;diagram?:unknown}):DrawingBook|
 /** Calibration settings stored with format 7, refused by older programs for the same reason. */
 export function projectCalibration(a:{version:number;calibration?:unknown},sources:readonly Source[]):CalibrationSetup|undefined{
  if(a.calibration===undefined)return undefined;if(a.version<7)throw Error('校正設定需要專案格式 V7');
- const s=parseCalibration(a.calibration,new Set(sources.map(s=>s.id)));if(a.version<10&&usesReflectMatch(s))throw Error('LRM、LRRM 與焊墊的設定需要專案格式 V10');if(a.version<11&&usesInstrument(s))throw Error('儀器校正檔的設定需要專案格式 V11');if(a.version<12&&usesLineLoad(s))throw Error('由匹配算出線的阻抗需要專案格式 V12');if(a.version<12&&s?.autoLengths&&linesFromFiles(s))throw Error('從檔案算出線長需要專案格式 V12');if(a.version<13&&usesLoadOhms(s))throw Error('填匹配的直流電阻需要專案格式 V13');return s;
+ const s=parseCalibration(a.calibration,new Set(sources.map(s=>s.id)));if(a.version<10&&usesReflectMatch(s))throw Error('LRM、LRRM 與焊墊的設定需要專案格式 V10');if(a.version<11&&usesInstrument(s))throw Error('儀器校正檔的設定需要專案格式 V11');if(a.version<12&&usesLineLoad(s))throw Error('由匹配算出線的阻抗需要專案格式 V12');if(a.version<12&&s?.autoLengths&&linesFromFiles(s))throw Error('從檔案算出線長需要專案格式 V12');if(a.version<13&&usesLoadOhms(s))throw Error('填匹配的直流電阻需要專案格式 V13');if(a.version<13&&usesInstrumentSwitch(s))throw Error('儀器校正檔的切換項需要專案格式 V13');return s;
 }
 /** Settings of the analysis tools stored with format 9: without them an older program would judge by another specification. */
 export function projectTools(a:{version:number;tools?:unknown},sources:readonly Source[]):ToolSettings|undefined{

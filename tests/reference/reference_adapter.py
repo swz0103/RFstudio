@@ -6,7 +6,8 @@ those terms and nothing else. What it has to find is known from elsewhere.
 
 - Coax up to 40 GHz (Hatab et al., the files of SRM). The thru is an adapter with two female ends, and its S-parameters
   are traceable to METAS. Short, open and load have definitions of the same kind. The thru was measured several times:
-  the last sweep takes no part and is corrected as the device.
+  the last sweep takes no part and is corrected as the device. The set also has the switch terms of the analyzer: with
+  them the product finds the reflections of the adapter as well. That is compared with a calculation in NumPy of its own.
 - Circuit board up to 50 GHz (the microstrip files of the same work). Each line in turn takes the place of the thru.
   Its length in time is known from a multiline TRL of the other lines.
 
@@ -53,10 +54,12 @@ JS = r"""
 const { AdapterCheck, findAdapter } = require('./build/packages/calibration/adapter');
 const x = JSON.parse(require('node:fs').readFileSync(0, 'utf8')), fifty = { re: 50, im: 0 };
 process.stdout.write(JSON.stringify(x.map(q => {
-  const freqHz = Float64Array.from(q.f), state = { freqHz, terms: Float64Array.from(q.terms) }, { t, ...a } = findAdapter(state);
-  const judged = q.devices.map((d, i) => { const [j] = new AdapterCheck(state).judge([{ sourceId: 'd' + i, ports: 2, waveDef: 'power', z0: [fifty, fifty], freqHz, data: Float64Array.from(d), mask: new Uint8Array(4 * freqHz.length).fill(1) }], q.asked);
+  const at = k => ({ re: q.switches[2 * k], im: q.switches[2 * k + 1] }), switches = q.switches && q.f.map((_, k) => ({ forward: at(2 * k), reverse: at(2 * k + 1) }));
+  const freqHz = Float64Array.from(q.f), state = { freqHz, terms: Float64Array.from(q.terms) }, { t, whole, ...a } = findAdapter(state, switches);
+  const order = ['directivity', 'sourceMatch', 'reflectionTracking', 'loadMatch', 'transmissionTracking', 'isolation'];
+  const judged = q.devices.map((d, i) => { const [j] = new AdapterCheck(state, switches).judge([{ sourceId: 'd' + i, ports: 2, waveDef: 'power', z0: [fifty, fifty], freqHz, data: Float64Array.from(d), mask: new Uint8Array(4 * freqHz.length).fill(1) }], q.asked);
     return { fate: j.fate, before: j.before, after: j.after, data: Array.from(j.network.data) }; });
-  return { ...a, other: Math.min(a.other, 1e99), t: Array.from(t), judged };
+  return { ...a, other: Math.min(a.other, 1e99), t: Array.from(t), judged, ...(whole ? { reflects: whole.reflects, whole: whole.terms.flatMap(e => [e.forward, e.reverse].flatMap(d => order.flatMap(k => [d[k].re, d[k].im]))) } : {}) };
 })));
 """
 flat = lambda a: np.stack([np.real(a), np.imag(a)], -1).ravel().tolist()
@@ -109,6 +112,30 @@ def posed(cal, f, devices, asked=False):
     return dict(f=f.tolist(), terms=flat(rows), devices=[flat(cal.apply_cal(d).s) for d in devices], asked=asked)
 
 
+def whole_solution(f, terms, gf, gr):
+    """The twelve terms of a calibration that took its thru for flush, and the switch terms: what was in the thru, with its
+    reflections, and the terms as they should be. Equations (15) to (17) of docs/DERIVATIONS.md, apart from the program."""
+    D, S, R, LF, TF, _, D2, S2, R2, LR, TR, _ = terms.T
+    # Reading of a flush thru: the far load match is all that either port sees.
+    m11, m21, m22, m12 = D + R * LF / (1 - S * LF), TF / (1 - S * LF), D2 + R2 * LR / (1 - S2 * LR), TR / (1 - S2 * LR)
+    den = 1 - m12 * m21 * gf * gr
+    free = np.array([[m11 - m12 * m21 * gf, m12 * (1 - m11 * gr)], [m21 * (1 - m22 * gf), m22 - m12 * m21 * gr]]) / den
+    k = np.sqrt(R * R2)
+    n = np.moveaxis(np.array([[(free[0, 0] - D) / R, free[0, 1] / k], [free[1, 0] / k, (free[1, 1] - D2) / R2]]), 2, 0)
+    box = np.zeros_like(n)
+    box[:, 0, 0], box[:, 1, 1] = S, S2
+    a = np.linalg.solve(np.eye(2) + n @ box, n)
+    square = a[:, 0, 1] * a[:, 1, 0]
+    lines = [(np.unwrap(np.angle(square)) / 2 - np.pi * turns) for turns in range(-3, 4)]
+    phase = min(lines, key=lambda p: ((p - f * (p @ f) / (f @ f)) ** 2).sum())
+    t = np.sqrt(abs(square)) * np.exp(1j * phase)
+    new, inner = terms.copy(), a[:, 0, 0] * a[:, 1, 1] - square
+    new[:, 3], new[:, 9] = S2 + R2 * gf / (1 - D2 * gf), S + R * gr / (1 - D * gr)
+    new[:, 4] = m21 * (1 - S * a[:, 0, 0] - new[:, 3] * a[:, 1, 1] + S * new[:, 3] * inner) / t
+    new[:, 10] = m12 * (1 - S2 * a[:, 1, 1] - new[:, 9] * a[:, 0, 0] + S2 * new[:, 9] * inner) / t
+    return t, a[:, 0, 0], a[:, 1, 1], new
+
+
 def delay(f, t):
     """Of a transmission whose phase is unwrapped from the lowest frequency, as a line through 0 Hz."""
     p = np.unwrap(np.angle(t))
@@ -121,7 +148,10 @@ raw = {}
 for name in [n for n in files if n.endswith('.zip')]:
     with zipfile.ZipFile(BytesIO(files[name])) as z:
         assert sum(i.file_size for i in z.infolist()) <= 64 * 1024 * 1024
-        raw[name[:-4]] = [n for k, n in sorted(read_zipped_touchstones(z).items()) if name[:-4] + '_S_param' in k]
+        inside = sorted(read_zipped_touchstones(z).items())
+        raw[name[:-4]] = [n for k, n in inside if name[:-4] + '_S_param' in k]
+        if name == 'thru.zip':
+            raw['switch'] = [n for k, n in inside if 'switch' in k]  # S21: forward, S12: reverse
 defined = {k: touchstone(files[n], p) for k, n, p in (('thru', 'Thru(ff)_101504.s2p', 2), ('short', 'short(f)_101180.s1p', 1), ('open', 'open(f)_101165.s1p', 1), ('match', 'match(f)_101170.s1p', 1))}
 f = raw['thru'][0].f  # only frequencies that every file has: nothing is interpolated
 for n in [n for v in raw.values() for n in v] + list(defined.values()):
@@ -139,6 +169,9 @@ coax = {
     'forgotten': posed(calibrate(frequency, known, measured, thru, through(np.ones(len(f), complex))), f, [held], asked=True),
     'not forgotten': posed(calibrate(frequency, known, measured, thru, adapter), f, [held]),
 }
+switch = mean(raw['switch'])
+gf, gr = switch[:, 1, 0], switch[:, 0, 1]
+coax |= {k + ', with switch terms': dict(v, switches=flat(np.stack([gf, gr], 1))) for k, v in list(coax.items())}
 cases = [('coax, ' + k, v) for k, v in coax.items()]
 
 # Board.
@@ -168,7 +201,12 @@ for name, a in found.items():
     t = complex_of(a['t'])
     report[name] = dict(picoseconds=a['seconds'] * 1e12, none=a['none'], odd=a.get('odd'), apart=a['apart'], bend_degrees=np.degrees(a['bend']), flip_degrees=np.degrees(a['flip']),
                         load_match_of_other_solution=a['other'], per_reflection=a['reflect'])
-    if name == 'coax, forgotten':
+    if 'whole' in a:
+        mine, r1, r2, new = whole_solution(f, complex_of(coax[name[6:]]['terms']).reshape(-1, 12), gf, gr)
+        report[name].update(difference_of_t_from_numpy=float(abs(t - mine).max()), difference_of_terms_from_numpy=float(abs(complex_of(a['whole']).reshape(-1, 12) - new).max()),
+                            largest_reflections=a['reflects'], numpy_reflections=[float(abs(r1).max()), float(abs(r2).max())],
+                            error_of_reflections=float(max(abs(r1 - adapter[:, 0, 0]).max(), abs(r2 - adapter[:, 1, 1]).max())))
+    if name.startswith('coax, forgotten'):
         true = adapter[:, 1, 0]
         report[name].update(points=len(f), true_picoseconds=delay(f, true) * 1e12, largest_error_of_t=float(abs(t - true).max()), median_error_of_t=float(np.median(abs(t - true))),
                             reflection_of_adapter=float(abs(adapter[:, [0, 1], [0, 1]]).max()))
@@ -187,10 +225,18 @@ out.mkdir(parents=True, exist_ok=True)
 for name, a in report.items():
     assert a['odd'] is None and a['load_match_of_other_solution'] > 1, (name, a)
     assert a['flip_degrees'] > 50 * a['bend_degrees'], (name, a)
+    if 'largest_reflections' in a:
+        assert a['difference_of_t_from_numpy'] < 1e-12 and a['difference_of_terms_from_numpy'] < 1e-12, (name, a)
+        assert np.allclose(a['largest_reflections'], a['numpy_reflections'], rtol=0, atol=1e-12), (name, a)
     if 'largest_error_of_t' in a:
         assert not a['none'] and abs(a['picoseconds'] - a['true_picoseconds']) < .5, (name, a)
         assert a['largest_error_of_t'] < .03 and a['median_error_of_t'] < .01, (name, a)
 held, fine = report['coax, forgotten']['held_out_sweep'], report['coax, not forgotten']
 assert held['fate'] == 'taken' and held['largest_error'] < .03 and held['median_error'] < .01, held
+# With the switch terms the largest errors of the adapter and of the sweep that was held out have to be smaller.
+best = report['coax, forgotten, with switch terms']
+assert best['largest_error_of_t'] < .8 * report['coax, forgotten']['largest_error_of_t'] and best['held_out_sweep']['fate'] == 'taken', best
+assert best['held_out_sweep']['largest_error'] < .8 * held['largest_error'] and best['held_out_sweep']['median_error'] < .01, best
 # A calibration in which nothing was forgotten: what is found comes from its standards, and no file may be changed for it.
-assert abs(fine['picoseconds']) < .1 and fine['held_out_sweep']['fate'] == 'unclear' and fine['held_out_sweep']['largest_error'] < .005, fine
+for fine in (fine, report['coax, not forgotten, with switch terms']):
+    assert abs(fine['picoseconds']) < .1 and fine['held_out_sweep']['fate'] in ('unclear', 'right', 'free') and fine['held_out_sweep']['largest_error'] < .005, fine
