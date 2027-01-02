@@ -29,14 +29,14 @@ const pass = n => console.log('PASS', n);
   pass('five devices at once; the one with other frequencies is set aside and the rest are done');
 
   const zip = await take(() => button('全部輸出').click()), entries = zip.bytes.toString('latin1'); assert.equal(zip.name, '校正結果.zip');
-  await row('board2').click(); assert.equal(await heading(), '校正完成，9 點都正常'); const alone = await take(() => button('輸出 S2P').click()); assert.equal(alone.name, 'board2_校正.s2p'); assert.ok(entries.includes(alone.bytes.toString('latin1')), 'the file in the archive is the one written alone');
+  await row('board2').click(); assert.equal(await heading(), '校正完成，9 點都有結果'); const alone = await take(() => button('輸出 S2P').click()); assert.equal(alone.name, 'board2_校正.s2p'); assert.ok(entries.includes(alone.bytes.toString('latin1')), 'the file in the archive is the one written alone');
   const said = alone.bytes.toString('utf8'); assert.match(said, /^! 待測件：board2\.s2p$/m); assert.ok(said.includes(`! board2.s2p　${crypto.createHash('sha256').update(boards[1].buffer).digest('hex')}\n`)); assert.doesNotMatch(said, /board[1345]/, 'a device names its own file and not the others');
   { // Two devices are looked at in the same place; one without a result leads back to the page that says why.
     const back = button('回到放大前'), ticks = () => p.locator('.b-cal-result .b-canvas>svg text').allTextContents(); await button('放大').click(); await back.waitFor(); const near = await ticks(); await button('放大到整個視窗').click(); await row('board1').click(); await back.waitFor(); assert.deepEqual((await ticks()).filter(v => /^\d/.test(v)), near.filter(v => /^\d/.test(v)), 'the same frequencies');
     await row('board3').click(); assert.ok(await p.locator('.b-cal-result h1').isVisible()); assert.equal(await p.locator('[inert]').count(), 0); assert.equal(await button('放大到整個視窗').count(), 0);
   }
-  await row('board3').click(); assert.equal(await heading(), 'board3 沒有校正'); await shot('m_missing'); await button('只用相同的 5 點').click(); await p.waitForFunction(() => /^5 顆校正完成$/.test(document.querySelector('.b-cal-result h1').textContent), undefined, { timeout: 20000 }); assert.match(await row('board3').innerText(), /正常/);
-  await row('board1').click(); assert.equal(await heading(), '校正完成，9 點都正常', 'the others keep all their points');
+  await row('board3').click(); assert.equal(await heading(), 'board3 沒有校正'); await shot('m_missing'); await button('只用相同的 5 點').click(); await p.waitForFunction(() => /^5 顆校正完成$/.test(document.querySelector('.b-cal-result h1').textContent), undefined, { timeout: 20000 }); assert.match(await row('board3').innerText(), /都有結果/);
+  await row('board1').click(); assert.equal(await heading(), '校正完成，9 點都有結果', 'the others keep all their points');
   pass('one archive, each file named after its device; the shared points are used only for the device that needs it');
 
   const saved = (await take(() => p.keyboard.press('Control+s'))).bytes; await p.goto(url); await p.locator('#bench').waitFor(); await p.locator('#project').setInputFiles({ name: 'a.rfproject', mimeType: 'application/octet-stream', buffer: saved }); await p.waitForFunction(() => /已開啟/.test(document.querySelector('#status').textContent)); await go('校正'); await solved();

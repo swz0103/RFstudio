@@ -78,7 +78,7 @@ test('the result says which line of the job it was and where, whatever the order
   // by chance, as they do from one contact to the next.
   const order = [0, 3, 1, 4, 2], lines = bad => order.map(k => ({ lengthM: LENGTHS[k], picks: [take('l' + k + bad, at((f, i) => box(across(bad && k === 3 && i >= 50 ? 4 : chance(), line(LENGTHS[k], f)))))] }));
   const job = { method: 'mtrl', dut: take('dut', at(() => box(dut))), lines: lines(true), reflect: [[one('m', 0), one('n', 1)]], reflectKind: 'short', plane: 'thru-midpoint' }, o = await runCalibration(job), error = q => Math.max(...q.rows.map(r => far(r.s, dut)));
-  assert.deepEqual(o.light, [{ line: 1, from: hz[50], to: hz[99] }]); assert.ok(o.rows.every(r => 's' in r && !r.suspect)); assert.ok(error(o) < .01, String(error(o)));
+  assert.deepEqual(o.light, [{ line: 1, from: hz[50], to: hz[99] }]); assert.ok(o.rows.every(r => 's' in r)); assert.ok(error(o) < .01, String(error(o)));
   // The line is not taken to be longer for it.
   o.lengths.forEach((l, i) => assert.ok(Math.abs(l - LENGTHS[order[i]]) < 5e-5, String(l - LENGTHS[order[i]])));
   const good = await runCalibration({ ...job, lines: lines(false) }); assert.deepEqual(good.light, []); assert.ok(error(good) < .01);

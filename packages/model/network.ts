@@ -15,7 +15,7 @@ export interface NetworkView {
  readonly waveDef:'power';
  readonly mask:NumericVector;
  readonly sourceId:string;
- /** Per frequency, when a calibration said so: FINE, WEAK (larger error) or DOUBTFUL (the standards disagree). */
+ /** Per frequency, when a calibration said so: FINE, WEAK (larger error) or DOUBTFUL (one-port pads that magnify the errors too much; files of older versions: the standards disagree). */
  readonly quality?:NumericVector|undefined;
  /** Stretches [from, to] in Hz where the calibration had no result; those frequencies are not in the file. */
  readonly gaps?:readonly (readonly [number,number])[]|undefined;

@@ -72,12 +72,15 @@
         "Rollett DOI 10.1109/TCT.1962.1086854",
         "Edwards/Sinsky DOI 10.1109/22.179894 (mu alone decides; used multiplied out)",
         "Colangeli et al. DOI 10.1109/LMWC.2022.3166280 (largest mismatch that both ports may have)",
-        "Higham 2002 lemma 3.1 (rounding error at the border)"
+        "Higham 2002 lemma 3.1 (rounding error at the border)",
+        "Forsythe/Henrici 1960 DOI 10.1090/S0002-9947-1960-0109825-2 (cyclic Jacobi for the largest singular value of more than two ports)"
       ],
       "evidence": [
         "measured-active-analysis.json",
         "tests/unit/rf-analysis.test.cjs",
-        "tests/reference/reference_amplifier.py"
+        "tests/reference/reference_amplifier.py",
+        "tests/unit/chosen-values.test.cjs",
+        "tests/reference/reference_chosen_values.py"
       ],
       "status": "verdict, radius and power ratio equal a search over the terminations of a measured transistor; MAG equals the makers' column within 0.02 dB",
       "gap": "Loaded gain computed from measured S; no independent loaded physical gain or out-of-band stability."
@@ -168,7 +171,8 @@
       "evidence": [
         "unknown-thru.json",
         "tests/unit/phase-sign.test.cjs",
-        "tests/reference/reference_switch_sources.py"
+        "tests/reference/reference_switch_sources.py",
+        "tests/unit/chosen-values.test.cjs"
       ],
       "status": "numerical agreement on measured boards",
       "gap": "scikit-rf is compared with ideal definitions and zero switch terms. Where nobody measured the switch terms they come from another calibration of the analyzer or from a thru taken for one without reflections: on ten calibrations of NIST mds2-2808 and on coax up to 40 GHz the error is then at most 1.2 and 1.7 times that with measured files (medians). The reflection of the thru stays in the result."
@@ -291,7 +295,8 @@
         "tests/unit/reflect-match.test.cjs",
         "tests/reference/two_loads.py",
         "tests/reference/reference_lrm.py",
-        "tests/reference/reference_load_value.py"
+        "tests/reference/reference_load_value.py",
+        "tests/unit/chosen-values.test.cjs"
       ],
       "status": "partial: LRM agrees with scikit-rf on raw 40 GHz coaxial measurements, LRM and LRRM with a solution of their own in NumPy (chain matrices, singular vectors) there and on a circuit board up to 50 GHz; held-out mismatch, offset short and open against the definitions of their manufacturer; loads that differ agree with an eigenvalue solution for the eight error terms; with one more line the loads agree with a separate least squares and the device with multiline TRL from the other lines within 0.10 (LRRM) and 0.18 (LRM) up to 50 GHz",
       "gap": "No traceable two-port device. Losses of the short (LRM) or of the open (LRRM) are taken for an inductance of the load. Without one more line one inductance stands for all frequencies, which a soldered resistor does not keep up: on the circuit board LRM and LRRM then leave multiline TRL by up to 0.8 at 50 GHz. A line that is too short makes LRRM worse. With loads that are more than twice apart the steps of LRRM do not always settle."
@@ -449,14 +454,17 @@
         "IEEE 370-2020 2x-thru without impedance correction, and its passivity figure, as implemented by scikit-rf; the value at 0 Hz as well: nine points, 3 ns, filter of IEEE Std 802.3-2022 DOI 10.1109/IEEESTD.2022.9844436, eq. 93A-20",
         "Chou/Kuo/Lin/Wang DOI 10.1109/TEMC.2024.3393435 (the band goes on upwards before the cut)",
         "Yoon et al. DOI 10.1109/TEMC.2014.2379627 (growth of the error at the inner side)",
-        "Rother/Maier/Wojnowski/Issakov DOI 10.1109/ARFTG56062.2023.10148885 (conversion up to which modes may be split one by one)"
+        "Rother/Maier/Wojnowski/Issakov DOI 10.1109/ARFTG56062.2023.10148885 (conversion up to which modes may be split one by one)",
+        "Morales/Agili/Meklachi 2021 DOI 10.1109/TIM.2020.3022440, abstract (coarse frequency steps make time responses overlap); the limit step times delay < 1/4 is derived in docs/DERIVATIONS.md, section 7"
       ],
       "evidence": [
         "tests/unit/fixture-split.test.cjs",
-        "tests/reference/reference_ieee370.py"
+        "tests/reference/reference_ieee370.py",
+        "tests/unit/chosen-values.test.cjs",
+        "tests/reference/reference_chosen_values.py"
       ],
       "status": "numerical agreement with scikit-rf on synthetic fixtures and one public board, both fed with the extended band; at the top of a shortened band 12 to 26 times closer to the whole measured band",
-      "gap": "No impedance correction, no conversion between the modes, and no check with the IEEE plug-and-play kit."
+      "gap": "No impedance correction, no conversion between the modes, and no check with the IEEE plug-and-play kit. A board longer than one over the frequency step looks like a short one and cannot be told."
     },
     {
       "family": "error-range",
@@ -553,10 +561,12 @@
         "tests/fixtures/multiport-skrf/four-port.json",
         "tests/unit/mixed-thru.test.cjs",
         "tests/reference/reference_mixed_thru.py",
-        "tests/reference/reference_pair_join.py"
+        "tests/reference/reference_pair_join.py",
+        "tests/unit/chosen-values.test.cjs",
+        "tests/reference/reference_chosen_values.py"
       ],
       "status": "partial: four-port agreement with scikit-rf on simulated data, also with known and unknown thrus mixed; one held-out measured PCB line; line delays within 0.15 mm of the nominal lengths of four measured lines",
-      "gap": "No public raw readings of a four-port analyzer exist: the mixed jobs use the measured error boxes of two coaxial ports twice, and the analyzer and its errors are simulated. No measured four-port calibration, independent physical holdout or uncertainty; permittivity and delay from line phase assume low dispersion; file assignment by name is a suggestion."
+      "gap": "No public raw readings of a four-port analyzer exist: the mixed jobs use the measured error boxes of two coaxial ports twice, and the analyzer and its errors are simulated. No measured four-port calibration, independent physical holdout or uncertainty; permittivity and delay from line phase assume low dispersion; file assignment by name is a suggestion. The misfit of the standards of a line method is reported, not judged: no published limit tells a right calibration from a wrong one."
     },
     {
       "family": "calibration-worked-out",

@@ -64,7 +64,7 @@ const resistor = { ports: [0], network: { ...net([]), ports: 1, z0: [fifty], dat
     const given = j.lines ? { method: j.lines.length > 2 ? 'mtrl' : 'trl', dut, lines: j.lines.map(k => ({ lengthM: x.lengths[k], picks: [two('line' + k)] })), reflect: [ends('open')], reflectKind: 'open', plane: 'thru-midpoint', load, loadOhms }
       : { method: j.method, dut, thru: two('line0'), measured: { short: ends('short'), open: ends('open'), load }, loadOhms, ...(j.line ? { line: two('line' + j.line) } : {}), ...(j.plain ? { value: [resistor, resistor] } : {}) };
     const o = await runCalibration(j.to ? upTo(given, j.to) : given);
-    out.push({ load: o.load, line: o.line, lengths: o.lengths, weights: o.rows.map(r => r.weights), lost: o.lineLost, rows: o.rows.map(r => r.s ? { s: r.s.flat().flatMap(z => [z.re, z.im]), fine: !r.weak && !r.suspect } : null) });
+    out.push({ load: o.load, line: o.line, lengths: o.lengths, weights: o.rows.map(r => r.weights), lost: o.lineLost, rows: o.rows.map(r => r.s ? { s: r.s.flat().flatMap(z => [z.re, z.im]), fine: !r.weak } : null) });
   }
   process.stdout.write(JSON.stringify(out));
 })();

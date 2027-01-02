@@ -62,19 +62,16 @@ export function* connectionRows(mode:Operation,nets:readonly NetworkView[]):Gene
 
 export interface EqualFixtureInput{
  readonly thru:NetworkView;readonly measured?:NetworkView;
- readonly symmetryTolerance:number;readonly maxTotalDelayPs:number;
+ readonly symmetryTolerance:number;
  readonly model:'identical-oriented-halves';
 }
 export type EqualFixtureRow=ConnectionRow&{fixture?:ComplexMatrix;splitResidual?:number;symmetry?:number;reciprocity?:number;phaseAlignment?:number};
 export function* equalFixtureRows(input:EqualFixtureInput):Generator<EqualFixtureRow>{
- const {thru,measured,symmetryTolerance,maxTotalDelayPs}=input;
- if(input.model!=='identical-oriented-halves'||!Number.isFinite(symmetryTolerance)||symmetryTolerance<=0||symmetryTolerance>=1||!Number.isFinite(maxTotalDelayPs)||maxTotalDelayPs<=0)throw Error('Explicit model, tolerance and maximum total delay required');
+ const {thru,measured,symmetryTolerance}=input;
+ if(input.model!=='identical-oriented-halves'||!Number.isFinite(symmetryTolerance)||symmetryTolerance<=0||symmetryTolerance>=1)throw Error('Explicit model and tolerance required');
  if(thru.ports!==2)throw Error('Equal-half model requires a two-port network');
  const {count}=checkConnectionInputs('cascade',[thru,measured??thru]);
  if(measured&&(!measured.sourceId||measured.sourceId===thru.sourceId))throw Error('Independent fixture-DUT-fixture source required');
- const phaseBound=2*Math.PI*maxTotalDelayPs*1e-12;
- if(thru.freqHz.at(0)!*phaseBound>=Math.PI/2)throw Error('First frequency too high for anchored half-phase branch');
- for(let i=1;i<count;i++)if((thru.freqHz.at(i)!-thru.freqHz.at(i-1)!)*phaseBound>=Math.PI/2)throw Error('Frequency interval too large for attested delay bound');
  let phase=0,previous=0,branchValid=true;
  for(let index=0;index<count;index++){
   const frequencyHz=thru.freqHz.at(index)!;

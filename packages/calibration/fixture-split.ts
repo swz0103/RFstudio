@@ -13,7 +13,11 @@ import {largestPower,passivityLoss,passivityPercent} from '../rf-core/passivity'
  * The sign of the square root is followed from point to point as scikit-rf does (BSD-3-Clause, notice in
  * apps/web/assets/SCIKIT-RF-LICENSE.txt and inside the product). A fixture that differs between
  * the thru board and the board of the device is not corrected. */
-export interface SplitFixture{readonly left:ComplexMatrix[];readonly right:ComplexMatrix[];/** Impedance at the cut. */readonly ohms:number;readonly delaySeconds:number;/** The thru was brought to evenly spaced frequencies to find the halves. */readonly resampled:boolean;
+export interface SplitFixture{readonly left:ComplexMatrix[];readonly right:ComplexMatrix[];/** Impedance at the cut. */readonly ohms:number;readonly delaySeconds:number;
+ /** Widest step of the file times the delay. Values at a step h repeat in time after 1/h, and half of that lies before time zero, so an echo of the far side,
+  * which comes at twice the delay, is taken for one of the near side from 1/4 on (docs/DERIVATIONS.md, section 8). The step that an interconnect needs is
+  * that of the sampling theorem: A. Morales, S. Agili and T. Meklachi, IEEE Trans. Instrum. Meas. 70, 2021, 10.1109/TIM.2020.3022440. */readonly crowding:number;
+ /** The thru was brought to evenly spaced frequencies to find the halves. */readonly resampled:boolean;
  /** For each frequency how much the halves count against passivity, IEEE 370; from one on they say nothing about the device. */readonly losses:Float64Array;readonly quality:SplitQuality}
 /** What the thru board tells about the split of itself (C. Yoon et al., IEEE Trans. Electromagn. Compat. 57(4), 836-846, 2015,
  * 10.1109/TEMC.2014.2379627): an error of a half's outer reflection comes back 1/|S21| times as large in its inner one, equation 20, and
@@ -26,6 +30,9 @@ export interface SplitQuality{
 /** Most evenly spaced points that uneven frequencies are brought to, and the fewest that are cut. Both are our own choice, with what was
  * tried in docs/DERIVATIONS.md, section 6. */
 const MOST=10000,FEWEST=16,one:Complex={re:1,im:0};
+/** Above this part of the time between repeats the delay of the board is too long for the step of the sweep: `crowding` below. The two sides run into each other
+ * from 1/4 on; echoes are not that sharp, so this is a little less. Own choice, with what was tried in docs/DERIVATIONS.md, section 6. */
+export const CROWDED=1/5;
 type Line={readonly re:Float64Array;readonly im:Float64Array};
 const resample=(l:Line,from:ArrayLike<number>,to:Float64Array):Line=>{const a=spline(from,l.re),b=spline(from,l.im);return {re:to.map(a),im:to.map(b)}};
 /** Value at 0 Hz of a response known from its first nine points, which is real. Nine are what the reference code of IEEE 370 takes, in the
@@ -51,7 +58,7 @@ export function splitFixture(freqHz:ArrayLike<number>,thru:readonly ComplexMatri
  const wide=Float64Array.from({length:n},(_,i)=>i<m?f[i]:f[m-1]+(i-m+1)*(f[1]-f[0]));
  const pick=(i:number,j:number):Line=>{const l={re:own.map((_,k)=>thru[k+dc][i][j].re),im:own.map((_,k)=>thru[k+dc][i][j].im)};return extended(even?l:resample(l,own,f),predictorOrder(m,8),0,m)},line=(m:readonly ComplexMatrix[],i:number,j:number):Line=>({re:Float64Array.from(m,s=>s[i][j].re),im:Float64Array.from(m,s=>s[i][j].im)}),c=(l:Line,k:number):Complex=>({re:l.re[k],im:l.im[k]});
  const [s11,s12,s21,s22]=[pick(0,0),pick(0,1),pick(1,0),pick(1,1)],through=inTime(s21,atZero(s21,wide));let cut=0;for(let i=1;i<2*n;i++)if(through[i]>through[cut])cut=i;
- if(cut<=n+1||cut>=2*n-1)throw Error('直通板太短，或頻率不夠高，看不出中間在哪裡');
+ if(cut<=n+1||cut>=2*n-1)throw Error('直通板太短、頻率不夠高，或頻率間隔太大，看不出中間在哪裡');
  const echo=inTime(s11,quietZero(s11,wide));let sum=0;const ohmsAt:number[]=[];for(let i=0;i<=cut;i++){sum+=echo[i];if(i>=cut-1)ohmsAt.push(-z0*(sum+1)/(sum-1))}const ohms=(ohmsAt[0]+ohmsAt[1])/2;
  if(!(ohms>0)||!Number.isFinite(ohms))throw Error('直通板中間的阻抗算不出來');
  const local=Array.from(wide,(_,k)=>renormalizeRealScattering([[c(s11,k),c(s12,k)],[c(s21,k),c(s22,k)]],z0,ohms).value);
@@ -63,7 +70,8 @@ export function splitFixture(freqHz:ArrayLike<number>,thru:readonly ComplexMatri
  const home=(m:ComplexMatrix)=>renormalizeRealScattering(m,ohms,z0).value,rows=Array.from(freqHz as ArrayLike<number>,(_,k)=>k);
  const left=rows.map(k=>home([[c(E1,k),c(T1,k)],[c(T1,k),c(G1,k)]])),right=rows.map(k=>home([[c(G2,k),c(T2,k)],[c(T2,k),c(E2,k)]])),[a,b]=[left,right].map(h=>Float64Array.from(h,s=>passivityLoss(largestPower(s))));
  const size=(v:Complex)=>Math.hypot(v.re,v.im),quality:SplitQuality={passive:Math.min(passivityPercent(a),passivityPercent(b)),growth:thru.reduce((m,s)=>Math.max(m,1/size(s[1][0])),0),loud:rows.filter(k=>Math.max(size(thru[k][0][0]),size(thru[k][1][1]))>=size(thru[k][1][0])).map(k=>freqHz[k])};
- return {left,right,ohms,delaySeconds:(cut-n)/(2*n*(f[1]-f[0])),resampled:!even,losses:a.map((v,k)=>Math.max(v,b[k])),quality};
+ const delaySeconds=(cut-n)/(2*n*(f[1]-f[0]));
+ return {left,right,ohms,delaySeconds,crowding:delaySeconds*own.reduce((w,q,i)=>Math.max(w,q-(i?own[i-1]:0)),0),resampled:!even,losses:a.map((v,k)=>Math.max(v,b[k])),quality};
 }
 /** Differential fixture with lines 1-3 and 2-4: both modes are split on their own, conversion between them is left out. That holds while
  * the conversion stays below −30 dB (M. Maier et al., SiRF 2022, 10.1109/SIRF53094.2022.9720038; M. Rother et al., ARFTG 2023,
@@ -73,6 +81,6 @@ export function splitFixturePair(freqHz:ArrayLike<number>,thru:readonly ComplexM
  const mode=(sign:number)=>thru.map(s=>[0,2].map(i=>[0,2].map(j=>scale(add(add(s[i][j],s[i+1][j+1]),scale(add(s[i][j+1],s[i+1][j]),sign)),.5)))),odd=splitFixture(freqHz,mode(-1),z0),even=splitFixture(freqHz,mode(1),z0);
  const join=(o:readonly ComplexMatrix[],e:readonly ComplexMatrix[]):ComplexMatrix[]=>o.map((d,k)=>Array.from({length:4},(_,i)=>Array.from({length:4},(_,j)=>{const a=d[i>>1][j>>1],b=e[k][i>>1][j>>1];return scale((i&1)===(j&1)?add(b,a):sub(b,a),.5)})));
  const mixed=thru.reduce((m,s)=>Math.max(m,...[0,2].flatMap(i=>[0,2].flatMap(j=>{const a=sub(s[i][j],s[i+1][j+1]),b=sub(s[i][j+1],s[i+1][j]);return [add(a,b),sub(a,b)].map(v=>Math.hypot(v.re,v.im)/2)}))),0),p=odd.quality,q=even.quality;
- return {...odd,left:join(odd.left,even.left),right:join(odd.right,even.right),resampled:odd.resampled||even.resampled,common:even,losses:odd.losses.map((v,k)=>Math.max(v,even.losses[k])),
+ return {...odd,crowding:Math.max(odd.crowding,even.crowding),left:join(odd.left,even.left),right:join(odd.right,even.right),resampled:odd.resampled||even.resampled,common:even,losses:odd.losses.map((v,k)=>Math.max(v,even.losses[k])),
   quality:{passive:Math.min(p.passive,q.passive),growth:Math.max(p.growth,q.growth),loud:[...new Set([...p.loud,...q.loud])].sort((a,b)=>a-b),conversion:mixed}};
 }

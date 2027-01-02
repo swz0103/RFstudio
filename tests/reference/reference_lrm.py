@@ -49,7 +49,7 @@ const both = v => v.map(r => pick(1, r));
   for (const dut of x.duts) {
     const o = await runCalibration({ method: x.method, dut: pick(2, dut), thru: pick(2, x.thru), switches: both(x.switches),
       measured: { short: both(x.short), open: both(x.open), load: both(x.load) }, loadOhms: x.ohms, ...(x.known ? { value: both(x.known) } : {}) });
-    out.push({ load: o.load, rows: o.rows.map(r => r.s ? { s: r.s.flat().flatMap(z => [z.re, z.im]), fine: !r.weak && !r.suspect } : null) });
+    out.push({ load: o.load, rows: o.rows.map(r => r.s ? { s: r.s.flat().flatMap(z => [z.re, z.im]), fine: !r.weak } : null) });
   }
   process.stdout.write(JSON.stringify(out));
 })();

@@ -34,7 +34,7 @@ export function exchange(pairs:readonly (readonly [Complex,Quotient])[]):Relatio
  const rows=pairs.map(([p,[n,m]])=>{const v=[mul(p,n),add(mul(p,m),n),m],s=1/Math.hypot(...v.map(magnitude));return v.map(z=>scale(z,s))});
  const size=(v:readonly Complex[])=>Math.hypot(...v.map(magnitude)),unit=(v:readonly Complex[])=>{const s=size(v);return v.map(z=>scale(z,1/s))};
  const cross=(e:readonly Complex[],f:readonly Complex[])=>[[1,2],[2,0],[0,1]].map(([i,j])=>sub(mul(e[i],f[j]),mul(e[j],f[i]))),answers=rows.flatMap((e,i)=>rows.slice(i+1).map(f=>cross(e,f)));
- const best=answers.reduce((a,b)=>size(b)>size(a)?b:a);if(!(size(best)>1e-9))throw Error(ALIKE);let x=unit(best);
+ const best=answers.reduce((a,b)=>size(b)>size(a)?b:a);if(!(size(best)>1e-6))throw Error(ALIKE);let x=unit(best);
  // Each step brings it closer by the same factor, until only rounding is left.
  if(answers.length>1)for(let k=0,last=Infinity;k<200;k++){
   const next=unit(answers.reduce<Complex[]>((t,v)=>{const a=v.reduce((n,z,i)=>add(n,mul(conjugate(z),x[i])),zero);return t.map((z,i)=>add(z,mul(a,v[i])))},[zero,zero,zero]));

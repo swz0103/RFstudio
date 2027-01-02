@@ -35,7 +35,7 @@ const pass = n => console.log('PASS', n);
   await open([...singles, s1p('part_p1.s1p', truth[0], 0), s1p('part_p2.s1p', truth[1], 1)]);
   assert.deepEqual(await places(), { short0: 'short_p1', short1: 'short_p2', open0: 'open_p1', open1: 'open_p2', load0: 'load_p1', load1: 'load_p2', dut: 'part_p1', dut1: 'part_p2' }); assert.equal(await heading(), '8 個檔案都對上了');
   await button('開始校正').click(); await list.first().waitFor(); assert.equal(await heading(), '校正完成，2 個結果'); assert.deepEqual(await names(), ['part_p1 埠 1', 'part_p2 埠 2']);
-  for (const [k, s] of [[1, 'S11'], [2, 'S22']]) { await list.nth(k).click(); assert.match(await heading(), /21 點都正常/); assert.equal(await p.locator('.b-result-params .b-param').innerText(), s); const out = await take(() => button('輸出 S1P').click()), text = out.bytes.toString('utf8'); right(text, k - 1); assert.equal(out.name, `part_p${k} 埠 ${k}_校正.s1p`); assert.match(text, new RegExp(`^! 待測件 埠 ${k}：part_p${k}\\.s1p$`, 'm')); assert.doesNotMatch(text, new RegExp(`_p${3 - k}\\.s1p`), 'only the files of this port'); }
+  for (const [k, s] of [[1, 'S11'], [2, 'S22']]) { await list.nth(k).click(); assert.match(await heading(), /21 點都有結果/); assert.equal(await p.locator('.b-result-params .b-param').innerText(), s); const out = await take(() => button('輸出 S1P').click()), text = out.bytes.toString('utf8'); right(text, k - 1); assert.equal(out.name, `part_p${k} 埠 ${k}_校正.s1p`); assert.match(text, new RegExp(`^! 待測件 埠 ${k}：part_p${k}\\.s1p$`, 'm')); assert.doesNotMatch(text, new RegExp(`_p${3 - k}\\.s1p`), 'only the files of this port'); }
   pass('two S1P files for each standard: both ports are corrected, each with its own errors');
 
   // One S2P for both; saved and opened again.
@@ -70,7 +70,7 @@ const pass = n => console.log('PASS', n);
   const first = singles.filter(f => /_p1/.test(f.name)).map(f => ({ ...f, name: f.name.replace('_p1', '') }));
   await open([...first, s1p('part.s1p', truth[0], 0)]); assert.equal(await heading(), '4 個檔案都對上了'); assert.equal((await places()).short1, '選檔案'); assert.doesNotMatch(await note(), /埠 2/);
   await p.locator('#file').setInputFiles(singles.filter(f => f.name === 'short_p2.s1p')); await imported(); assert.equal(await place('short1'), 'short_p2'); assert.equal(await note(), '埠 2 還差 3 個檔案，先只算埠 1');
-  await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor(); assert.equal(await heading(), '校正完成，21 點都正常'); assert.equal(await list.count(), 0); const alone = await take(() => button('輸出 S1P').click()); assert.equal(alone.name, 'part_校正.s1p'); right(alone.bytes.toString('utf8'), 0);
+  await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor(); assert.equal(await heading(), '校正完成，21 點都有結果'); assert.equal(await list.count(), 0); const alone = await take(() => button('輸出 S1P').click()); assert.equal(alone.name, 'part_校正.s1p'); right(alone.bytes.toString('utf8'), 0);
   pass('one port alone works as before');
 
   // Several devices: a two-port file gives both ports, a one-port file goes where its name says.

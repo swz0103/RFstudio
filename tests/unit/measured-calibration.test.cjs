@@ -8,7 +8,7 @@ const read=f=>parseTouchstone(path.basename(f),fs.readFileSync(path.join(root,f)
 const median=v=>[...v].sort((a,b)=>a-b)[v.length>>1],abs=z=>Math.hypot(z.re,z.im),ok=rows=>rows.filter(q=>q.status==='ok');
 const pcb=n=>read('pcb-sma-multiline/'+n),board=n=>read('pcb-15mm-trl/'+n);
 const planes={reflectPlane:'thru-midpoint',outputPlane:'thru-midpoint',isolation:'explicit-zero-assumption'};
-const report={kind:'measured-qr',standardTolerance:.1,excess:'report'};
+const report={kind:'measured-qr'};
 const pcbTrl=(dut,solver)=>{const reflect=pcb('short_0_0mm.s2p');return {...planes,thru:pcb('line_0_0mm.s2p'),line:pcb('line_2_5mm.s2p'),reflectInput:'paired-s2p',reflect1:reflect,reflect2:reflect,dut:pcb(dut),
  thruLengthM:0,lineLengthM:2.5e-3,phaseVelocity:1.6e8,expectedReflectPhaseRad:Math.PI,switchTerms:{kind:'measured',forward:pcb('Gamma_21.s1p'),reverse:pcb('Gamma_12.s1p')},solver};};
 const boardTrl=solver=>({...planes,thru:board('thru.s2p'),line:board('line_15mm.s2p'),reflectInput:'separate-s1p',reflect1:board('open_A.s1p'),reflect2:board('open_B.s1p'),dut:board('line_15mm.s2p'),
@@ -30,11 +30,11 @@ test('single-line TRL on a second PCB with separate open standards',()=>{
  const rows=[...calibrateTrlSweep(boardTrl(report))];assert.equal(rows.length,696);assert.ok(ok(rows).length>=447,String(ok(rows).length));
 });
 test('a large standard residual is reported, not refused',()=>{
- const tight={...report,standardTolerance:1e-4},rows=[...calibrateTrlSweep(pcbTrl('step_line.s2p',tight))],loose=[...calibrateTrlSweep(pcbTrl('step_line.s2p',report))];
- assert.equal(ok(rows).length,ok(loose).length);assert.deepEqual(rows.map(q=>q.value?.calibrated),loose.map(q=>q.value?.calibrated));
+ const rows=[...calibrateTrlSweep(pcbTrl('step_line.s2p',report))];
  const over=ok(rows).filter(q=>q.value.standardFitResidual>1e-4);assert.ok(over.length>0);
  const refused=[...calibrateTrlSweep(pcbTrl('step_line.s2p',{kind:'measured-qr',standardTolerance:1e-4}))];
- assert.equal(ok(refused).length,ok(rows).length-over.length);
+ assert.equal(ok(refused).length,ok(rows).length-over.length);for(const q of ok(refused))assert.deepEqual(q.value.calibrated,rows[q.index].value.calibrated);
+ for(const bad of [0,1,-1,NaN])assert.throws(()=>[...calibrateTrlSweep(pcbTrl('step_line.s2p',{kind:'measured-qr',standardTolerance:bad}))],/tolerance/);
 });
 test('multiline TRL: held-out 50 mm PCB line is matched and nearly lossless in trend',()=>{
  const short=pcb('short_0_0mm.s2p'),one=(n,k)=>({...n,ports:1,sourceId:n.sourceId+'p'+k,z0:[n.z0[0]],mask:new Uint8Array(n.freqHz.length).fill(1),data:Float64Array.from({length:2*n.freqHz.length},(_,i)=>n.data[8*(i>>1)+6*k+i%2])});

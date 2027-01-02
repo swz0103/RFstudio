@@ -113,7 +113,7 @@ export function prepareFiniteThruTrl(input:Omit<FiniteThruInput,'dut'>){
  * Estimate line/reflect from actual eigenvectors, then fit the seven
  * identifiable linear-fractional error parameters by complex QR. No
  * determinant projection, normal equations, or silent relaxation of strict TRL.
- * Caller must set a standard-fit tolerance BEFORE seeing the independent DUT.
+ * A caller that wants to refuse by the misfit sets a tolerance before seeing the independent DUT.
  */
 export interface MeasuredTrlResult extends UnknownReflectTrlResult{
  readonly standardFitResidual:number;readonly determinantResidual:number;readonly reflectCrossResidual:number|null;
@@ -134,9 +134,9 @@ function leastSquares7(a:ComplexMatrix,b:readonly Complex[]){
  const fit=solveComplexMatrix(r,q.map(col=>[dot(col,b)]));
  return {vector:fit.value.map(row=>row[0]),rcond:fit.reciprocalCondition};
 }
-export function prepareMeasuredTrl(input:Omit<UnknownReflectTrlInput,'dut'> & {readonly standardTolerance:number;readonly excess?:'refuse'|'report'|undefined;readonly measuredReflectMatrix?:ComplexMatrix}){
- const {referenceOhms:z,deltaLengthM:d,frequencyHz:f,expectedReflectPhaseRad:phase,standardTolerance:tol,measuredPort1Reflect:m,measuredPort2Reflect:n}=input;
- if(input.thruLengthM!==0||input.measurementState!=='common-error-boxes-switch-terms-resolved'||![z,d,f,phase,tol].every(Number.isFinite)||z<=0||d<=0||f<=0||tol<=0||tol>=1)throw Error('Explicit TRL measurement conditions and standard tolerance required');
+export function prepareMeasuredTrl(input:Omit<UnknownReflectTrlInput,'dut'> & {/** Largest misfit of the standards that is let through; without it the misfit is only reported. */readonly standardTolerance?:number|undefined;readonly measuredReflectMatrix?:ComplexMatrix}){
+ const {referenceOhms:z,deltaLengthM:d,frequencyHz:f,expectedReflectPhaseRad:phase,measuredPort1Reflect:m,measuredPort2Reflect:n}=input;
+ if(input.thruLengthM!==0||input.measurementState!=='common-error-boxes-switch-terms-resolved'||![z,d,f,phase].every(Number.isFinite)||z<=0||d<=0||f<=0)throw Error('Explicit TRL measurement conditions required');
  assertComplex(m);assertComplex(n);
  const mt=chain(input.thru,z),ml=chain(input.line,z),ratio=transpose(solveComplexMatrix(transpose(mt),transpose(ml)).value);
  const [[a,b],[c,e]]=ratio,det=sub(mul(a,e),mul(b,c)),half=scale(add(a,e),.5),diff=scale(sub(a,e),.5),disc=add(mul(diff,diff),mul(b,c));
@@ -158,11 +158,10 @@ export function prepareMeasuredTrl(input:Omit<UnknownReflectTrlInput,'dut'> & {r
 /** Independently characterized matched line and identical reflect ideals.
  * Used to isolate the linear error-model fit from TRL self-standard estimation.
  * Only actual paired observations contribute cross-channel equations. */
-export function fitTrlEightTerm(input:{readonly thru:ComplexMatrix;readonly line:ComplexMatrix;readonly measuredPort1Reflect:Complex;readonly measuredPort2Reflect:Complex;readonly measuredReflectMatrix?:ComplexMatrix;readonly lineTransmission:Complex;readonly reflect:Complex;readonly standardTolerance:number;
- /** 'report' keeps the solution and leaves standardFitResidual for the caller to flag. */
- readonly excess?:'refuse'|'report'|undefined}){
+export function fitTrlEightTerm(input:{readonly thru:ComplexMatrix;readonly line:ComplexMatrix;readonly measuredPort1Reflect:Complex;readonly measuredPort2Reflect:Complex;readonly measuredReflectMatrix?:ComplexMatrix;readonly lineTransmission:Complex;readonly reflect:Complex;
+ /** Without it the solution is kept whatever standardFitResidual is. */readonly standardTolerance?:number|undefined}){
  const {measuredPort1Reflect:m,measuredPort2Reflect:n,lineTransmission:t,reflect:g,standardTolerance:tol,measuredReflectMatrix:paired}=input;
- if(!Number.isFinite(tol)||tol<=0||tol>=1)throw Error('Explicit standard-fit tolerance required');
+ if(tol!==undefined&&!(tol>0&&tol<1))throw Error('Explicit standard-fit tolerance required');
  for(const v of [m,n,t,g])assertComplex(v);
  for(const a of [input.thru,input.line,...(paired?[paired]:[])]){if(a.length!==2||a.some(r=>r.length!==2))throw Error('TRL requires two ports');for(const r of a)for(const v of r)assertComplex(v);}
  if(paired&&(magnitude(sub(paired[0][0],m))!==0||magnitude(sub(paired[1][1],n))!==0))throw Error('Paired reflect diagonal mismatch');
@@ -182,7 +181,7 @@ export function fitTrlEightTerm(input:{readonly thru:ComplexMatrix;readonly line
   return solveComplexMatrix([[sub(mul(m[0][0],sf),dx),mul(m[0][1],ksr)],[mul(m[1][0],sf),sub(mul(m[1][1],ksr),kdy)]],[[sub(m[0][0],df),mul(m[0][1],k)],[m[1][0],sub(mul(m[1][1],k),kdr)]]).value;};
  const errors=standards.map(({s,m})=>{const out=correct(m);return out.map((r,i)=>r.map((v,j)=>magnitude(sub(v,s[i][j]))));});
  const thruResidual=Math.max(...errors[0].flat()),lineResidual=Math.max(...errors[2].flat()),reflectResidual=errors[1][0][0],port2ReflectResidual=errors[1][1][1],reflectCrossResidual=paired?Math.max(errors[1][0][1],errors[1][1][0]):null,standardFitResidual=Math.max(thruResidual,lineResidual,reflectResidual,port2ReflectResidual,reflectCrossResidual??0);
- if(!Number.isFinite(standardFitResidual)||input.excess!=='report'&&standardFitResidual>tol)throw Error('Measured TRL standard-fit residual exceeds explicit tolerance: '+standardFitResidual);
+ if(!Number.isFinite(standardFitResidual)||tol!==undefined&&standardFitResidual>tol)throw Error('Measured TRL standard-fit residual exceeds explicit tolerance: '+standardFitResidual);
 
  return Object.freeze({apply:correct,thruResidual,lineResidual,reflectResidual,port2ReflectResidual,reflectCrossResidual,standardFitResidual,solveRcond:fit.rcond,errorVector:fit.vector.map(x=>({...x}))});
 }

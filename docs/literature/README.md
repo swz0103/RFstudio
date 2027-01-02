@@ -1,6 +1,6 @@
 # 文獻登記表
 
-每一類演算法都要逐篇看過至少 100 篇相關的論文或專利，才決定要不要改。這裡是登記表，一行一篇。35 類完成，共 6567 筆（同一篇可能和兩類有關）。
+每一類演算法都要逐篇看過至少 100 篇相關的論文或專利，才決定要不要改。這裡是登記表，一行一篇。35 類完成，共 6568 筆（同一篇可能和兩類有關）。
 
 | 演算法（和 `tests/fixtures/algorithm-evidence-inventory.json` 同名） | 相關文獻 | 讀過全文 | 讀過摘要 | 只有標題 | 採用或已在用 | 比過，沒有比較好 |
 |---|---|---|---|---|---|---|
@@ -24,7 +24,7 @@
 | [analyzer-forgotten-adapter](analyzer-forgotten-adapter.jsonl) | 150 | 11 | 135 | 4 | 5 | 4 |
 | [chart-and-curve](chart-and-curve.jsonl) | 206 | 11 | 176 | 19 | 11 | 9 |
 | [time-domain](time-domain.jsonl) | 195 | 10 | 168 | 17 | 11 | 22 |
-| [fixture-split](fixture-split.jsonl) | 238 | 10 | 222 | 6 | 11 | 9 |
+| [fixture-split](fixture-split.jsonl) | 239 | 10 | 223 | 6 | 12 | 9 |
 | [error-range](error-range.jsonl) | 204 | 10 | 189 | 5 | 16 | 7 |
 | [l-match](l-match.jsonl) | 173 | 10 | 161 | 2 | 16 | 0 |
 | [worksheet-spectrum](worksheet-spectrum.jsonl) | 183 | 12 | 145 | 26 | 22 | 44 |

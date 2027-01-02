@@ -94,8 +94,9 @@ test('measured PCB lines: permittivity is read from the files and a held-out lin
  assert.ok(e.value>3.59&&e.value<4&&e.fit>.95,JSON.stringify(e));
  const multi=await runCalibration({...base,method:'mtrl',lines,dut:all(pcb('line_50_0mm.s2p'))}),ok=good(multi);
  assert.ok(ok.length>=.95*multi.rows.length,String(ok.length));assert.ok(median(ok.filter(r=>r.hz>=1e9&&r.hz<=15e9).map(r=>abs(r.s[0][0])))<.08);
- // Above 17 GHz the connectors of this board no longer repeat, and the page must say so.
- assert.ok(ok.every(r=>!!r.suspect===r.hz>=17e9||r.hz>16.5e9),'only the top band is doubtful');assert.ok(ok.filter(r=>r.hz>17.2e9&&r.suspect).length>.7*ok.filter(r=>r.hz>17.2e9).length);
+ // Above 17 GHz the connectors of this board no longer repeat. The misfit of the standards that is reported shows where; nothing is judged by it.
+ const apart=r=>r.residual>.3;assert.ok(ok.every(r=>apart(r)===r.hz>=17e9||r.hz>16.5e9),'only the top band is apart');assert.ok(ok.filter(r=>r.hz>17.2e9&&apart(r)).length>.7*ok.filter(r=>r.hz>17.2e9).length);
+ assert.ok(ok.every(r=>Number.isFinite(r.residual)&&!('suspect' in r)));assert.ok(!(outcomeNetwork(multi).quality??[]).includes(2),'no point is called unreliable');
  const one=await runCalibration({...base,method:'trl',lines:lines.slice(0,2),dut:all(pcb('line_10_0mm.s2p'))});
  assert.ok(good(one).length>=344,String(good(one).length));
  // Weak points are the low end, where 2.5 mm is a small part of a wavelength.
