@@ -459,7 +459,9 @@ worst = {}
 def parts_shown(what, text, x, w):
     """A load in words, with the parts `x` in the units of `circuit`."""
     words = re.match(r'49\.0 Ω 串聯 (.*?)、並聯 (.*?)(?:，前面有 (.*?) 的線 (.*))?$', text)
-    same(f'{what} L', words[1], x[0] * OHMS / w[-1], 'qty', 3, 'H'), same(f'{what} C', words[2], x[1] / OHMS / w[-1], 'qty', 3, 'F')
+    # Less than 1 fH or 1 aF is what a fit leaves of nothing, and is shown as 0.
+    some = lambda v, least: 0 if abs(v) < least else v
+    same(f'{what} L', words[1], some(x[0] * OHMS / w[-1], 1e-15), 'qty', 3, 'H'), same(f'{what} C', words[2], some(x[1] / OHMS / w[-1], 1e-18), 'qty', 3, 'F')
     assert (words[3] is not None) == (len(x) == 4), text
     if len(x) == 4:
         ohm_text(f'{what} line', words[3], x[2] * OHMS), same(f'{what} t', words[4], x[3] / w[-1], 'qty', 2, 's')

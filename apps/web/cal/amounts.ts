@@ -15,8 +15,10 @@ export const ohms=(v:number)=>v.toFixed(Math.abs(v)<10?2:1).replace('-','−')+'
 export const longer=(seconds:number|readonly number[])=>{const all=[seconds].flat() as number[];return `比直通${all.every(t=>t<0)?'短':'長'} ${all.map(t=>(all.every(q=>q<0)?-t*1e12:t*1e12).toFixed(1).replace('-','−')).join('、')} ps`};
 /** A load whose reactance is a capacitance comes out with an inductance below zero. */
 export const loadText=(l:{readonly ohms:number;readonly henries:number},digits=3)=>`${ohms(l.ohms)} 串聯 ${quantity(l.henries,'H',digits)}${l.henries<0?'（偏電容）':''}`;
+/** A femtohenry or an attofarad turns the reflection by less than 2e-5 even at 100 GHz: what a fit leaves below that is nothing. */
+const something=(v:number,least:number)=>Math.abs(v)<least?0:v;
 /** The same with what else was found in a load, when the whole reflection was used. */
-export const partsText=(ohm:number,l:LoadParts)=>`${ohms(ohm)} 串聯 ${quantity(l.henries,'H',3)}、並聯 ${quantity(l.farads,'F',3)}${l.line?`，前面有 ${ohms(l.line.ohms)} 的線 ${quantity(l.line.seconds,'s',2)}`:''}`;
+export const partsText=(ohm:number,l:LoadParts)=>`${ohms(ohm)} 串聯 ${quantity(something(l.henries,1e-15),'H',3)}、並聯 ${quantity(something(l.farads,1e-18),'F',3)}${l.line?`，前面有 ${ohms(l.line.ohms)} 的線 ${quantity(l.line.seconds,'s',2)}`:''}`;
 /** Either of them, or what files say, for the loads of LRM and LRRM. */
 export const loadWords=(l:LoadValue,digits=3)=>l.given?'照檔案的值':l.line?l.line.parts.map((p,k)=>`埠 ${k+1} 是 ${partsText(l.ohms,p)}`).join('；'):loadText(l,digits);
 export const partCells=(p:SeriesPart|undefined):string[]=>p?[p.farads===undefined?'—':quantity(p.farads,'F'),quantity(p.henries,'H'),ohms(p.ohms)]:['—','—','—'];

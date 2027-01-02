@@ -58,6 +58,7 @@ test('lengths that come from the files ask for format 12; typed ones and project
 });
 test('standards of waveguide ask for format 13, and an older number on the file is refused; coaxial ones change nothing', async () => {
   const s = await file('a.csv', 'x,y\n1,2\n'), pack = async cal => JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, cal)));
+  { const cal = { ...full(s.id), tangent: '0.02' }, json = await pack(cal); assert.equal(json.version, 13); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); await assert.rejects(unpackWorkspace({ ...json, version: 12 }), /損耗正切需要專案格式 V13/); assert.throws(() => parseCalibration({ ...full('a'), tangent: .02 }, new Set(['a'])), /格式錯誤/); }
   for (const more of [{ cutoff: '39.8745' }, { cutoff: '39.8745', aspect: '0.45' }]) { const cal = { ...full(s.id), family: 'solt', ...more }, json = await pack(cal); assert.equal(json.version, 13); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); assert.deepEqual((await unpackProject(await packBinary([s], [], null, undefined, undefined, undefined, cal))).calibration, cal); await assert.rejects(unpackWorkspace({ ...json, version: 12 }), /波導的標準件需要專案格式 V13/); }
   assert.ok((await pack({ ...full(s.id), family: 'solt' })).version < 13); assert.throws(() => parseCalibration({ ...full('a'), cutoff: 39.8745 }, new Set(['a'])), /格式錯誤/); assert.ok(!('cutoff' in parseCalibration(full('a'), new Set(['a']))));
 });

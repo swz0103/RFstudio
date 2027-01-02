@@ -299,14 +299,15 @@
         "Schwarz DOI 10.1214/aos/1176344136 (which of the two models)",
         "James/Roos DOI 10.1016/0010-4655(75)90039-9 (limits of the search by way of a sine)",
         "Marks DOI 10.1109/22.85388 (weights of the lines)",
-        "Marks/Williams DOI 10.6028/jres.097.024 (change of the reference impedance)"
+        "Marks/Williams DOI 10.6028/jres.097.024 (change of the reference impedance; the conductance of a line by the loss tangent of its board)"
       ],
       "evidence": [
         "tests/unit/line-impedance.test.cjs",
-        "tests/reference/reference_load_value.py"
+        "tests/reference/reference_load_value.py",
+        "tests/reference/reference_loss_tangent.py"
       ],
       "status": "partial: on a real circuit board the impedance at 10 GHz is 52.9 to 53.7 ohms for files that end anywhere from 10 to 50 GHz, between the 52.6 of the simulated cross section and the 53.9 of the measured phase with the simulated inductance; a separate least squares with SciPy gives the same capacitance within 1e-6, and the corrected device agrees with scikit-rf's NISTMultilineTRL given that capacitance within 0.001 up to 50 GHz",
-      "gap": "No traceable impedance. The conductance of the line is taken as small beside its susceptance, and its capacitance as constant: with a loss tangent of 0.02 the capacitance is off by about 0.6 %. The resistance of the load is taken at its word. Files that end at 5 GHz give 54 to 55 ohms on that board."
+      "gap": "No traceable impedance. Without a loss tangent from the user the conductance of the line is taken as nothing, which costs 0.0135 rms instead of 0.0080 on a simulated FR-4 board; the capacitance is taken as constant over frequency, which is most of what stays. The resistance of the load is taken at its word. Files that end at 5 GHz give 54 to 55 ohms on that board."
     },
     {
       "family": "method-comparison",

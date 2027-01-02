@@ -198,7 +198,7 @@ const pass = n => console.log('PASS', n);
   await solrOf(turned); await p.locator('.b-result-head').getByText('正向和反向的切換項看起來放反了').waitFor(); await button('對調再算').click(); await p.locator('.b-result-head').getByText('放反').waitFor({ state: 'detached' });
   await solrOf(two.slice(0, -2)); await p.locator('.b-cal-result').getByText(/沒有放切換項（儀器自己處理過就不用）；待測件的 S21 和 S12 差 [\d.]+%，沒有放大器或隔離器時應該接近 0/).waitFor();
   // Four ports: a delay for each of the three thrus. The one that is filled in belongs to its own thru.
-  await open([...four, ...fx.switch.map((r, i) => snp(`switch_${i + 1}.s1p`, r))]); await button('4 埠').click(); await button('標準件與選項').click(); await p.getByLabel('直通的定義').selectOption('unknown'); const late = [2, 3, 4].map(k => p.getByLabel(`直通 1–${k} 的大約延遲`));
+  await open([...four, ...fx.switch.map((r, i) => snp(`switch_${i + 1}.s1p`, r))]); await button('4 埠').click(); await button('標準件與選項').click(); await p.getByLabel('直通的定義').selectOption('unknown'); await p.locator('.b-cal-options .b-more summary').click(); const late = [2, 3, 4].map(k => p.getByLabel(`直通 1–${k} 的大約延遲`));
   await late[2].fill('3'); await p.keyboard.press('Enter'); assert.deepEqual(await Promise.all(late.map(q => q.inputValue())), ['', '', '3']); await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor(); assert.match(await p.locator('.b-cal-result .b-result-head').innerText(), /9 點都正常[\s\S]*SOLR 四埠/);
   await button('改設定').click(); await button('2 埠').click();
   pass('an unknown thru (SOLR), and a kit that is saved and opened again; switch terms the wrong way round are noticed with one thru too');

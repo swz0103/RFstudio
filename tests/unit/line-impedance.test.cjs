@@ -1,6 +1,6 @@
 // The impedance of the lines of TRL, found from a load: boards whose lines are not 50 ohms, and what happens when no value can be found.
 const { test } = require('node:test'), assert = require('node:assert/strict'), { c, times, series, shunt, line, rlc, y, all, net, boards, device, worst, grid, inv, add, sub, mul, div } = require('../support/boards.cjs'), at = p => require('../../build/packages/' + p);
-const { lineOf, runCalibration, outcomeNetwork, withDevice, jobPicks } = at('calibration/workflow'), { slotsOf, autofill } = at('calibration/file-match'), { terminateSwitchTerms } = at('calibration/switch-terms'), { seriesPart } = at('calibration/series-part'), { compareMethods, largest } = at('calibration/compare'), { lineFromLoad, lineImpedance } = at('calibration/line-impedance');
+const { lineOf, runCalibration, outcomeNetwork, withDevice, jobPicks } = at('calibration/workflow'), { slotsOf, autofill } = at('calibration/file-match'), { terminateSwitchTerms } = at('calibration/switch-terms'), { seriesPart } = at('calibration/series-part'), { compareMethods, largest } = at('calibration/compare'), { lineFromLoad, lineImpedance, lineLevel } = at('calibration/line-impedance');
 const hz = grid(1e8, 7e9, 231), jw = (w, v) => c(0, w * v), near = (a, b, part, what = '') => assert.ok(Math.abs(a - b) <= part * Math.abs(b), `${what} ${a} is not ${b}`);
 const load = (r, l = 0) => w => add(inv(c(r, w * l)), jw(w, 7e-14)), cap = w => times(shunt(jw(w, 1.4e-13)), series(rlc(.14, 4.5e-10, 5.4e-12)(w)), shunt(jw(w, 1.2e-13)));
 /** `mm` are the lengths that are typed in; the delays of the lines over the thru are fixed. */
@@ -10,7 +10,7 @@ const job = ({ ohms = 46, ps = [48], mm = ps.map(p => p / 5.6), loads = [load(50
 const value = j => { const v = lineOf(j); assert.equal(typeof v, 'object', String(v)); return v; };
 /** A line with series losses, so that its impedance is complex and changes with the frequency. Its capacitance does not. */
 const sq = z => { const m = Math.sqrt(Math.hypot(z.re, z.im)), a = Math.atan2(z.im, z.re) / 2; return c(m * Math.cos(a), m * Math.sin(a)); };
-const real = (zc, ps) => w => { const r = 2 * zc * .0025 * ps / 24 * Math.sqrt(w / 2e9 / Math.PI), Z = c(r, w * zc * ps * 1e-12 + r), Y = jw(w, ps * 1e-12 / zc), g = sq(mul(Z, Y)), z = sq(div(Z, Y)), ch = c(Math.cosh(g.re) * Math.cos(g.im), Math.sinh(g.re) * Math.sin(g.im)), sh = c(Math.sinh(g.re) * Math.cos(g.im), Math.cosh(g.re) * Math.sin(g.im)); return [[ch, mul(sh, z)], [div(sh, z), ch]]; };
+const real = (zc, ps, tan = 0) => w => { const r = 2 * zc * .0025 * ps / 24 * Math.sqrt(w / 2e9 / Math.PI), Z = c(r, w * zc * ps * 1e-12 + r), Y = c(w * ps * 1e-12 / zc * tan, w * ps * 1e-12 / zc), g = sq(mul(Z, Y)), z = sq(div(Z, Y)), ch = c(Math.cosh(g.re) * Math.cos(g.im), Math.sinh(g.re) * Math.sin(g.im)), sh = c(Math.sinh(g.re) * Math.cos(g.im), Math.cosh(g.re) * Math.sin(g.im)); return [[ch, mul(sh, z)], [div(sh, z), ch]]; };
 const good = o => o.rows.filter(r => !r.weak), apart = o => worst({ rows: good(o) }, { data: device(good(o).map(r => r.hz), cap).data });
 
 test('lines of any impedance are found from a load of known resistance, and the device comes out as it is', async () => {
@@ -32,6 +32,19 @@ test('the impedance of a line with losses is complex, and every frequency is cor
   const one = await runCalibration({ ...j, load: undefined, lineOhms: v.ohms }); assert.ok(apart(one) > 5 * apart(o), `${apart(one)} ${apart(o)}`);
   // γ / (jωC) by hand.
   const z = lineImpedance(c(.5, 30), 1e9, 1e-10), w = 2e9 * Math.PI; near(z.re, 30 / w / 1e-10, 1e-12); near(z.im, -.5 / w / 1e-10, 1e-12);
+});
+test('the loss tangent of the board belongs to the impedance, found from a load or typed in', async () => {
+  const tan = .03, b = boards(hz, real(46, 45, tan), real(46, 45, tan)), part = { dut: b.through(cap), reflect: [b.behind(y(rlc(.05, 6e-11)))] }, both = b.behind(load(50.7)), longer = b.through(real(46, 48, tan)), j = { ...job(), ...part, lines: [{ lengthM: 0, picks: [b.through()] }, { lengthM: 8e-3, picks: [longer] }], load: both };
+  const without = await runCalibration(j), o = await runCalibration({ ...j, lossTangent: tan }); near(o.line.farads, 48e-12 / 46 / 8e-3, 1e-4, 'the capacitance:'); assert.equal(o.line.tangent, tan); assert.equal(without.line.tangent, 0); assert.ok(apart(o) < 1e-3 && apart(without) > 8 * apart(o), `${apart(o)} ${apart(without)}`); assert.equal(o.level, undefined);
+  // The same number typed in as the average: with the loss tangent it goes with the frequency, and alone it stays one number.
+  const given = { ...j, load: undefined, lineOhms: o.line.ohms }, level = await runCalibration({ ...given, lossTangent: tan }), one = await runCalibration(given); near(level.level.farads, o.line.farads, 1e-5); assert.ok(apart(level) < 1e-3 && apart(one) > 5 * apart(level), `${apart(one)} ${apart(level)}`); assert.equal(one.level, undefined); assert.equal(level.line, undefined);
+  near(lineLevel([{ hz: 1e9, weight: 1, gamma: c(.5, 30) }, { hz: 2e9, weight: 3, gamma: c(.7, 60) }, { hz: 3e9, weight: 0, gamma: c(9, 9) }], 50, 0), 30 / 2e9 / Math.PI / 50, 1e-12); assert.throws(() => lineLevel([], 50, 0), /頻率點不夠/); const z = lineImpedance(c(.5, 30), 1e9, 1e-10, .1), q = mul(z, c(.1 * 2e-1 * Math.PI, 2e-1 * Math.PI)); near(q.re, .5, 1e-12); near(q.im, 30, 1e-12);
+  // The thing it is held against in a comparison is relative to the same lines.
+  const held = await compareMethods([{ key: 'a', job: { ...j, lossTangent: tan }, given: false, benchmark: true }, { key: 'b', job: { ...given, lossTangent: tan }, given: true }, { key: 'c', job: given, given: true }]), most = held.rows.slice(1).map(v => largest(v.deviation, hz.at(-1))); assert.ok(most[0] < 1e-4 && most[1] > 5e-3, String(most));
+  const other = await compareMethods([{ key: 'b', job: { ...given, lossTangent: tan }, given: true, benchmark: true }, { key: 'a', job: { ...j, lossTangent: tan }, given: false }]); assert.ok(largest(other.rows[1].deviation, hz.at(-1)) < 1e-4);
+  // LRM with one more line finds its loads from the same impedance.
+  const lrm = { method: 'lrm', dut: part.dut, thru: b.through(), measured: { short: part.reflect[0], load: both }, loadOhms: 50.7, line: longer }, right = await runCalibration({ ...lrm, lossTangent: tan }), wrong = await runCalibration(lrm); assert.equal(right.load.line.tangent, tan); assert.ok(apart(right) < 1e-3 && apart(wrong) > 3 * apart(right), `${apart(right)} ${apart(wrong)}`);
+  for (const lossTangent of [-.01, 1.01, NaN]) await assert.rejects(runCalibration({ ...j, lossTangent }), /損耗正切要在 0 到 1 之間/); assert.ok((await runCalibration({ ...j, lossTangent: 1 })).rows.length);
 });
 test('what is not known of the load, the lengths or the plane does not matter', () => {
   near(value(job({ loads: [load(50.7, 4e-10), load(50.7, 4e-10)] })).ohms, 46, 3e-3, 'a load with an inductance:'); near(value(job({ mm: [6] })).ohms, 46, 1e-3, 'a wrong length:'); near(value(job({ plane: 'thru-ends' })).ohms, 46, 1e-3, 'another plane:');

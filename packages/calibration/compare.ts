@@ -7,7 +7,7 @@ import {unterminateMultiport} from './multiport';
 import type {OnePortTerms} from './one-port';
 import {seriesPart,type SeriesPart} from './series-part';
 import {solveKnownThru,type DirectionTerms,type TwelveTerms} from './twelve-term';
-import {commonGrid,lineOf,outcomeNetwork,runCalibration,withDevice,type Job,type Outcome,type Pick,type Row} from './workflow';
+import {commonGrid,outcomeNetwork,runCalibration,withDevice,type Job,type Outcome,type Pick,type Row} from './workflow';
 /* Every method the files allow, held against the calibration with transmission lines.
  *   D. F. Williams, R. B. Marks and A. Davidson, "Comparison of on-wafer calibrations," 38th ARFTG Conf. Dig., 1991,
  *   pp. 68-81, 10.1109/ARFTG.1991.324040. The numbers of the equations are those of the paper.
@@ -234,7 +234,7 @@ const LINES=4;
  * the lines of the first: u² = (n - 1) / n Σ |S(without k) - S|² (B. Efron and C. Stein, Ann. Statist. 9(3), 1981, pp. 586-596,
  * 10.1214/aos/1176345462), and two calibrations are √2 u apart. Put together for any device in docs/DERIVATIONS.md, 5.7. */
 export async function floorOf(given:LineJob,other:readonly [Pick,Pick]|undefined,ohms:number,line:(r:Seen)=>Complex,pause:()=>Promise<void>,step:()=>boolean):Promise<Floor|undefined>{
- const {job,reflect}=thinned({...given,load:undefined,lineOhms:undefined,plane:'thru-midpoint'},other),n=job.lines.length>=LINES?job.lines.length:0,kind=job.reflectKind==='short'?'open' as const:'short' as const;if(!n&&!reflect)return undefined;
+ const {job,reflect}=thinned({...given,load:undefined,lineOhms:undefined,lossTangent:undefined,plane:'thru-midpoint'},other),n=job.lines.length>=LINES?job.lines.length:0,kind=job.reflectKind==='short'?'open' as const:'short' as const;if(!n&&!reflect)return undefined;
  const parts=probes(job),base=await seen(job,parts,pause),own=Math.min(...job.lines.map(l=>l.lengthM)),far=async(j:LineJob)=>deviate(placed(await seen(j,parts,pause),base,Math.min(...j.lines.map(l=>l.lengthM))-own,ohms,line),base,ohms,line,undefined,pause);
  const moved:(Apart|undefined)[]=[];for(let k=0;k<n;k++){if(!step())return undefined;const lines=job.lines.filter((_,i)=>i!==k);try{moved.push(await far({...job,method:lines.length>2?'mtrl':'trl',lines}))}catch{moved.push(undefined)}}
  let turned:Apart|undefined;if(reflect){if(!step())return undefined;try{turned=await far({...job,reflect:[reflect],reflectKind:kind})}catch{/* The other reflect has no answer. */}}
@@ -272,7 +272,7 @@ export async function compareMethods(entries:readonly Entry[],pause:()=>Promise<
  const held=rows.find(r=>r.entry===first&&r.outcome),job=held?.entry.job as LineJob|undefined;let floor:Floor|undefined;
  if(job){
   // The lines by themselves: relative to their own impedance, with the planes in the middle of the thru.
-  const parts=probes(job),z=held!.outcome!.z0,own=lineOf(job),lines=await seen({...job,load:undefined,lineOhms:undefined,plane:'thru-midpoint'},parts,pause),read=readings(parts,job.switches),line=(r:Seen):Complex=>typeof own==='object'?lineImpedance(r.gamma!,r.hz,own.farads):{re:job.lineOhms??z,im:0};
+  const parts=probes(job),z=held!.outcome!.z0,value=held!.outcome!.line??held!.outcome!.level,lines=await seen({...job,load:undefined,lineOhms:undefined,lossTangent:undefined,plane:'thru-midpoint'},parts,pause),read=readings(parts,job.switches),line=(r:Seen):Complex=>value?lineImpedance(r.gamma!,r.hz,value.farads,value.tangent):{re:job.lineOhms??z,im:0};
   for(const r of rows){if(!progress(done++/steps))return undefined;if(r!==held&&r.outcome)try{r.deviation=await deviate(await seen(r.entry.job,parts,pause),lines,z,line,read,pause)}catch{/* This method cannot be held against the lines. */}}
   const kind=job.reflectKind==='short'?'open':'short',other=entries.map(e=>'measured' in e.job?e.job.measured[kind]:undefined).find((q):q is readonly [Pick,Pick]=>Array.isArray(q)&&q.length===2);let on=true;
   try{floor=await floorOf(job,other,z,line,pause,()=>on=progress(done++/steps))}catch{/* The benchmark cannot be tried with other boards. */}if(!on)return undefined;

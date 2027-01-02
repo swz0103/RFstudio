@@ -120,6 +120,9 @@ class Calibration:
     def fill(self, label, value):
         self.options()
         field = self.root.get_by_label(label, exact=True)
+        more = self.root.locator('.b-cal-options .b-more:not([open])', has=self.page.get_by_label(label, exact=True))
+        if more.count():
+            more.locator('summary').click()
         field.fill(str(value))
         field.press('Enter')
 
