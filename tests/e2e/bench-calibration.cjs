@@ -100,7 +100,13 @@ const pass = n => console.log('PASS', n);
     const as = (from, name) => ({ name, mimeType: 'text/plain', buffer: fs.readFileSync(path.join(data, from)) }), lines = [as('line_0_0mm.s2p', 'thru_0mm.s2p'), as('line_2_5mm.s2p', 'line_2.5mm.s2p'), as('line_10_0mm.s2p', 'board.s2p'), as('short_0_0mm.s2p', 'short.s2p')], head = p.locator('.b-cal-result .b-result-head');
     const run = async more => { await open([...lines, ...more]); await button('單線 TRL').click(); await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor({ timeout: 20000 }); return head.innerText(); };
     assert.doesNotMatch(await run([]), /少了切換項|放反/); await p.locator('.b-cal-result').getByText(/沒有放切換項（儀器自己處理過就不用）；直通和線的兩個方向差 [\d.]+%/).waitFor(); assert.match(await run([as('Gamma_12.s1p', 'switch_forward.s1p'), as('Gamma_21.s1p', 'switch_reverse.s1p')]), /看起來放反了/);
-    await button('對調再算').click(); await head.getByText('放反').waitFor({ state: 'detached', timeout: 20000 }); assert.match(await heading(), /^校正完成，3\d\d 點都有結果（\d+ 點誤差較大）$/, 'every point has an answer'); await button('改設定').click(); await button('標準件與選項').click(); assert.match(await field('正向').innerText(), /switch_reverse/);
+    await button('對調再算').click(); await head.getByText('放反').waitFor({ state: 'detached', timeout: 20000 }); assert.match(await heading(), /^校正完成，3\d\d 點都有結果（\d+ 點誤差較大）$/, 'every point has an answer');
+    { // Two lines cannot tell how good they are: nothing is counted until it is stated, and the range says what it comes from.
+      const result = p.locator('.b-cal-result'), usual = async () => Number((await result.innerText()).match(/一般 ±([\d.]+)/)[1]), fill = async (label, v) => { const was = await usual(); await p.getByLabel(label).fill(v); await p.keyboard.press('Enter'); await p.waitForFunction(w => { const m = document.querySelector('.b-cal-result').innerText.match(/一般 ±([\d.]+)/); return m && Number(m[1]) !== w; }, was, { timeout: 60000 }); return usual(); };
+      await button('顯示誤差範圍').click(); await result.getByText(/一般 ±/).waitFor({ timeout: 60000 }); assert.equal(await p.getByLabel('線的阻抗的公差').getAttribute('placeholder'), '不計'); assert.match(await result.innerText(), /主要來自.+ \d+%、.+ \d+%/);
+      const bare = await usual(), wrong = await fill('線的阻抗的公差', '10'), more = await fill('標準件多出來的反射', '-25'); assert.ok(wrong > bare && more > wrong, `${bare} ${wrong} ${more}`); const wait = p.waitForEvent('download'); await button('輸出 S2P').click(); assert.match(fs.readFileSync(await (await wait).path(), 'utf8'), /線的阻抗 ±10%，標準件反射 -25 dB，儀器的雜訊.+，主要來自/); await button('隱藏誤差').click();
+    }
+    await button('改設定').click(); await button('標準件與選項').click(); assert.match(await field('正向').innerText(), /switch_reverse/);
   }
   pass('swapped switch terms are noticed, and one press puts them right');
 

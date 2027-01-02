@@ -160,22 +160,29 @@ export class ResultView {
   return [`被動性 ${passivityShare(q.share)}，${(q.hz/1e9).toPrecision(4)} GHz 出來的最多比進去的大 ${(10*Math.log10(q.power)).toPrecision(2)} dB；待測件若沒有放大，多出來的就是誤差`];
  }
  private get reach(){return Math.min(.1,10**(number(this.repeat)/20))}
+ /** Two ports between lines: the files of the lines say how unlike each other they are, and not what they have in common. */
+ private get lined(){const m=this.info.job.method;return (m==='trl'||m==='mtrl')&&this.outcome?.ports===2}
+ /** What most of the range comes from: that is worth measuring again, or better. */
+ private largest(use?:(to:number,from:number)=>boolean):string{const all=this.range?.shares(this.reach,use)??[];return all.length>1?`主要來自${all.slice(0,2).map(p=>`${p.from} ${Math.round(100*p.part)}%`).join('、')}`:''}
  /** Places whose reading is the mean of several files: their own scatter counts, not the stated repeatability. */
  private get several(){return this.info?[...new Set(jobPicks(this.info.job).map(p=>p.network))].filter(repeatsOf).length:0}
  /** The usual and the largest radius of the error, over the parameters on screen or over all of them. */
  private spread(all=false):string{
   const d=(this.range?.radius(this.reach,this.repeats?.ids.length)??[]).flatMap(m=>m?m.flatMap((r,i)=>r.filter((_,j)=>all||this.shown.has(i+','+j))):[]).sort((a,b)=>a-b);
-  return d.length?`95% 誤差：一般 ±${d[d.length>>1].toPrecision(2)}，最大 ±${d[d.length-1].toPrecision(2)}`+(all?`（複數值；每次量測重複到 ${this.repeat} dB${this.repeats?`，由 ${this.repeats.ids.length} 個檔案算出，檔案少所以放寬`:""}${this.several?'；重複量測過的件用它自己的散佈':''}，${this.stated()}）`:''):'';
+  return d.length?`95% 誤差：一般 ±${d[d.length>>1].toPrecision(2)}，最大 ±${d[d.length-1].toPrecision(2)}`+(all?`（複數值；每次量測重複到 ${this.repeat} dB${this.repeats?`，由 ${this.repeats.ids.length} 個檔案算出，檔案少所以放寬`:""}${this.several?'；重複量測過的件用它自己的散佈':''}，${this.stated()}${this.outcome!.ports<2?'':this.range?.told.noise===undefined?'，儀器的雜訊沒有算進去':'，儀器的雜訊由反射標準的檔案算出'}${this.largest()&&'，'+this.largest()}）`:''):'';
  }
  private errors():HTMLElement[]{
   if(!this.range){this.busy=act(this.ranging?`計算中 ${Math.round(this.ranging*100)}%`:'顯示誤差範圍',()=>void this.measure(),'b-link b-accent');return [this.busy]}
   const method=this.info.job.method,again=()=>void this.measure();
-  const field=(name:string,label:string,value:string,unit:string,fits:(v:number)=>boolean,wrong:string,put:(t:string)=>void,title:string)=>{const e=entry(label,value,t=>{const q=number(t);if(t.trim()===''&&name!=='重複性'){put('');return}if(fits(q))put(String(q));else{this.host.report(wrong);this.render()}},true);if(name!=='重複性')e.placeholder='不計';const row=el('label','b-repeat',name,el('span','b-unit',e,el('span','',unit)));row.title=title;return row};
+  const field=(name:string,label:string,value:string,unit:string,fits:(v:number)=>boolean,wrong:string,put:(t:string)=>void,title:string,blank='不計')=>{const e=entry(label,value,t=>{const q=number(t);if(t.trim()===''&&name!=='重複性'){put('');return}if(fits(q))put(String(q));else{this.host.report(wrong);this.render()}},true);if(name!=='重複性')e.placeholder=blank;const row=el('label','b-repeat',name,el('span','b-unit',e,el('span','',unit)));row.title=title;return row};
   const fields:HTMLElement[]=[field('重複性','每次量測重複到',this.repeat,'dB',q=>q>=-120&&q<=-20,'重複性要在 −120 到 −20 dB 之間',t=>{this.repeat=t;delete this.repeats;if(this.range&&(this.range.only||!inProportion(this.reach)))again();else this.render()},'同一個標準件拆下再接上，讀值會差多少（均方根）')];
   const from=act(this.repeats?`由 ${this.repeats.ids.length} 個檔案算出`:'由檔案算',()=>openPicker(this.host,from,'同一個標準件重複接上的檔案',()=>rank({key:'repeat',kind:'dut',ports:[0]},this.files).map(r=>{const n=this.files.find(f=>f.id===r.id)?.net;return {...r,best:false,net:n,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),'',()=>{},{on:this.repeats?.ids??[],set:ids=>this.fromFiles(ids,again)}),'b-link');
   fields.push(from);if(method==='sol'||method==='solt')fields.push(field('長度公差 ±','標準件的長度公差',this.known.length,'mm',q=>q>0&&q<=5,'長度公差要在 0 到 5 mm 之間',t=>{this.known.length=t;again()},'短路、開路和直通的長度可能差多少。校正件的規格書會寫，例如 NIST 用的 2.4 mm 校正件是 ±0.02 mm、3.5 mm 是 ±0.05 mm'),field('匹配公差','匹配的反射公差',this.known.reflection,'dB',q=>q>=-80&&q<=-10,'匹配公差要在 −80 到 −10 dB 之間',t=>{this.known.reflection=t;again()},'匹配和直通兩端的反射，規格書保證在多少以下'));
-  if(method==='lrm'||method==='lrrm')fields.push(field('匹配電阻 ±','匹配電阻的公差',this.known.ohms,'%',q=>q>0&&q<=20,'匹配電阻的公差要在 0 到 20% 之間',t=>{this.known.ohms=t;again()},'直流電阻可能差多少'));
-  this.busy=el('span','b-note',this.ranging?`計算中 ${Math.round(this.ranging*100)}%`:[this.spread(),this.agreement()].filter(Boolean).join('　'));return [el('div','b-range',...fields,this.busy,act('隱藏誤差',()=>{this.ranged++;this.ranging=0;delete this.range;this.render()},'b-link'))];
+  const matched=method==='lrm'||method==='lrrm',told=this.range.told;
+  if(matched)fields.push(field('匹配電阻 ±','匹配電阻的公差',this.known.ohms,'%',q=>q>0&&q<=20,'匹配電阻的公差要在 0 到 20% 之間',t=>{this.known.ohms=t;again()},'直流電阻可能差多少'));
+  if(this.lined)fields.push(field('線的阻抗 ±','線的阻抗的公差',this.known.ohms,'%',q=>q>0&&q<=20,'線的阻抗的公差要在 0 到 20% 之間',t=>{this.known.ohms=t;again()},'所有的線一起差多少。線的檔案看不出來；有兩埠的匹配檔時，由兩埠算出的差推算',told.ohms===undefined?'不計':`${(100*told.ohms).toPrecision(2)}`));
+  if(matched||this.lined)fields.push(field('標準件反射','標準件多出來的反射',this.known.reflection,'dB',q=>q>=-80&&q<=-10,'標準件反射要在 −80 到 −10 dB 之間',t=>{this.known.reflection=t;again()},'每一件標準件的接頭多反射多少。三條線以上時由線的檔案算出，不用填',told.lines===undefined?'不計':`${(20*Math.log10(told.lines)).toFixed(0)}`));
+  this.busy=el('span','b-note',this.ranging?`計算中 ${Math.round(this.ranging*100)}%`:[this.spread(),this.largest((i,j)=>this.shown.has(i+','+j)),this.agreement()].filter(Boolean).join('　'));return [el('div','b-range',...fields,this.busy,act('隱藏誤差',()=>{this.ranged++;this.ranging=0;delete this.range;this.render()},'b-link'))];
  }
  /** The spare equation of a known thru against what the stated tolerances allow: without them nothing can be said. */
  private agreement():string{
@@ -188,7 +195,10 @@ export class ResultView {
  }
  /** What the range takes for granted, or what it allows for. */
  private stated():string{
-  const {length,reflection,ohms}=this.known,method=this.info.job.method;if(method==='lrm'||method==='lrrm')return ohms?`匹配電阻 ±${ohms}%`:'匹配電阻當作正確';if(method!=='sol'&&method!=='solt')return '標準件的定義當作正確';
+  const {length,reflection,ohms}=this.known,method=this.info.job.method,told=this.range?.told,ends=reflection?`標準件反射 ${reflection} dB`:told?.lines===undefined?'標準件反射當作正確':`標準件反射由線算出 ${(20*Math.log10(told.lines)).toFixed(0)} dB`;
+  if(method==='lrm'||method==='lrrm')return (ohms?`匹配電阻 ±${ohms}%`:'匹配電阻當作正確')+'，'+ends;
+  if(this.lined)return (ohms?`線的阻抗 ±${ohms}%`:told?.ohms===undefined?'線的阻抗當作正確':`線的阻抗由兩埠的匹配算出 ±${(100*told.ohms).toPrecision(2)}%`)+'，'+ends;
+  if(method!=='sol'&&method!=='solt')return '標準件的定義當作正確';
   return length||reflection?[length?`標準件長度 ±${length} mm`:'標準件長度當作正確',reflection?`匹配公差 ${reflection} dB`:'匹配當作正確'].join('，'):'標準件的定義當作正確';
  }
  private async measure(){

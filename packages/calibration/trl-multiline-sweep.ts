@@ -22,6 +22,7 @@ export interface MultilineDutSweepInput extends Omit<MultilineSweepInput,'isolat
  readonly isolation:MultilineTrlInput['isolation'];
  readonly reflectOffsetM:number;readonly expectedReflectPhaseRad:number;
  readonly outputPlane:MultilineTrlInput['outputPlane'];
+ /** Weight of every line at each frequency. Without them, the lines tell it themselves. */readonly weights?:readonly (readonly number[]|undefined)[]|undefined;
 }
 export type MultilineDutRow={index:number;frequencyHz:number;status:'ok';calibrated:ReturnType<ReturnType<typeof prepareMultilineTrl>['apply']>;diagnostics:ReturnType<typeof prepareMultilineTrl>['diagnostics']}|{index:number;frequencyHz:number;status:'invalid';diagnostic:string};
 export function* calibrateMultilineDutSweep(input:MultilineDutSweepInput):Generator<MultilineDutRow>{
@@ -40,7 +41,7 @@ export function* calibrateMultilineDutSweep(input:MultilineDutSweepInput):Genera
  }
  const sample=(q:NetworkView,k:number)=>sampleScattering(q,k).value;
  const corrected=(q:NetworkView,k:number):ComplexMatrix=>switchTerms.kind==='measured'?unterminateSwitchTerms(sample(q,k),{forward:sample(switchTerms.forward,k)[0][0],reverse:sample(switchTerms.reverse,k)[0][0]}):sample(q,k);
- const solve=(k:number,lengths:readonly number[],expectedPerM:Complex)=>prepareMultilineTrl({lines:lines.map((l,i)=>({lengthM:lengths[i],measured:corrected(l.network,k)})),expectedPerM,measurementState:'common-error-boxes-switch-terms-resolved',measuredPort1Reflect:sample(reflect1,k)[0][0],measuredPort2Reflect:sample(reflect2,k)[0][0],reflectOffsetM:input.reflectOffsetM,expectedReflectPhaseRad:input.expectedReflectPhaseRad,isolation:input.isolation,outputPlane:input.outputPlane});
+ const solve=(k:number,lengths:readonly number[],expectedPerM:Complex)=>prepareMultilineTrl({lines:lines.map((l,i)=>({lengthM:lengths[i],measured:corrected(l.network,k)})),expectedPerM,measurementState:'common-error-boxes-switch-terms-resolved',measuredPort1Reflect:sample(reflect1,k)[0][0],measuredPort2Reflect:sample(reflect2,k)[0][0],reflectOffsetM:input.reflectOffsetM,expectedReflectPhaseRad:input.expectedReflectPhaseRad,isolation:input.isolation,outputPlane:input.outputPlane,weights:input.weights?.[k]});
  const {lengths,speed}=shownLengths({hz:Float64Array.from({length:n},(_,k)=>ref.freqHz.at(k)!),lengths:lines.map(l=>l.lengthM),speed:phaseVelocity,line:(i,k)=>{try{return corrected(lines[i].network,k)}catch{return undefined}},solve:(k,l,e)=>solve(k,l,e).diagnostics}),expected=expectation(speed);
  for(let index=0;index<n;index++){const frequencyHz=ref.freqHz.at(index)!;try{
   const p=solve(index,lengths,expected.at(frequencyHz));expected.learn(frequencyHz,p.diagnostics.gammaPerM,lengths);

@@ -42,7 +42,7 @@ export type Definitions=Readonly<Record<Reflect|'thru',Definition>>;
 /** Cut-off frequency of the guide that a kit is made of; nothing for a coaxial one. */
 export const cutoffOf=(j:Job):number|undefined=>j.method==='sol'||j.method==='solt'?j.cutoffHz??Object.values(j.definitions).flatMap(d=>d.kind==='model'&&d.offset.cutoffHz?[d.offset.cutoffHz]:[])[0]:undefined;
 export type Plane='thru-midpoint'|'thru-ends';
-interface Lines{readonly lines:readonly {readonly lengthM:number;readonly picks:readonly Pick[]}[];/** The lengths are those of `timedLines`, found from the files. */readonly timed?:true|undefined;readonly reflect:readonly (readonly [Pick,Pick])[];readonly reflectKind:'short'|'open';readonly plane:Plane;readonly permittivity?:number|undefined;readonly switches?:readonly Pick[]|undefined;/** Impedance of the lines, when it is known. */readonly lineOhms?:number|undefined;/** Loss tangent of their board. With a known impedance, only this makes it follow the propagation instead of being the same at all frequencies. */readonly lossTangent?:number|undefined;/** Two ports: a load on either one, from which the impedance is found when it is not known. Without both it is that of the files. */readonly load?:readonly [Pick,Pick]|undefined;/** Resistance of those loads at 0 Hz; without it, the reference impedance of the files. */readonly loadOhms?:number|undefined;/** What `load` told for almost the same readings; the search goes on from there. */readonly near?:LineValue|undefined}
+interface Lines{readonly lines:readonly {readonly lengthM:number;readonly picks:readonly Pick[]}[];/** The lengths are those of `timedLines`, found from the files. */readonly timed?:true|undefined;readonly reflect:readonly (readonly [Pick,Pick])[];readonly reflectKind:'short'|'open';readonly plane:Plane;readonly permittivity?:number|undefined;readonly switches?:readonly Pick[]|undefined;/** Impedance of the lines, when it is known. */readonly lineOhms?:number|undefined;/** Loss tangent of their board. With a known impedance, only this makes it follow the propagation instead of being the same at all frequencies. */readonly lossTangent?:number|undefined;/** Two ports: a load on either one, from which the impedance is found when it is not known. Without both it is that of the files. */readonly load?:readonly [Pick,Pick]|undefined;/** Resistance of those loads at 0 Hz; without it, the reference impedance of the files. */readonly loadOhms?:number|undefined;/** What `load` told for almost the same readings; the search goes on from there. */readonly near?:LineValue|undefined;/** Multiline TRL between two ports: how much each line counts at every frequency, the shortest first, as an earlier run found for almost the same readings. */readonly weights?:readonly (readonly number[]|undefined)[]|undefined}
 /** Everything is in waveguide with this cut-off frequency: also for files that say what a standard is, and for a thru that is not known. */
 interface Guide{readonly cutoffHz?:number|undefined}
 /** Ports that a thru joins, from 0. `unknown`: nobody knows it, and it only has to be reciprocal. */
@@ -56,7 +56,7 @@ export type Job={readonly dut:Pick}&(
  |{readonly method:'lrm'|'lrrm';readonly measured:Readonly<Record<'short'|'load',readonly [Pick,Pick]>>&{readonly open?:readonly [Pick,Pick]|undefined};readonly thru:Pick;readonly switches?:readonly Pick[]|undefined;/** Resistance of the load at 0 Hz; without it, the reference impedance of the files. */readonly loadOhms?:number|undefined;/** Loss tangent of the board, for `line`. */readonly lossTangent?:number|undefined;/** A line longer than the thru, which tells what the load of either port is beside that. */readonly line?:Pick|undefined;/** What that line told for almost the same readings. */readonly near?:LineValue|undefined;/** Reflection of the load on either port, known from elsewhere. It goes before everything else. */readonly value?:readonly [Pick,Pick]|undefined}
  |{readonly method:'deembed';readonly left:Pick;readonly right:Pick}
  |{readonly method:'split';readonly thru:Pick;readonly symmetryTolerance:number;/** The two sides may differ: they are told apart in time (IEEE 370 without impedance correction). */readonly inTime?:boolean|undefined});
-export type Row={readonly hz:number;readonly s:ComplexMatrix;/** Line methods: the propagation constant of the lines, in the unit of their lengths. */readonly gamma?:Complex|undefined;readonly residual?:number|undefined;/** Multiline TRL: how much each line counted, the shortest first. */readonly weights?:readonly number[]|undefined;readonly weak?:boolean|undefined;/** SOLT with a known thru between two ports: its error terms. */readonly terms?:TwelveTerms|undefined}|{readonly hz:number;readonly reason:string};
+export type Row={readonly hz:number;readonly s:ComplexMatrix;/** Line methods: the propagation constant of the lines, in the unit of their lengths. */readonly gamma?:Complex|undefined;readonly residual?:number|undefined;/** Multiline TRL between two ports: the squares of how far the lines are from ideal ones, all lines as far as they count and both directions together. */readonly missed?:{readonly reflected:number;readonly passed:number}|undefined;/** Multiline TRL: how much each line counted, the shortest first. */readonly weights?:readonly number[]|undefined;readonly weak?:boolean|undefined;/** SOLT with a known thru between two ports: its error terms. */readonly terms?:TwelveTerms|undefined}|{readonly hz:number;readonly reason:string};
 /** `weak`: no pair of lines is long enough at this frequency. `residual`, line methods: how far the corrected standards are from what this calibration takes
  * them for. It says whether the standards agree with each other and not whether the result is right, so it is shown and nothing is judged by it
  * (docs/DERIVATIONS.md, section 6). */
@@ -137,7 +137,7 @@ export function prepared(j:Job,device=true):Job{
  const definitions=Object.fromEntries(Object.entries(j.definitions).map(([k,d])=>[k,d.kind==='file'?{...d,picks:d.picks.map(fill)}:d])) as Definitions;return changed?{...j,definitions}:j;
 }
 const of=(n:NetworkView,i:number)=>sampleScattering(n,i).value;
-type MatchJob=Extract<Job,{method:'lrm'|'lrrm'}>;
+export type MatchJob=Extract<Job,{method:'lrm'|'lrrm'}>;
 /** Besides the short and the load: none in LRM, the open in LRRM. */
 function thirdOf(j:MatchJob):readonly [Pick,Pick]|undefined{if(j.method==='lrm')return undefined;if(!j.measured.open)throw Error('LRRM 還要兩埠的開路');return j.measured.open}
 /** Resistance of a load at 0 Hz: as it was given, or else the reference impedance. */
@@ -157,7 +157,7 @@ function findReflects(j:MatchJob):Reflects{
 }
 const zero:Complex={re:0,im:0},one:Complex={re:1,im:0},turnedOver=(v:Complex):Complex=>div(sub(one,v),add(one,v));
 /** From a reflection and back, both relative to the reference: the same formula. */
-export const admittanceOf=turnedOver;const reflectionOf=turnedOver;
+export const admittanceOf=turnedOver;export const reflectionOf=turnedOver;
 function known(kind:Reflect|'thru',d:Definition,hz:Float64Array,z:number,get:(p:Pick)=>Network,port=0):Network{
  if(d.kind==='unknown')throw Error('未知的標準件沒有已知值');
  if(d.kind==='file')return get(d.picks[Math.min(port,d.picks.length-1)]);
@@ -186,9 +186,9 @@ export function reasonOf(e:unknown):string{
  if(/^[\x00-\x7f]*$/.test(t))return '這個頻率解不出來';
  return t;
 }
-type LineJob=Extract<Job,{method:'trl'|'mtrl'}>;
+export type LineJob=Extract<Job,{method:'trl'|'mtrl'}>;
 type Get=(p:Pick)=>Network;
-const lineName=(k:number,lines:number)=>k?lines>2?'傳輸線 '+k:'傳輸線':'直通';
+export const lineName=(k:number,lines:number)=>k?lines>2?'傳輸線 '+k:'傳輸線':'直通';
 /** What the lines say before anything is corrected with them. Lengths are taken from the shortest line, which acts as the thru. */
 function ruleLines(j:LineJob,get:Get){
  const lines=[...j.lines].sort((a,b)=>a.lengthM-b.lengthM),lengths=lines.map(l=>l.lengthM);
@@ -209,9 +209,9 @@ function* betweenLines(j:LineJob,ruled:ReturnType<typeof ruleLines>,get:Get,dut:
  // A reflect kept as one two-port file can have its switch terms removed like the lines.
  const paired=r1.network===r2.network&&r1.network.ports===2&&r1.ports[0]===0&&r2.ports[0]===1,both=paired?get({network:r1.network,ports:[0,1]}):undefined;
  const isolation='explicit-zero-assumption' as const;
- if(j.method==='mtrl')for(const q of calibrateMultilineDutSweep({lines:lines.map(l=>({lengthM:l.lengthM,network:get(l.picks[0])})),phaseVelocity,isolation,switchTerms,reflect1:get(r1),reflect2:get(r2),dut,reflectOffsetM:base/2,expectedReflectPhaseRad:expected,outputPlane:j.plane})){
+ if(j.method==='mtrl')for(const q of calibrateMultilineDutSweep({lines:lines.map(l=>({lengthM:l.lengthM,network:get(l.picks[0])})),phaseVelocity,isolation,switchTerms,reflect1:get(r1),reflect2:get(r2),dut,reflectOffsetM:base/2,expectedReflectPhaseRad:expected,outputPlane:j.plane,weights:j.weights})){
   if(q.status==='ok')ruled.shown??=q.diagnostics.perLine.map(l=>l.lengthM);
-  yield q.status==='ok'?{hz:q.frequencyHz,s:q.calibrated,gamma:q.diagnostics.gammaPerM,residual:q.diagnostics.residual,weights:q.diagnostics.perLine.map(l=>l.weight),weak:toldApart(q.diagnostics.gammaPerM.im,q.diagnostics.perLine.map(l=>l.lengthM))<CLEAR}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)};
+  yield q.status==='ok'?{hz:q.frequencyHz,s:q.calibrated,gamma:q.diagnostics.gammaPerM,residual:q.diagnostics.residual,missed:{reflected:q.diagnostics.perLine.reduce((t,l)=>t+l.reflected,0),passed:q.diagnostics.perLine.reduce((t,l)=>t+l.passed,0)},weights:q.diagnostics.perLine.map(l=>l.weight),weak:toldApart(q.diagnostics.gammaPerM.im,q.diagnostics.perLine.map(l=>l.lengthM))<CLEAR}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)};
  }else for(const q of calibrateTrlSweep({thru:get(lines[0].picks[0]),line:get(lines[1].picks[0]),reflect1:both??get(r1),reflect2:both??get(r2),reflectInput:both?'paired-s2p':'separate-s1p',dut,thruLengthM:base,lineLengthM:lines[1].lengthM,phaseVelocity,expectedReflectPhaseRad:expected,reflectPlane:'thru-midpoint',outputPlane:j.plane,isolation,switchTerms,solver:{kind:'measured-qr'}})){
   yield q.status==='ok'?{hz:q.frequencyHz,s:q.value.calibrated,...('gammaPerM' in q.value?{gamma:q.value.gammaPerM,weak:clear(q.value.gammaPerM)<CLEAR}:{}),residual:'standardFitResidual' in q.value?q.value.standardFitResidual:undefined}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)};
  }

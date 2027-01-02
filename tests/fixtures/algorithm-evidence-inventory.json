@@ -470,7 +470,8 @@
       "family": "error-range",
       "paths": [
         "packages/calibration/error-range.ts",
-        "packages/calibration/repeats.ts"
+        "packages/calibration/repeats.ts",
+        "packages/calibration/standard-errors.ts"
       ],
       "basis": [
         "JCGM 100:2008 eq. 10 and 4.3.7: independent inputs, limits without further knowledge",
@@ -481,7 +482,11 @@
         "J. R. Juroshek, IEEE Trans. Microw. Theory Techn. 35(4), 1987, 10.1109/TMTT.1987.1133672: a contact changes an open and a short unlike each other",
         "V. Teppati and A. Ferrero, IEEE Trans. Instrum. Meas. 63(4), 2014, 10.1109/TIM.2013.2287796: a contact changes a transmission in proportion to its size",
         "R. B. Marks, 50th ARFTG, 1997, 10.1109/ARFTG.1997.327265: constraint between the twelve terms (docs/DERIVATIONS.md, 1.4)",
-        "J. A. Jargon, C. Cho, D. F. Williams, P. D. Hale, 85th ARFTG, 2015, 10.1109/ARFTG.2015.7162913: tolerances of the offsets of coaxial kits"
+        "J. A. Jargon, C. Cho, D. F. Williams, P. D. Hale, 85th ARFTG, 2015, 10.1109/ARFTG.2015.7162913: tolerances of the offsets of coaxial kits",
+        "U. Stumper, Adv. Radio Sci. 3, 2005, 10.5194/ars-3-51-2005, eqs. 45-49: what TRL standards that are not ideal do to the result",
+        "Own derivation (docs/DERIVATIONS.md, 9): standards moved as seen from the plane of the result; the scatter of the lines of a multiline set from what the fit leaves",
+        "EURAMET cg-12 version 3.0, 2018, 5.3.5.3 and G.1: S21 and S12 of shorts and opens on both ports as the noise of the instrument",
+        "M. Wollensack et al., 79th ARFTG, 2012, 10.1109/ARFTG79.2012.6291183: list of the contributions"
       ],
       "evidence": [
         "tests/unit/error-range.test.cjs",
@@ -489,10 +494,12 @@
         "tests/unit/fixture-split.test.cjs",
         "tests/e2e/bench-cal-repeats.cjs",
         "tests/reference/reference_reconnections.py",
-        "tests/reference/reference_solt_range.py"
+        "tests/reference/reference_solt_range.py",
+        "tests/unit/standard-errors.test.cjs",
+        "tests/reference/reference_standard_errors.py"
       ],
       "status": "closed forms, coverage by fresh random readings and by known pieces of a public 40 GHz coaxial set, spare equation against scikit-rf; on a public circuit board fresh noise of -40 to -20 dB lies inside in 89 to 98 % of the cases for LRM, LRRM, SOLT, SOLR, single-line and multiline TRL",
-      "gap": "Drift, cable movement and receiver noise are not included. Tolerances are entered by the user. Coverage over new connections rests on one public set of 59 readings of a one-port kit up to 20 GHz; for two ports it is simulated. Not a statement of calibration uncertainty."
+      "gap": "Drift and cable movement are not included; receiver noise only where the reflects or loads were read on two ports. The standards of single-line TRL, LRM and LRRM need an entered value, those of four ports count as exact; lines that each have an impedance of their own are underrated with three or four lines. Coverage over new connections rests on one public set of 59 readings of a one-port kit up to 20 GHz; for two ports it is simulated. Not a statement of calibration uncertainty."
     },
     {
       "family": "l-match",

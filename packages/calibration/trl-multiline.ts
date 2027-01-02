@@ -165,7 +165,7 @@ export function prepareMultilineTrl(input:MultilineTrlInput){
  }
  if(!found)throw trouble;
  const {gamma,turned,solvedReflect,correct,misses}=found;
- const perLine=lines.map((l,index)=>({index,lengthM:l.lengthM,maxComplexSResidual:Math.max(...misses[index]),weight:weight[index]}));
+ const perLine=lines.map((l,index)=>({index,lengthM:l.lengthM,maxComplexSResidual:Math.max(...misses[index]),/** Squares of the same, as far as the line counts: of both reflections, and of both transmissions. */reflected:weight[index]*(misses[index][0]**2+misses[index][1]**2),passed:weight[index]*(misses[index][2]**2+misses[index][3]**2),weight:weight[index]}));
  const factor=input.outputPlane==='thru-ends'?exp(scale(gamma,-lines[0].lengthM)):one;
  return {diagnostics:{gammaPerM:gamma,/** Largest difference between a corrected line and a line of its length, for the lines as far as they count. */residual:together??left(found,weight),/** Phase of every line over the first, which needs no length beyond the whole turns. */turned,perLine,solvedReflect,isolation:input.isolation,outputPlane:input.outputPlane},apply:(dut:ComplexMatrix)=>correct(dut).map(r=>r.map(x=>mul(x,factor)))};
 }
