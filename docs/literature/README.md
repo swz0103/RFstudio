@@ -25,7 +25,7 @@
 | [chart-and-curve](chart-and-curve.jsonl) | 206 | 11 | 176 | 19 | 11 | 9 |
 | [time-domain](time-domain.jsonl) | 195 | 10 | 168 | 17 | 11 | 22 |
 | [fixture-split](fixture-split.jsonl) | 239 | 10 | 223 | 6 | 12 | 9 |
-| [error-range](error-range.jsonl) | 204 | 10 | 189 | 5 | 16 | 7 |
+| [error-range](error-range.jsonl) | 204 | 10 | 189 | 5 | 17 | 7 |
 | [l-match](l-match.jsonl) | 173 | 10 | 161 | 2 | 16 | 0 |
 | [worksheet-spectrum](worksheet-spectrum.jsonl) | 183 | 12 | 145 | 26 | 22 | 44 |
 | [calibration-workflow](calibration-workflow.jsonl) | 260 | 11 | 249 | 0 | 18 | 7 |
