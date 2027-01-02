@@ -12,6 +12,8 @@ the product finds the delays from the files.
 3. Single-line TRL with the first line as the thru and each of the others: every frequency where the two lines are told
    apart (20 to 160 degrees) has to have an answer, with the propagation of all lines together up to a quarter turn.
 4. The thru with one other reciprocal part, as in an LRM, LRRM or SOLR job: are the switch terms right, swapped, or already used.
+   The same for every choice of two or more of the seven lines. Where the noise hides it the product may say nothing, but never
+   anything that is wrong.
 The resistor takes no part in any solution. No physical value of it is claimed."""
 import json,subprocess,tempfile
 from pathlib import Path
@@ -37,8 +39,9 @@ const held=Object.fromEntries(Object.keys(nets).map(k=>[k,two(k)]));
  const check=order=>switchCheck([{lines:all.map(k=>held[k].network),gammas:order.map(k=>switches[k].network)}]),turned=[check([0,1]),check([1,0])];
  const clean=n=>{const data=new Float64Array(n.data.length);for(let i=0;i<hz.length;i++)unterminateMultiport(sampleScattering(n,i).value,switches.map(s=>sampleScattering(s.network,i).value[0][0])).flat().forEach((v,k)=>{data[i*8+2*k]=v.re;data[i*8+2*k+1]=v.im});return {...n,data}};
  const L1=held.L1.network,one=Object.keys(held).filter(k=>k!=='L1'&&k!=='S1').map(k=>{const n=held[k].network,say=(lines,order)=>switchCheck([{lines,gammas:order.map(q=>switches[q].network)}],true).verdict??'silent';return [k,say([L1,n],[0,1]),say([L1,n],[1,0]),say([clean(L1),clean(n)],[0,1])]});
+ const some=[];for(let pick=1;pick<128;pick++){const lines=all.filter((_,i)=>pick>>i&1).map(k=>held[k].network);if(lines.length>1)some.push([[0,1],[1,0]].map(order=>switchCheck([{lines,gammas:order.map(q=>switches[q].network)}]).verdict??'silent'))}
  const many=await solve(all),single={};for(const k of all.slice(1))single[k]=await solve(['L1',k]);
- process.stdout.write(JSON.stringify({many,single,turned,one}));
+ process.stdout.write(JSON.stringify({many,single,turned,one,some}));
 })().catch(e=>{console.error(e);process.exit(1)});
 """
 flat=lambda s:np.stack([s.real,s.imag],-1).ravel().tolist()
@@ -56,6 +59,8 @@ def check(name,f,raw,switch):
     # them: nothing passes it, so there is nothing for the switch terms to change.
     net=lambda m:unterminate(rf.Network(f=f,f_unit='hz',s=m,z0=50),*terms);short=rf.Network(f=f,f_unit='hz',s=raw['S1']*np.eye(2),z0=50)
     with_one_part=[sum(q[k]==want for q in got['one']) for k,want in ((1,'fine'),(2,'swapped'),(3,'worse'))]
+    assert all(q[k] in (want,'silent') for q in got['one'] for k,want in ((1,'fine'),(2,'swapped'),(3,'worse'))),(name,got['one'])
+    some=[sum(q[k]==want for q in got['some']) for k,want in ((0,'fine'),(1,'swapped'))];assert len(got['some'])==120 and all(q[k] in (want,'silent') for q in got['some'] for k,want in ((0,'fine'),(1,'swapped'))),name
     lengths=got['many']['lengths'];theirs,solved,their_gamma,meta=published_tug([net(raw[k]) for k in LINES],short,net(raw['Rs']),lengths,0,None,1+0j)
     # The lengths that the product found have to be those that come out of the lines as the authors' program corrects them.
     again=shown_lengths(f,solved,lengths,their_gamma);length_gap=float(max(abs(again-lengths)));assert length_gap<LENGTH_LIMIT,(name,length_gap)
@@ -71,7 +76,7 @@ def check(name,f,raw,switch):
             if not r.get('gamma'):none+=1
             elif abs(r['gamma']['im']-b)*d>np.pi/2:wrong+=1
     assert clear>500 and not none and not wrong,(name,clear,none,wrong)
-    return dict(calibration=name,parts_with_the_thru=[len(got['one']),*with_one_part],points=len(f),no_answer=0,delays_ps=[round(t*1e12,3) for t in got['many']['delays']],spread_of_the_two_directions=[round(t['spread'],5) for t in got['turned']],max_difference_from_authors_program=float(gap.max()),
+    return dict(calibration=name,parts_with_the_thru=[len(got['one']),*with_one_part],choices_of_lines=[len(got['some']),*some],points=len(f),no_answer=0,delays_ps=[round(t*1e12,3) for t in got['many']['delays']],spread_of_the_two_directions=[round(t['spread'],5) for t in got['turned']],max_difference_from_authors_program=float(gap.max()),
                 max_gamma_difference=float(np.abs(gamma-their_gamma).max()),slowest_part_of_speed_at_50_GHz=round(float(slow.min()),3),below_88_percent_of_that_speed=int((slow<.88).sum()),
                 single_line_clear_points=clear,single_line_without_answer=none,single_line_wrong=wrong),meta
 report=[];meta=None
@@ -81,4 +86,5 @@ assert len(report)==10,len(report)
 out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
 (out/'nist-2808-lines.json').write_text(json.dumps(dict(source=URL,sha256=PIN,published_program=meta,calibrations=report),indent=2,allow_nan=False))
 print(json.dumps(dict(dataset='NIST mds2-2808 lines of thin gold',calibrations=len(report),points=sum(r['points'] for r in report),no_answer=0,
+    switch_terms_with_one_part_right_swapped_used=[sum(r['parts_with_the_thru'][k] for r in report) for k in range(4)],switch_terms_with_lines_right_swapped=[sum(r['choices_of_lines'][k] for r in report) for k in range(3)],
     max_difference_from_authors_program=max(r['max_difference_from_authors_program'] for r in report),single_line_clear_points=sum(r['single_line_clear_points'] for r in report))))

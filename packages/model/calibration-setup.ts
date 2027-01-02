@@ -66,6 +66,11 @@ export const usesLoadOhms=(s:CalibrationSetup|undefined):boolean=>!!s&&s.loadOhm
 export const usesPadBridge=(s:CalibrationSetup|undefined):boolean=>!!s&&s.padBridge!==undefined;
 /** Pads of a part on one port came with project format 13 as well: an older program would leave them in the result. */
 export const usesGroundedPads=(s:CalibrationSetup|undefined):boolean=>!!s&&PAD_GROUNDED.flat().some(k=>k in s.chosen[2]);
+/** Set to the state file when the switch terms of a calibration come out of one. That came with project format 13 as well: an older program would find no
+ * readings in that file and leave the switch terms in the result. */
+export const SWITCH_STATE='switch-state';export const usesSwitchState=(s:CalibrationSetup|undefined):boolean=>!!s?.chosen[2][SWITCH_STATE];
+/** An unknown thru that is said to reflect nothing came with project format 13: an older program would leave the switch terms in the result. */
+export const usesMatchedThru=(s:CalibrationSetup|undefined):boolean=>!!s&&s.standards.thru.kind==='unknown'&&!!s.standards.thru.values.matched;
 /** The lengths of the lines come from their files. The middle of the thru needs no more than that; its ends need a real length.
  * This came with project format 12 as well: an older program would take the lengths from the names of the files. */
 export const linesFromFiles=(s:Pick<CalibrationSetup,'family'|'plane'|'lengths'|'autoLengths'>):boolean=>(s.family==='trl'||s.family==='mtrl')&&s.plane==='thru-midpoint'&&(s.autoLengths??!Object.keys(s.lengths).length);

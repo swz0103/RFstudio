@@ -242,7 +242,7 @@ const pass = n => console.log('PASS', n);
     const fill = async (name, v) => { await q.getByLabel(name).fill(v); await q.keyboard.press('Enter'); }; await fill('每次量測重複到', '-80'); await fill('標準件的長度公差', '0.2'); await until(/直通檢查：差是公差允許的 0\.\d+ 倍，沒有發現問題/); await shot(q, 'range');
     await fill('標準件的長度公差', '0.01'); await until(/直通檢查：差是公差允許的 [\d.]+ 倍，可能有檔案放錯或定義不對/); await fill('匹配的反射公差', '-30'); await until(/匹配的反射公差|95% 誤差/); await q.waitForFunction(v => Number(document.querySelector('.b-cal-result').innerText.match(/最大 ±([\d.]+)/)?.[1]) > v, .02);
     await fill('匹配的反射公差', ''); await button('由檔案算', q).click(); for (const n of ['again_1', 'again_2']) await q.locator('.b-pick').filter({ hasText: n }).click(); await q.keyboard.press('Escape'); await until(/由 2 個檔案算出/); assert.equal(await q.getByLabel('每次量測重複到').inputValue(), '-51'); await until(/95% 誤差/); assert.ok(bare > 0);
-    const w = q.waitForEvent('download'); await button('輸出 S2P', q).click(); const head = fs.readFileSync(await (await w).path(), 'utf8'); assert.match(head, /每次量測重複到 -51 dB，由 2 個檔案算出，檔案少所以放寬 2.52 倍，標準件長度 ±0.01 mm，匹配當作正確/); await q.close();
+    const w = q.waitForEvent('download'); await button('輸出 S2P', q).click(); const head = fs.readFileSync(await (await w).path(), 'utf8'); assert.match(head, /每次量測重複到 -51 dB，由 2 個檔案算出，檔案少所以放寬，標準件長度 ±0.01 mm，匹配當作正確/); await q.close();
   }
   pass('tolerances of the standards widen the range, the thru checks itself, repeats tell the repeatability');
 

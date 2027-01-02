@@ -98,3 +98,16 @@ test('a part: impedance, and the capacitance a single frequency would suggest', 
   const n = device(hz, w => series(rlc(.14, 4.5e-10, 5.4e-12)(w))), w = W.workedPart(n, 1.1e9), omega = 2 * Math.PI * w.hz; assert.ok(far(w.impedance, rlc(.14, 4.5e-10, 5.4e-12)(omega)) < 1e-9); assert.ok(Math.abs(w.farads - 5.4e-12 / (1 - omega ** 2 * 4.5e-10 * 5.4e-12)) < 1e-18); assert.ok(W.workedPart(n, 6.9e9).farads < 0);
   assert.equal(W.frequenciesOf({ method: 'deembed', dut: all(n), left: all(n), right: all(n) }).length, hz.length);
 });
+
+test('an unknown thru that reflects nothing gives the switch terms when nobody measured them', async () => {
+  const measured = { short: b.behind(infinite), open: b.behind(none), load: b.behind(match) }, thru = ended(b.through(line(50, 24, .002))), dut = ended(b.through(part));
+  const job = { method: 'solt', dut, measured, thru: [thru], definitions: { ...ideal, thru: { kind: 'unknown', matched: true } } }, want = device(hz, part).data, at2 = (i, k) => c(want[8 * k + 2 * i], want[8 * k + 2 * i + 1]), off = o => Math.max(...o.rows.map((r, k) => Math.max(...r.s.flat().map((z, i) => far(z, at2(i, k))))));
+  const o = await runCalibration(job), without = await runCalibration({ ...job, definitions: { ...ideal, thru: { kind: 'unknown' } } }), told = { ...job, switches: [one1(r), one1(f)] }, files = await runCalibration(told);
+  assert.ok(off(o) < 1e-9, `${off(o)}`); assert.ok(off(files) < 1e-9); assert.ok(off(without) > .02); assert.ok(Math.abs(o.thruSwitch - Math.hypot(r.re, r.im)) < 1e-9); assert.equal(without.thruSwitch, undefined); assert.equal(files.thruSwitch, undefined, 'files come first'); assert.equal(o.switching.verdict, 'fine');
+  for (const q of [1e8, 3.1e9, 6.9e9]) for (const j of [job, told]) { const w = W.workedTwoPort(j, q), t = device([w.hz], line(50, 24, .002)).data; assert.ok(worst(w.corrected, row(o, w.hz)) < 1e-9); assert.ok(far(w.thru[1][0], c(t[4], t[5])) < 1e-9 && far(w.thru[0][0], c(0)) < 1e-9); assert.equal(!!w.square, j === job); }
+  // One that reflects a fiftieth or a tenth spoils the result by about that much. At a fifth the two directions of the device show it.
+  for (const [siemens, least, most, verdict] of [[.001, .01, .04, 'fine'], [.004, .05, .2, undefined], [.01, .2, .6, 'worse']]) { const bent = await runCalibration({ ...job, thru: [ended(b.through(w => times(line(50, 24, .002)(w), shunt(c(siemens)))))] }); assert.ok(off(bent) > least && off(bent) < most, `${off(bent)}`); assert.equal(bent.switching.verdict, verdict); assert.ok(bent.thruSwitch > .06); }
+  const { matchedThru } = at('calibration/adapter'), own = { directivity: c(0), sourceMatch: c(0), reflectionTracking: c(1) }; assert.throws(() => matchedThru(own, own, [[c(0), c(0)], [c(1), c(0)]]), /沒有訊號/); // A thru that reflects .7 would need a load match of 1.2.
+  const { embedTwelveTerm } = at('calibration/twelve-term'), behind = (reflect, load) => { const e = { ...own, loadMatch: c(load), transmissionTracking: c(1), isolation: c(0) }, t = c(0, Math.sqrt(1 - reflect ** 2)); return embedTwelveTerm([[c(reflect), t], [t, c(reflect)]], { forward: e, reverse: e }); };
+  assert.ok(far(matchedThru(own, own, behind(0, .2)).terms.forward.loadMatch, c(.2)) < 1e-12); assert.throws(() => matchedThru(own, own, behind(.7, .05)), /反射太大/);
+});

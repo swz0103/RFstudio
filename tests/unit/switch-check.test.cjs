@@ -41,3 +41,19 @@ test('with one thru the device itself shows whether the files are the right way 
   const back = change(change(pcb('step_line.s2p'), (m, i) => unterminateMultiport(m, gamma(i))), (m, i) => terminate(m, [gamma(i)[0], gamma(i)[1]])), step = pcb('step_line.s2p'); assert.ok(Math.max(...back.data.map((v, i) => Math.abs(v - step.data[i]))) < 1e-9, 'putting the terms back is the inverse of taking them out');
   for (const ratio of [.5, .1, .01]) { const amp = change(change(step, (m, i) => { const [[a, b], [c, d]] = unterminateMultiport(m, gamma(i)); return [[a, mul(b, { re: ratio, im: 0 })], [c, d]] }), (m, i) => terminate(m, gamma(i))); for (const order of [[0, 1], [1, 0]]) assert.equal(way(amp, ...order).verdict, undefined, ratio + ' ' + order) }
 });
+test('parts that reflect the same tell nothing about the switch terms, however the noise falls', () => {
+  // The same thru, read again and again: leaving the files out, using them and turning them round differ by far less than the noise.
+  const g = ['Gamma_12.s1p', 'Gamma_21.s1p'].map(pcb), thru = pcb('line_0_0mm.s2p'); let seed = 7; const noise = () => { let s = 0; for (let i = 0; i < 12; i++) { seed = seed * 48271 % 2147483647; s += seed / 2147483647 } return (s - 6) * 2e-4 }, again = () => ({ ...thru, data: Float64Array.from(thru.data, v => v + noise()) });
+  const said = Array.from({ length: 60 }, () => switchCheck([{ lines: [thru, again()], gammas: g }], true)); assert.ok(said.every(q => q.spread > 0)); assert.ok(said.filter(q => q.verdict).length <= 3, `${said.filter(q => q.verdict).length}`);
+  const line = pcb('line_2_5mm.s2p'); assert.equal(switchCheck([{ lines: [thru, line], gammas: [g[1], g[0]] }], true).verdict, 'swapped'); assert.equal(switchCheck([{ lines: [thru, line], gammas: [g[0], g[0]] }], true).device, true);
+});
+test('which of two explanations is nearer', () => {
+  const { nearer } = require('../../build/packages/calibration/switch-check'), n = 200, z = (re, im = 0) => ({ re, im }), rows = of => Array.from({ length: n }, (_, i) => [of(i)]); let seed = 3; const noise = Array.from({ length: n }, () => { seed = seed * 48271 % 2147483647; return (seed / 2147483647 - .5) * .2 }), signal = i => Math.sin(i / 9);
+  const away = rows(i => z(signal(i) + noise[i])), close = rows(i => z(noise[i])); assert.ok(nearer(away, close) > 1 && nearer(close, away) < -1); assert.ok(Math.abs(nearer(away, close) + nearer(close, away)) < 1e-9, 'the other way round is the opposite');
+  // Half way between, nothing is said; nor for one point, nor when both say the same.
+  assert.ok(Math.abs(nearer(rows(i => z(signal(i) / 2 + noise[i])), rows(i => z(-signal(i) / 2 + noise[i])))) < 1); assert.equal(nearer(away.slice(0, 1), close.slice(0, 1)), 0); assert.equal(nearer(away, away), 0);
+  // Nor where noise alone could make them so different.
+  const q = v => Array(n).fill(v); assert.equal(nearer(away, close, q(0)), nearer(away, close)); assert.equal(nearer(away, close, q(1)), nearer(away, close)); assert.equal(nearer(away, close, q(1e3)), 0);
+  // Worked out by hand for four points and two cosines: 0.4 · 4^(2/3) = 1.008, so one cosine and one degree of freedom.
+  const a = [1, 2, 0, 1].map(v => [z(v)]), o = [0, 1, 1, 0].map(v => [z(v)]), d = [1, 1, -1, 1], place = (1 + 2 + 0 + 1) / 4, e = [1, 2, 0, 1].map((v, i) => d[i] * (v - place * d[i])), sum = e.reduce((s, v, i) => s + v * Math.cos(Math.PI * (i + .5) / 4), 0), se = Math.sqrt(4 * 2 / 4 * sum ** 2) / 4; assert.ok(Math.abs(nearer(a, o) - (place - .5) / se / 12.706204736) < 1e-6);
+});

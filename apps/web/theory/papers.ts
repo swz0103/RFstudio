@@ -26,6 +26,7 @@ export const PAPERS={
  multiline:{who:'R. B. Marks',title:'A multiline method of network analyzer calibration',where:MTT+', vol. 39, no. 7, pp. 1205–1215, 1991',doi:'10.1109/22.85388',about:'校正方法'},
  comparison:{who:'D. F. Williams, R. B. Marks, A. Davidson',title:'Comparison of on-wafer calibrations',where:'38th '+ARFTG+', pp. 68–81, 1991',doi:'10.1109/ARFTG.1991.324040',about:'校正方法'},
  solr:{who:'A. Ferrero, U. Pisani',title:'Two-port network analyzer calibration using an unknown ‘thru’',where:MGWL+', vol. 2, no. 12, pp. 505–507, 1992',doi:'10.1109/75.173410',about:'校正方法'},
+ flush:{who:'W. Zhao, H.-B. Qin, L. Qiang',title:'A calibration procedure for two-port VNA with three measurement channels based on T-matrix',where:'Progress In Electromagnetics Research Letters, vol. 29, pp. 35–42, 2012',doi:'10.2528/PIERL11112102',about:'校正方法'},
  planar:{who:'D. K. Walker, D. F. Williams, J. M. Morgan',title:'Planar resistors for probe station calibration',where:'40th ARFTG Conference Digest, pp. 1–9, 1992',doi:'10.1109/ARFTG.1992.326993',about:'校正方法'},
  schwarz:{who:'G. Schwarz',title:'Estimating the dimension of a model',where:'Ann. Statist., vol. 6, no. 2, pp. 461–464, 1978',doi:'10.1214/aos/1176344136',about:'校正方法'},
  probe:{who:'D. F. Williams, R. B. Marks',title:'LRM probe-tip calibrations using nonideal standards',where:MTT+', vol. 43, no. 2, pp. 466–469, 1995',doi:'10.1109/22.348112',about:'校正方法'},

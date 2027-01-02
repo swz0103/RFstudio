@@ -95,3 +95,11 @@ test('the error that reflections of the adapter make is as large as it says', ()
   const wrong = solveKnownThru(sol(e.forward), sol(e.reverse), [[c(0), one], [one, c(0)]], read, { forward: c(0), reverse: c(0) }), got = forgotten(wrong), u = mul(t, t), off = Math.hypot(got.value.re - u.re, got.value.im - u.im) / Math.hypot(u.re, u.im) / 2;
   assert.ok(off > 0 && off <= 1.001 * r * got.reflect, `${off} ${r * got.reflect}`); assert.ok(tell > 0);
 });
+test('the switch terms of a state file as a file of their own', () => {
+  const off = n => Math.max(...hz.map((f, k) => { const g = ends(f); return Math.max(Math.hypot(n.data[8 * k] - g.reverse.re, n.data[8 * k + 1] - g.reverse.im), Math.hypot(n.data[8 * k + 6] - g.forward.re, n.data[8 * k + 7] - g.forward.im)); }));
+  // A state file holds seven digits. A forgotten adapter comes off first, with its reflections when the switch terms are known from elsewhere.
+  const thru = turnedBy(70, 53.7, .002), bent = state(right.map((e, k) => forgotWhole(e, thru(hz[k]))));
+  for (const check of [new AdapterCheck(state(right)), new AdapterCheck(state(late(53.7, .002))), new AdapterCheck(bent, hz.map(ends))]) { const n = check.switchFile(75); assert.ok(off(n) < 1e-5, `${off(n)}`); assert.deepEqual([n.ports, n.z0[0].re, n.z0[1].re], [2, 75, 75]); assert.deepEqual(Array.from(n.mask.slice(0, 4)), [1, 0, 0, 1]); assert.ok(n.freqHz.every((f, k) => f === hz[k])); }
+  assert.ok(off(new AdapterCheck(bent).switchFile(50)) > .01, 'its reflections stay in when they are not known');
+  const odd = new AdapterCheck(state(late(53.7, .002, right.map(e => ({ forward: { ...e.forward, loadMatch: c(1.4) }, reverse: { ...e.reverse, loadMatch: c(1.4) } }))))); if (odd.adapter.odd) assert.throws(() => odd.switchFile(50), /看不出來/);
+});

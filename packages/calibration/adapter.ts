@@ -3,6 +3,7 @@ import {sharedPoints} from '../model/frequency-grid';
 import {ERROR_TERMS,type InstrumentState} from '../model/instrument';
 import {add,div,magnitude,mul,scale,sqrt,sub,type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
+import type {OnePortTerms} from './one-port';
 import {unterminateSwitchTerms,type SwitchTerms} from './switch-terms';
 import {correctTwelveTerm,embedTwelveTerm,solveKnownThru,type DirectionTerms,type TwelveTerms} from './twelve-term';
 import {reciprocalTerms} from './unknown-thru';
@@ -77,6 +78,18 @@ export function findAdapter(s:InstrumentState,/** For every frequency of the cal
 export function withoutAdapter({forward:f,reverse:r}:TwelveTerms,t:Complex):TwelveTerms{
  const u=div(one,t),v=mul(u,u),way=(e:DirectionTerms):DirectionTerms=>({...e,loadMatch:mul(e.loadMatch,v),transmissionTracking:mul(e.transmissionTracking,u)});return {forward:way(f),reverse:way(r)};
 }
+/** An unknown thru that reflects nothing, in readings that still hold their switch terms. Taken for one without length it gives the terms of a
+ * calibration that forgot an adapter, and the adapter is the thru itself: equations (5) to (7) find it and (12) takes it off (section 1.12). So both load
+ * matches come out as well. What the thru does reflect ends up in the result. That a matched thru shows the load match is from US 6,060,888 (2000); that
+ * three receivers do with a 50 ohm line of unknown length instead of a standard of SOLT, from W. Zhao, H.-B. Qin and L. Qiang, PIER Letters 29, 2012,
+ * pp. 35-42, 10.2528/PIERL11112102. The sign of `thru` is still open. */
+export function matchedThru(first:OnePortTerms,second:OnePortTerms,measured:ComplexMatrix):{terms:TwelveTerms;thru:ComplexMatrix}{
+ if(magnitude(measured[0][1])<1e-9||magnitude(measured[1][0])<1e-9)throw Error('直通沒有訊號通過');
+ const taken=solveKnownThru(first,second,[[zero,one],[one,zero]],measured,{forward:zero,reverse:zero}),q=forgotten(taken),t=sqrt(q.value),terms=withoutAdapter(taken,t);
+ // Nothing passive reflects more than 1: neither may the other solution be possible, nor this one be impossible.
+ if(!(q.other>1)||[terms.forward,terms.reverse].some(e=>!(magnitude(e.loadMatch)<=1)))throw Error('直通的反射太大，不能當作沒有反射');
+ return {terms,thru:[[zero,t],[t,zero]]};
+}
 /** Place of every frequency of a file in the calibration, or nothing when it was not measured with these settings. */
 function places(n:NetworkView,s:InstrumentState):number[]|undefined{const [own,at]=sharedPoints([Array.from(n.freqHz),Array.from(s.freqHz)]);return own.length&&own.length===n.freqHz.length?at:undefined}
 /** Largest wave that can come out for a wave of 1 sent in: the largest singular value, at most 1 for a passive part. */
@@ -127,6 +140,14 @@ export class AdapterCheck{
  private look(n:NetworkView):Weighed|'free'|'other'{
   const old=this.known.get(n);if(old)return old;const at=n.ports===2&&n.z0.every(z=>z.re===n.z0[0].re&&z.im===0)?places(n,this.state):undefined;
   let v:Weighed|'free'|'other';if(n.ports===1)v='free';else if(!at)v='other';else try{v=weigh(n,this.state,this.adapter,at)}catch{v='other'}this.known.set(n,v);return v;
+ }
+ /** What either port reflects while the other one sends, as a file of both would hold it: S11 while port 2 sends, S22 while port 1 does. It is there
+  * for readings that were taken without this calibration. A forgotten adapter turns the load match, so it is taken off first. */
+ switchFile(ohms:number):Network{
+  const n=this.hz.length,data=new Float64Array(8*n),mask=new Uint8Array(4*n),{odd,none,t,whole}=this.adapter;if(odd)throw Error('這份校正檔看不出有沒有漏算轉接頭');
+  for(let k=0;k<n;k++)try{const e=termsAt(this.state,k),{forward,reverse}=switchTermsOf(none?e:whole?.terms[k]??withoutAdapter(e,{re:t[2*k],im:t[2*k+1]}));
+   [reverse,forward].forEach((z,p)=>{if(!Number.isFinite(z.re+z.im))return;const q=4*k+3*p;data[2*q]=z.re;data[2*q+1]=z.im;mask[q]=1})}catch{/* This point stays without a value. */}
+  return {ports:2,waveDef:'power',freqHz:Float64Array.from(this.hz),data,mask,z0:[0,1].map(()=>({re:ohms,im:0})),sourceId:'switch-terms'};
  }
  /** `asked`: somebody said that the adapter is to be taken off; that settles files that do not tell. */
  judge(nets:readonly NetworkView[],asked=false):Judged[]{

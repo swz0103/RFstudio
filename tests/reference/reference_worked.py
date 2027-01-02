@@ -8,7 +8,8 @@ that are not one formula are named in ELSEWHERE with the script that checks them
 
 Data, all measured: the microstrip board of Hatab et al. (see reference_comparison.py), 1 to 50 GHz, as it is and with switch
 terms and leakage put on here, since its files have neither; for the thru cut in time a microstrip board of scikit-rf, 10 GHz.
-Made up here: the state file of an analyzer, and the pads with a part, of which no board has all. The last block checks the numbers
+Made up here: the state file of an analyzer, the pads with a part, of which no board has all, and for LRM and LRRM a second
+load of 70 ohms, put behind the measured launch of port 2, so that what either port has is known. The last block checks the numbers
 that the chapter on LRM gives for boards beside the middle of the thru."""
 import hashlib
 import json
@@ -22,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import numpy as np
 import skrf as rf
+import two_loads
 from public_data import urlopen
 from scipy.optimize import least_squares
 from skrf.network import a2s, renormalize_s, s2a, s2y
@@ -45,7 +47,7 @@ ELSEWHERE = {
     'pads': ({'cKind', 'lKind'}, 'reference_pads.py'),
 }
 JS = r"""
-const at = p => require('./build/' + p), W = at('packages/calibration/worked'), V = at('apps/web/theory/values'), { CHAPTERS } = at('apps/web/theory/index'), { lineOf } = at('packages/calibration/workflow');
+const at = p => require('./build/' + p), W = at('packages/calibration/worked'), V = at('apps/web/theory/values'), { CHAPTERS } = at('apps/web/theory/index'), { lineOf, loadOf } = at('packages/calibration/workflow');
 const { AdapterCheck, termsAt } = at('packages/calibration/adapter'), { parseSource } = at('packages/parsers/dispatch'), { padsFromBridge, padShunt, removePads } = at('packages/calibration/series-part'), { analyzer, ends, adapter, forgot, forgotWhole, stateFile } = require('./tests/support/state-file.cjs');
 const x = JSON.parse(require('node:fs').readFileSync(0, 'utf8')), fifty = { re: 50, im: 0 }; let id = 0;
 const grid = Object.fromEntries(Object.entries(x.grids)), net = (v, f = x.f) => ({ sourceId: 'n' + ++id, ports: v.length === 2 * f.length ? 1 : 2, waveDef: 'power', z0: Array(v.length === 2 * f.length ? 1 : 2).fill(fifty), freqHz: Float64Array.from(f), data: Float64Array.from(v), mask: new Uint8Array(v.length / 2).fill(1) });
@@ -56,11 +58,11 @@ for (const j of x.jobs) {
   const n = sets[j.set], two = k => ({ network: n[k], ports: [0, 1] }), both = k => [0, 1].map(p => ({ network: n[k], ports: [p] })), sw = n.back ? { switches: [{ network: n.back, ports: [0] }, { network: n.ahead, ports: [0] }] } : {}, measured = { short: both('short'), open: both('open'), load: both('match') }, load = { load: both('match'), loadOhms: x.ohms };
   const job = j.method === 'sol' ? { method: 'sol', dut: both('dut')[0], measured: Object.fromEntries(Object.entries(measured).map(([k, v]) => [k, v[0]])), definitions: j.definitions }
     : j.method === 'solt' ? { method: 'solt', dut: two('dut'), measured, thru: [two(j.thru)], definitions: j.definitions, ...(n.leak ? { isolation: two('leak') } : {}), ...(j.definitions.thru.kind === 'unknown' ? sw : {}) }
-    : j.method === 'lrm' || j.method === 'lrrm' ? { method: j.method, dut: two('dut'), thru: two('line0'), measured, loadOhms: x.ohms, ...sw }
+    : j.method === 'lrm' || j.method === 'lrrm' ? { method: j.method, dut: two('dut'), thru: two('line0'), measured, loadOhms: x.ohms, ...sw, ...(j.line ? { line: two('line' + j.line) } : {}), ...(j.value ? { value: both('known') } : {}) }
     : j.method === 'deembed' ? { method: 'deembed', dut: two('dut'), left: two('line1'), right: two('line2') } : j.method === 'split' ? { method: 'split', dut: two('dut'), thru: two('line0'), symmetryTolerance: 1, ...(j.inTime ? { inTime: true } : {}) }
     : { method: j.method, dut: two('dut'), lines: j.lines.map(i => ({ lengthM: x.lengths[i], picks: [two('line' + i)] })), reflect: [both(j.reflect)], reflectKind: j.reflect, plane: 'thru-midpoint', ...load, ...sw };
   const chapter = j.method === 'split' ? 'deembed' : j.method;
-  for (const f of j.at) out.shown.push({ job: j, chapter, ...V.methodValues(chapter, job, f), worked: W[values[j.method]](job, f), ...('lines' in job ? { line: lineOf(job) } : {}), ...(chapter === 'deembed' ? {} : { model: V.methodValues('model', job, f).text }) });
+  for (const f of j.at) out.shown.push({ job: j, chapter, ...V.methodValues(chapter, job, f), worked: W[values[j.method]](job, f), ...('lines' in job ? { line: lineOf(job) } : j.line ? { line: loadOf(job).line } : {}), ...(chapter === 'deembed' ? {} : { model: V.methodValues('model', job, f).text }) });
 }
 for (const q of x.analyzers) {
   const terms = x.g.map(analyzer), t = adapter(q.ps, q.loss), thru = f => { const z = t(f); return [[{ re: q.reflects, im: 0 }, z], [z, { re: 0, im: -q.reflects }]]; }, file = stateFile(x.g, terms.map((e, k) => q.reflects ? forgotWhole(e, thru(x.g[k])) : forgot(e, t(x.g[k])))), state = parseSource('x.csa', file.buffer.slice(file.byteOffset, file.byteOffset + file.length)).instrument;
@@ -147,34 +149,70 @@ moved = lambda t, m: t[..., 0, 0] + t[..., 0, 1] * t[..., 1, 0] / (m - t[..., 1,
 reflection = lambda y: (1 - y) / (1 + y)
 
 
-def reflects(f, d, method):
-    """LRM (2) to (10), LRRM (2) to (11), at all frequencies together because the inductance needs them."""
+def apart(ws, zs, wl, zl, y1, y2):
+    """LRM (10) for loads that differ: the admittance t of the short, then the readings of an ideal open and short."""
+    X = lambda m: (m - wl) / (m - zl)
+    r = X(ws) / X(zs)
+    t = np.array([np.roots(v) for v in np.stack([1 - r, -(1 + r) * (y1 + y2), (1 - r) * y1 * y2], -1)])
+    t = np.take_along_axis(t, np.argmin(reflection(t).real, 1)[:, None], 1)[:, 0]  # a short is nearer to -1 than to 1
+    k = X(ws) * (t + y2) / (t - y1)  # X = k (y - y1) / (y + y2), so an open has -k y1 / y2 and a short k
+    back = lambda x: (wl - x * zl) / (1 - x)
+    return back(-k * y1 / y2), back(k)
+
+
+def reflects(f, d, method, loads=None):
+    """LRM (2) to (10), LRRM (2) to (11), at all frequencies together because the inductance needs them. `loads`: the admittances
+    on port 1 and port 2 when something else tells them."""
     w, t = TAU * f, d['clean']('line0')
     pair = {k: (d['raw'][k][:, 0, 0], d['raw'][k][:, 1, 1], moved(t, d['raw'][k][:, 1, 1])) for k in ('short', 'open', 'match')}
     use = ('short', 'match') if method == 'lrm' else ('short', 'open', 'match')
-    rows = np.stack([np.stack([pair[k][0] * pair[k][2], pair[k][0] + pair[k][2], np.ones(len(f))], -1) for k in use], -2)
-    size = np.linalg.norm(rows, axis=2, keepdims=True)
-    if method == 'lrm':  # (4) is what both rows are at right angles to
-        (ps, ss), (pl, sl) = rows[:, 0, :2].T, rows[:, 1, :2].T
-        a, b, c = ss - sl, pl - ps, ps * sl - pl * ss
-    else:  # (5): the smallest residual of rows of length one
-        a, b, c = np.linalg.svd(rows / size)[2][:, 2].conj().T
-    left = np.linalg.norm((rows / size) @ np.stack([a, b, c], -1)[..., None], axis=(1, 2))
-    x = np.array([np.roots(v) for v in np.stack([a, 2 * b, c], -1)])  # (5) of LRM, (6) of LRRM
     (ws, _, zs), (wl, _, zl), third = pair['short'], pair['match'], pair[use[1]]
+
+    def relation(zl):
+        """The three numbers, what they leave, and the two points, with this reading of the load on port 2."""
+        two = {**{k: (v[0], v[2]) for k, v in pair.items()}, 'match': (wl, zl)}
+        rows = np.stack([np.stack([two[k][0] * two[k][1], two[k][0] + two[k][1], np.ones(len(f))], -1) for k in use], -2)
+        size = np.linalg.norm(rows, axis=2, keepdims=True)
+        if method == 'lrm':  # (4) is what both rows are at right angles to
+            (ps, ss), (pl, sl) = rows[:, 0, :2].T, rows[:, 1, :2].T
+            a, b, c = ss - sl, pl - ps, ps * sl - pl * ss
+        else:  # (5): the smallest residual of rows of length one
+            a, b, c = np.linalg.svd(rows / size)[2][:, 2].conj().T
+        left = np.linalg.norm((rows / size) @ np.stack([a, b, c], -1)[..., None], axis=(1, 2))
+        return a, b, c, left, np.array([np.roots(v) for v in np.stack([a, 2 * b, c], -1)])  # (5) of LRM, (6) of LRRM
+    read = zl
+    if loads:
+        y1, y2 = loads
+        up, down = apart(ws, zs, wl, zl, y1, y2)
+
+        def carried():  # the load of port 1 as port 2 would read it: q of the reading, times y1 / y2
+            g = (read - up) / (read - down) * y1 / y2
+            return (up - g * down) / (1 - g)
+        zl = carried()
+        if method == 'lrrm':  # all three pairs, again and again until nothing moves
+            for _ in range(200):
+                x = relation(zl)[4]
+                same_ = far(x[:, 0], up) + far(x[:, 1], down) <= far(x[:, 1], up) + far(x[:, 0], down)
+                up, down = np.where(same_, x.T, x.T[::-1])
+                before, zl = zl, carried()
+                if far(before, zl).max() < 1e-14:
+                    break
+            assert far(before, zl).max() < 1e-13, 'the third row does not settle'
+    a, b, c, left, x = relation(zl)
 
     def points(up, down, r):
         q = lambda m: (m - up) / (m - down)
         return q, r / ((q(wl) - q(zl)) / 2)  # lrrm (7) and (8)
-    q, k = points(x[:, 0], x[:, 1], Z0 / OHMS)
+    first = y1 if loads else Z0 / OHMS
+    q, k = points(x[:, 0], x[:, 1], first)
     swap = reflection(q(ws) * k).real > 0  # A short is nearer to -1 than to 1, here at every frequency.
     up, down = np.where(swap, x[:, 1], x[:, 0]), np.where(swap, x[:, 0], x[:, 1])
-    q, k = points(up, down, Z0 / OHMS)
+    q, k = points(up, down, first)
     y = np.concatenate([q(pair[use[0] if method == 'lrm' else 'open'][0]) * k, -q(pair[use[0] if method == 'lrm' else 'open'][2]) * k])
     ww = np.concatenate([w, w])
     h = y.imag ** 4 / (abs(1 + y) ** 4 * abs(y) ** 2)  # lrm (7) and (8)
     henries = (h * ww * -OHMS * y.real / y.imag).sum() / (h * ww ** 2).sum()
-    yl = Z0 / (OHMS + 1j * w * henries)
+    yl = y1 if loads else Z0 / (OHMS + 1j * w * henries)
     q, k = points(up, down, yl)
     # The left matrix reads an ideal open, an ideal short and the load where they were found.
     lefts, done = [], []
@@ -186,7 +224,7 @@ def reflects(f, d, method):
         A = np.array([[v[0], v[1]], [v[2], 1]])
         lefts.append(A)
         done.append(scattering(inv(A) @ waves(d['clean']('dut')[i]) @ inv(waves(t[i])) @ A))  # (10) and (11)
-    return dict(pair=pair, abc=np.stack([a, b, c], -1), left=left, up=up, down=down, henries=henries, yl=yl, short=q(ws) * k, third=q(third[0]) * k, A=lefts, done=done, third_pair=third)
+    return dict(pair=pair, carried=zl, abc=np.stack([a, b, c], -1), left=left, up=up, down=down, henries=henries, yl=yl, short=q(ws) * k, third=q(third[0]) * k, A=lefts, done=done, third_pair=third)
 
 
 def delay(f, t0, t1):
@@ -204,10 +242,11 @@ def delay(f, t0, t1):
 
 
 def single(f, d, j, k):
-    """TRL (2) to (9) at point k."""
+    """TRL (2) to (9) at point k. Without lengths the line is as long as light goes in the time that it takes longer."""
     i0, i1 = j['lines']
-    length, t0, t1 = LENGTHS[i1] - LENGTHS[i0], d['clean'](f'line{i0}'), d['clean'](f'line{i1}')
+    t0, t1 = d['clean'](f'line{i0}'), d['clean'](f'line{i1}')
     tau, M = delay(f, t0, t1), waves(t0[k])
+    length = tau * C0 if j.get('timed') else LENGTHS[i1] - LENGTHS[i0]
     Q = waves(t1[k]) @ inv(M)
     half = np.trace(Q) / 2
     lam = half + np.array([1, -1]) * np.sqrt(half ** 2 - det(Q))  # (3)
@@ -223,6 +262,53 @@ def single(f, d, j, k):
     g = g if g.real * (-1 if j['reflect'] == 'short' else 1) > 0 else -g  # (8)
     A = np.stack([pg / g * u, v], -1)
     return dict(l1=l1, l2=l2, gamma=gamma, turn=turn[first].imag, pg=pg, gp=gp, reflect=g, A=A, done=scattering(inv(A) @ waves(d['clean']('dut')[k]) @ inv(M) @ A), longer=length)
+
+
+def told(f, d, j):
+    """At all points the propagation, both loads and how clearly the one line tells them: what trl (11) to (13) start from. For the loads
+    all readings of thru, line and reflect are put together once more by least squares, as the text after (9) says. It counts ten; here
+    both reflects are one file with two ports, and what passes between them makes it twelve."""
+    a = [single(f, d, j, i) for i in range(len(f))]
+    gam, t, g = (np.array([r[x] for r in a]) for x in ('gamma', 'l1', 'reflect'))
+    o = 0 * f
+    all_ = np.concatenate([two_loads.through(d['clean'](k), s) for k, s in ((f"line{j['lines'][0]}", mat(o, o + 1, o + 1, o)), (f"line{j['lines'][1]}", mat(o, t, t, o)), (j['reflect'], mat(g, o, o, g)))], 1)
+    free = [0, 1, 2, 3, 4, 5, 7]  # of the eight terms one is 1, E of port 1
+    terms = np.insert(np.array([np.linalg.lstsq(m[:, free], -m[:, 6], rcond=None)[0] for m in all_]), 6, 1, 1)
+    m = d['raw']['match']
+    s = two_loads.correct(terms, mat(m[:, 0, 0], o, o, m[:, 1, 1]))
+    return gam, np.stack([s[:, 0, 0], s[:, 1, 1]], 1), np.sin(gam.imag * a[0]['longer']) ** 2
+
+
+def circuit(w, x):
+    """Impedance of a load: its resistance at 0 Hz with an inductance in line, a capacitance across both and a short line ahead. In units of
+    the resistance and the highest frequency."""
+    zl = 1 / (1j * w * x[1] / OHMS / w[-1] + 1 / (OHMS + 1j * w * x[0] * OHMS / w[-1]))
+    if len(x) < 4:
+        return zl
+    zq, th = OHMS * x[2], x[3] * w / w[-1]
+    return zq * (zl + 1j * zq * np.tan(th)) / (zq + 1j * zl * np.tan(th))
+
+
+def found(w, part):
+    """What the product found a load to be, in the units of `circuit`."""
+    return [part['henries'] * w[-1] / OHMS, part['farads'] * w[-1] * OHMS, *([part['line']['ohms'] / OHMS, part['line']['seconds'] * w[-1]] if part.get('line') else [])]
+
+
+def search(f, seen, line):
+    """trl (11) to (13) with all points of the sweep: does a search of SciPy that starts where the product ended stay there? Gives the sums
+    of squares of the product's answer and of SciPy's, and SciPy's answers for both ports together and each alone."""
+    w, (gam, refl, clear) = TAU * f, seen
+
+    def misses(v, ports):
+        zc, out, size = gam / (1j * w * line['farads'] * np.exp(v[0])), [], (len(v) - 1) // len(ports)
+        for i, p in enumerate(ports):
+            zl = circuit(w, v[1 + i * size:1 + (i + 1) * size])
+            e = np.sqrt(clear) * ((zl - zc) / (zl + zc) - refl[:, p])  # (12)
+            out += [e.real, e.imag]
+        return np.concatenate(out)
+    start = lambda ports: np.array([0, *[x for p in ports for x in found(w, line['parts'][p])]])
+    fits = [least_squares(misses, start(p), args=(p,), xtol=1e-14, ftol=1e-14, gtol=1e-14, x_scale='jac') for p in ((0, 1), (0,), (1,))]
+    return dict(line=line, begin=start((0, 1)), cost=(misses(start((0, 1)), (0, 1)) ** 2).sum() / 2, fits=fits, misfit=np.sqrt(2 * fits[0].cost / clear.sum() / 2), clear=clear, gam=gam)
 
 
 def multiline(t, n_, m, lengths, expected, kind, mid):
@@ -338,8 +424,8 @@ def same(what, text, value, how, *more):
     elif how == 'rect':
         digits, by, unit = more
         q = re.match(r'(−?[\d.]+) ([+−]) j([\d.]+)(?: (.*))?$', text)
-        v = complex(number(q[1]), (-1 if q[2] == '−' else 1) * float(q[3]))
-        off = (q[4] or '') != unit or max(abs((v - value * by).real), abs((v - value * by).imag)) > .500001 * 10 ** -digits
+        v = q and complex(number(q[1]), (-1 if q[2] == '−' else 1) * float(q[3]))
+        off = not q or (q[4] or '') != unit or max(abs((v - value * by).real), abs((v - value * by).imag)) > .500001 * 10 ** -digits
     elif how == 'qty':
         digits, unit = more
         q = re.match(r'(−?[\d.]+) (.?)' + unit + r'(?:（偏電容）)?$', text)
@@ -370,6 +456,20 @@ mc = lambda v: complex(v['re'], v['im']) if isinstance(v, dict) else np.array([m
 worst = {}
 
 
+def parts_shown(what, text, x, w):
+    """A load in words, with the parts `x` in the units of `circuit`."""
+    words = re.match(r'49\.0 Ω 串聯 (.*?)、並聯 (.*?)(?:，前面有 (.*?) 的線 (.*))?$', text)
+    same(f'{what} L', words[1], x[0] * OHMS / w[-1], 'qty', 3, 'H'), same(f'{what} C', words[2], x[1] / OHMS / w[-1], 'qty', 3, 'F')
+    assert (words[3] is not None) == (len(x) == 4), text
+    if len(x) == 4:
+        ohm_text(f'{what} line', words[3], x[2] * OHMS), same(f'{what} t', words[4], x[3] / w[-1], 'qty', 2, 's')
+
+
+def nothing_better(who, a):
+    """SciPy finds no smaller sum of squares than the product has, and stays at the same parts. What they leave is the same too."""
+    close(f'squares {who}', a['cost'] / a['fits'][0].cost, 1, 1e-8), close(f'parts {who}', a['fits'][0].x[1:], a['begin'][1:], 1e-5), close(f'misfit {who}', a['line']['misfit'] / a['misfit'], 1, 1e-7)
+
+
 def close(what, got, want, allowed=1e-9):
     d = float(np.max(far(mc(got), want) / np.maximum(1, abs(np.asarray(want)))))
     name = what.split(' ')[0]
@@ -397,6 +497,13 @@ TWO = ('line0', 'line1', 'line2', 'line3', 'line4', 'line5', 'dut')
 sets = {'plain': plain, 'switched': {**{k: with_switch(v) if k in TWO else v for k, v in plain.items()}, 'ahead': gf, 'back': gr},
         'leaky': {**{k: with_switch(v) + leak if k in TWO else v for k, v in plain.items()}, 'leak': leak}}
 data = {name: dict(raw=s, clean=(lambda s: lambda k: without_switch(s[k], gf, gr) if 'ahead' in s else s[k])(s)) for name, s in sets.items()}
+# What a second load reads behind the launch of port 2, which LRM with equal loads finds. Both loads are then known, and so is the device.
+even = reflects(f, data['plain'], 'lrm')
+second = Z0 / (70 + 1j * TAU * f * 1.5e-11)
+behind_2 = np.stack([inv(inv(A) @ waves(t)) @ np.array([1, reflection(y)]) for A, t, y in zip(even['A'], plain['line0'], second)])
+other = mat(plain['match'][:, 0, 0], 0 * f, 0 * f, behind_2[:, 1] / behind_2[:, 0])
+sets['uneven'] = {**sets['switched'], 'match': other, 'known': mat(reflection(even['yl']), 0 * f, 0 * f, reflection(second))}
+data['uneven'] = dict(raw=sets['uneven'], clean=data['switched']['clean'])
 both = {k: fetch(SKRF + name, blob) for k, (name, blob) in BOARDS.items()}
 g_ = both['line0'][0]
 assert np.array_equal(g_, both['dut'][0]) and g_[0] > 0
@@ -407,6 +514,7 @@ IDEAL = {k: dict(kind='ideal') for k in ('short', 'open', 'load', 'thru')}
 KIT = dict(short=dict(kind='model', offset=offset, parameters=dict(L0=5e-12, L1=-1e-22, L2=2e-33, L3=-1e-44)), open=dict(kind='model', offset=offset, parameters=dict(C0=8e-15, C1=-3e-25, C2=2e-35, C3=1e-46)), load=dict(kind='ideal'), thru=dict(kind='model', offset=dict(delayPs=2.9, lossGohmPerS=2.3, offsetZ0=51), parameters={}))
 jobs = [dict(method='sol', set='plain', definitions=IDEAL), dict(method='sol', set='plain', definitions=KIT), dict(method='solt', set='plain', thru='line0', definitions=IDEAL), dict(method='solt', set='leaky', thru='line1', definitions=KIT),
         dict(method='solt', set='switched', thru='line1', definitions={**KIT, 'thru': dict(kind='unknown')}), *[dict(method=m, set=s) for m in ('lrm', 'lrrm') for s in ('plain', 'switched')],
+        *[dict(method=m, set='uneven', value=True) for m in ('lrm', 'lrrm')], dict(method='lrm', set='switched', line=3), dict(method='lrrm', set='plain', line=4),
         *[dict(method='trl', set=s, lines=l, reflect=r) for s, l, r in (('plain', [0, 3], 'open'), ('switched', [1, 4], 'short'))], *[dict(method='mtrl', set=s, lines=l, reflect=r) for s, l, r in (('plain', [0, 1, 2, 3, 4, 5], 'open'), ('switched', [0, 2, 5], 'short'))],
         dict(method='deembed', set='plain'), dict(method='split', set='plain')]
 for j in jobs:
@@ -437,11 +545,12 @@ for q in got['shown']:
     j, t, n, hz, ch = q['job'], dict(q['text']), q['worked'], q['hz'], q['chapter']
     k = int(np.argmin(abs((g if ch in ('adapter', 'pads', 'part') else f) - hz)))
     who = f"{j.get('method', 'adapter')} {j.get('set', '')} {hz / 1e9:g} GHz"
-    used = seen.setdefault(ch, set())
+    used = set()
+    seen.setdefault(ch, []).append((who, used, set(t)))
 
     def show(key, value, how='polar', *more):
         used.add(key)
-        same(f'{who} {key}', t[key], value, how, *more)
+        same(f'{who} {key}', t[key], value, how, *more) if key in t else ERRORS.append(f'{who} {key}: not shown')
 
     def corrected(raw, made, allowed=1e-9):
         close(who, n['raw'], raw), close(who, n['corrected'], made, allowed)
@@ -452,7 +561,7 @@ for q in got['shown']:
         m = q['model']
         mine = dict(m11=raw[0, 0], **(dict(m21=raw[1, 0], m12=raw[0, 1], m22=raw[1, 1]) if raw.size > 1 else {}), **b, **(dict(gf=gf[k], gr=gr[k]) if 'gf' in m else {}))
         assert set(m) == set(mine), (who, set(m) ^ set(mine))
-        seen.setdefault('model', set()).update(mine)
+        seen.setdefault('model', []).append((who, set(mine), set(m)))
         for key, v in mine.items():
             same(f'{who} model {key}', m[key], v, 'polar')
 
@@ -503,7 +612,31 @@ for q in got['shown']:
             show(key, v)
         corrected(raw, solt(l, r, raw, fw, rv, lk)), model(raw, l)
     elif ch in ('lrm', 'lrrm'):
-        a = once((ch, j['set']), lambda: reflects(f, d, ch))
+        w, line, loads = TAU * f, q.get('line'), None
+        if j.get('value'):  # the files of both loads say what they are
+            loads = [reflection(d['raw']['known'][:, p, p]) for p in (0, 1)]
+            for p in (0, 1):
+                show(f'load{p + 1}', d['raw']['known'][k, p, p])
+        elif line:  # thru, line and the reflect are a TRL calibration, which tells both loads
+            fit = once(('line', ch, j['set']), lambda: search(f, told(f, d, dict(lines=[0, j['line']], reflect='short' if ch == 'lrm' else 'open', timed=True)), line))
+            x = [found(w, p) for p in line['parts']]
+            loads = [Z0 / circuit(w, v) for v in x]
+            nothing_better(who, fit), percent(f'{who} lineMisfit', t['lineMisfit'], fit['misfit'])
+            for p in (0, 1):
+                half = len(fit['begin']) // 2
+                close(f'load {who}', Z0 / circuit(w, fit['fits'][0].x[1 + p * half:1 + (p + 1) * half]), loads[p], 1e-5)
+                parts_shown(f'{who} load{p + 1}', t[f'load{p + 1}'], x[p], w)
+            assert t['lineBand'] == '1–50 GHz', t['lineBand']
+            used.update(('load1', 'load2', 'lineBand', 'lineMisfit'))
+        a = once((ch, j['set'], j.get('line')), lambda: reflects(f, d, ch, loads))
+        if loads:
+            show('zlc', a['carried'][k]), show('yl2', loads[1][k], 'rect', 3, 1, '')
+            close(who, n['loads'], [y[k] for y in loads]), close(who, n['match']['moved'], a['carried'][k])
+            if ch == 'lrm':  # the same device from the eight error terms as unknowns
+                terms, _ = once(('two', j['set'], j.get('line')), lambda: two_loads.solve(d['clean']('line0'), *[[d['raw'][x][:, p, p] for p in (0, 1)] for x in ('short', 'match')], [reflection(y) for y in loads]))
+                close(f'two_loads {who}', mc(n['corrected']), two_loads.correct(terms, d['clean']('dut'))[k], 1e-9)
+            if ch == 'lrm' and j.get('value'):  # made so that the device is the one of equal loads
+                close(f'known {who}', mc(n['corrected']), even['done'][k], 1e-9)
         # The three numbers have a common factor that means nothing: the product's first one sets it.
         abc = a['abc'][k] * (mc(n['alpha']) / a['abc'][k, 0])
         pairs = {'s': a['pair']['short'], 'o': a['third_pair'], 'l': a['pair']['match']}
@@ -515,10 +648,14 @@ for q in got['shown']:
         close(who, [n['alpha'], n['beta'], n['gamma']], abc), close(who, [n['closed'], n['open']], [a['down'][k], a['up'][k]], 1e-8)
         if ch == 'lrrm':
             percent(f'{who} misfit', t['misfit'], a['left'][k]), used.add('misfit')
-        ohm_text(f'{who} ohms', t['ohms'], OHMS), show('henries', a['henries'], 'qty', 3, 'H'), show('yl', a['yl'][k], 'rect', 3, 1, '')
-        assert t['band'] == '1–50 GHz', t['band']
+        show('yl', a['yl'][k], 'rect', 3, 1, '')
+        if not j.get('value'):
+            ohm_text(f'{who} ohms', t['ohms'], OHMS), used.add('ohms')
+        if not loads:
+            show('henries', a['henries'], 'qty', 3, 'H'), used.add('band')
+            assert t['band'] == '1–50 GHz', t['band']
         looks(f'{who} shortIs', t['shortIs'], a['short'][k], hz), looks(f'{who} openIs', t['openIs'], a['third'][k], hz)
-        used.update(('ohms', 'band', 'shortIs', 'openIs'))
+        used.update(('shortIs', 'openIs'))
         corrected(raw, a['done'][k], 1e-8), model(raw, box(a['A'][k]))
         s = a['done'][k]
         show('series', Z0 * ((1 + s[0, 0]) * (1 + s[1, 1]) - s[0, 1] * s[1, 0]) / (2 * s[1, 0]), 'rect', 2, 1, 'Ω')
@@ -545,59 +682,20 @@ for q in got['shown']:
         show('reflect', a['reflect']), looks(f'{who} reflectIs', t['reflectIs'], reflection(a['reflect']), hz), used.add('reflectIs')
 
         def impedance():
-            """trl (11) to (13) with all points of the sweep: does a search of SciPy that starts where the product ended stay there?"""
             if ch == 'trl':
-                rows = [single(f, d, j, i) for i in range(len(f))]
-                seen_ = np.array([[behind(d['raw']['match'][i, 0, 0], box(r['A'])), other_side(r, d, j, i)] for i, r in enumerate(rows)])
-                clear = np.sin(np.array([r['gamma'].imag for r in rows]) * longer) ** 2
-            else:
-                rows = all_
-                seen_ = np.array([[(lambda s: (s[0, 0], s[1, 1]))(r['fix'](mat(d['raw']['match'][i, 0, 0], 1e-9, 1e-9, d['raw']['match'][i, 1, 1])))][0] for i, r in enumerate(rows)])
-                clear = np.max([np.sin(np.array([r['gamma'].imag for r in rows]) * (x - y)) ** 2 for x in lengths for y in lengths], 0)
-            return np.array([r['gamma'] for r in rows]), seen_, clear
-
-        def other_side(r, d, j, i):
-            B = inv(r['A']) @ waves(d['clean'](f"line{j['lines'][0]}")[i])
-            m = d['raw']['match'][i, 1, 1]
-            x = B @ np.array([1, m])  # waves at the board: what comes back over what goes in
-            return x[1] / x[0]
-        line = q['line']
-        gam, refl, clear = once(('zc', ch, j['set']), impedance)
-        w, first = TAU * f, line['farads']
-
-        def model_of(v, ports):
-            zc, out = gam / (1j * w * first * np.exp(v[0])), []
-            size = (len(v) - 1) // len(ports)
-            for i, p in enumerate(ports):
-                part = v[1 + i * size:1 + (i + 1) * size]
-                l, c = part[0] * OHMS / w[-1], part[1] / OHMS / w[-1]
-                zl = 1 / (1j * w * c + 1 / (OHMS + 1j * w * l))
-                if size == 4:
-                    zq, th = OHMS * part[2], part[3] * w / w[-1]
-                    zl = zq * (zl + 1j * zq * np.tan(th)) / (zq + 1j * zl * np.tan(th))
-                e = np.sqrt(clear) * ((zl - zc) / (zl + zc) - refl[:, p])  # (12)
-                out += [e.real, e.imag]
-            return np.concatenate(out)
-        start = lambda ports: np.array([0, *[x for p in ports for x in (lambda o: [o['henries'] * w[-1] / OHMS, o['farads'] * w[-1] * OHMS, *([o['line']['ohms'] / OHMS, o['line']['seconds'] * w[-1]] if o.get('line') else [])])(line['parts'][p])]])
-        fits = [least_squares(model_of, start(p), args=(p,), xtol=1e-14, ftol=1e-14, gtol=1e-14, x_scale='jac') for p in ((0, 1), (0,), (1,))]
-        mean = (clear * (gam / (1j * w)).real).sum() / clear.sum() / first
-        own = [mean / np.exp(x.x[0]) for x in fits]
+                return told(f, d, j)
+            loads = np.array([(lambda s: (s[0, 0], s[1, 1]))(r['fix'](mat(d['raw']['match'][i, 0, 0], 1e-9, 1e-9, d['raw']['match'][i, 1, 1]))) for i, r in enumerate(all_)])
+            gam = np.array([r['gamma'] for r in all_])
+            return gam, loads, np.max([np.sin(gam.imag * (x - y)) ** 2 for x in LENGTHS[j['lines']] for y in LENGTHS[j['lines']]], 0)
+        line, w = q['line'], TAU * f
+        a = once(('zc', ch, j['set']), lambda: search(f, impedance(), line))
+        mean = (a['clear'] * (a['gam'] / (1j * w)).real).sum() / a['clear'].sum() / line['farads']
         used.update(('zl', 'zl1', 'zl2', 'zcMisfit', 'zc1', 'zc2', 'zc', 'zcBand'))
-        for key, v in zip(('zc', 'zc1', 'zc2'), own):
-            ohm_text(f'{who} {key}', t[key], v)
-        ohm_text(f'{who} zl', t['zl'], OHMS), percent(f'{who} zcMisfit', t['zcMisfit'], np.sqrt(2 * fits[0].cost / clear.sum() / 2))
-        # The parts of a load turn the sum of squares very little, so the two searches end up to a percent apart in them. What counts
-        # is that SciPy finds nothing better, and that the text says what the product found.
-        begin = start((0, 1))
-        size, cost = (len(begin) - 1) // 2, (model_of(begin, (0, 1)) ** 2).sum() / 2
-        close(f'zc {who}', cost / fits[0].cost, 1, 1e-4), close(f'parts {who}', fits[0].x[1:] / begin[1:], 1, .02)
+        for key, x in zip(('zc', 'zc1', 'zc2'), a['fits']):
+            ohm_text(f'{who} {key}', t[key], mean / np.exp(x.x[0]))
+        ohm_text(f'{who} zl', t['zl'], OHMS), percent(f'{who} zcMisfit', t['zcMisfit'], a['misfit']), nothing_better(who, a)
         for i in (0, 1):
-            x = begin[1 + i * size:1 + (i + 1) * size]
-            words = re.match(r'49\.0 Ω 串聯 (.*?)、並聯 (.*?)(?:，前面有 (.*?) 的線 (.*))?$', t[f'zl{i + 1}'])
-            near = lambda what, text, v, digits, unit: same(f'{who} zl{i + 1} {what}', text, v, 'qty', digits, unit)
-            near('L', words[1], x[0] * OHMS / w[-1], 3, 'H'), near('C', words[2], x[1] / OHMS / w[-1], 3, 'F')
-            if size == 4:
-                ohm_text(f'{who} zl{i + 1} line', words[3], x[2] * OHMS), near('t', words[4], x[3] / w[-1], 2, 's')
+            parts_shown(f'{who} zl{i + 1}', t[f'zl{i + 1}'], found(w, line['parts'][i]), w)
         assert t['zcBand'] == '1–50 GHz'
     elif ch == 'deembed':
         if j.get('inTime'):  # (3) is checked by reference_ieee370.py; here what follows from it, seen from the impedance of the cut
@@ -641,7 +739,10 @@ for q in got['shown']:
             N = mat((m[:, 0, 0] - edf) / erf, m[:, 0, 1] / root, m[:, 1, 0] / root, (m[:, 1, 1] - edr) / err)
             a = inv(np.eye(2) + N @ mat(esf, 0 * esf, 0 * esf, esr)) @ N
             square = a[:, 0, 1] * a[:, 1, 0]
-            percent(f'{who} r1', t['r1'], abs(a[:, 0, 0]).max()), percent(f'{who} r2', t['r2'], abs(a[:, 1, 1]).max()), used.update(('r1', 'r2'))
+            percent(f'{who} r1', t['r1'], abs(a[:, 0, 0]).max()), percent(f'{who} r2', t['r2'], abs(a[:, 1, 1]).max())
+        else:
+            assert t['r1'] == t['r2'] == '不知道'
+        used.update(('r1', 'r2'))
         tt = np.sqrt(abs(square)) * np.exp(.5j * np.unwrap(np.angle(square)))  # the adapter is short at the first frequency, so t starts near 1
         phase, near = np.unwrap(np.angle(tt)), []
         for turn in (0, 1, -1):
@@ -701,10 +802,14 @@ for q in got['shown']:
             bare = inv(to_ground(1j * wg * c1)) @ T @ inv(to_ground(1j * wg * c2))
             words('opened', back(bare)), words('bare', back(inv(in_line(1j * wg * 1.5e-10)) @ bare @ inv(in_line(1j * wg * 1.5e-10))))
 
-# Is a name beside a chapter without a check?
+# Is a name beside a chapter without a check, or a text that one of the jobs shows?
 for ch, keys in got['sides'].items():
-    left = set(keys) - seen.get(ch, set()) - ELSEWHERE.get(ch, (set(),))[0] - {'by'}
+    all_, but = seen.get(ch, []), ELSEWHERE.get(ch, (set(),))[0]
+    left = set(keys) - set().union(*[u for _, u, _ in all_]) - but - {'by'}
     assert not left, f'{ch}: nobody checks {sorted(left)}'
+    for who, used, shown in all_:
+        left = (shown & set(keys)) - used - but
+        assert not left, f'{who}: nobody checks {sorted(left)}'
 for names, script in ELSEWHERE.values():
     assert (Path(__file__).parent / script).is_file()
 assert not ERRORS, '\n'.join([f'{len(ERRORS)} differ', *ERRORS[:40]])

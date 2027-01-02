@@ -92,3 +92,9 @@ test('a stored result is compared by value and by number of points', () => {
 test('looking around is not a change to save, a setting is', () => {
   const w = new WorkspaceController(), r = w.revision; w.setCalibration({ ...emptyCalibration, family: 'trl' }, true); assert.equal(w.revision, r); assert.equal(w.snapshot().calibration.family, 'trl'); w.setCalibration(full('a')); assert.equal(w.revision, r + 1); w.reset([], []); assert.equal(w.calibration, undefined);
 });
+test('switch terms from a state file, and a thru that reflects nothing, ask for format 13', async () => {
+  const s = await file('a.csv', 'x,y\n1,2\n'), pack = async cal => JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, cal))), thru = (kind, values) => { const q = full(s.id); return { ...q, family: 'solt', chosen: { 2: {}, 4: {} }, standards: { ...q.standards, thru: { kind, values } } }; };
+  const state = { ...full(s.id), family: 'solt', chosen: { 2: { switch0: s.id, switch1: s.id, 'switch-state': s.id }, 4: {} } }, { 'switch-state': _, ...plain } = state.chosen[2];
+  for (const [cal, why] of [[state, /由儀器校正檔算出的切換項需要專案格式 V13/], [thru('unknown', { matched: '1' }), /當作沒有反射的直通需要專案格式 V13/]]) { const json = await pack(cal); assert.equal(json.version, 13); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); await assert.rejects(unpackWorkspace({ ...json, version: 12 }), why); }
+  for (const cal of [{ ...state, chosen: { 2: plain, 4: {} } }, thru('unknown', {}), thru('ideal', { matched: '1' })]) assert.ok((await pack(cal)).version < 13);
+});

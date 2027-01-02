@@ -14,6 +14,7 @@ import {prepareMultilineTrl} from './trl-multiline';
 import {shownLengths} from './line-lengths';
 import {expectation,nearestPropagation} from '../rf-core/propagation';
 import {followSign} from './phase-sign';
+import {matchedThru} from './adapter';
 import {reciprocalTerms} from './unknown-thru';
 import {admittanceOf,commonGrid,delayOfThru,jobPicks,prepared,reflectsOf,type Definition,type Job,type Pick,type Reflect} from './workflow';
 /* Every method at one frequency, written out step by step the way the page 「原理」 explains it, so that each value in
@@ -96,14 +97,22 @@ export function workedOnePort(given:Extract<Job,{method:'sol'}>,f:number):Worked
 }
 /** One direction: what the thru adds to the three numbers of its own port. */
 export interface Direction{readonly loadMatch:Complex;readonly tracking:Complex;/** Input of the other port seen through the thru, with the own port taken off. */readonly seen:Complex}
-export interface WorkedTwoPort{readonly hz:number;readonly left:WorkedPort;readonly right:WorkedPort;readonly forward:Direction;readonly reverse:Direction;/** With an unknown thru: the thru as it came out. */readonly thru?:ComplexMatrix|undefined;readonly raw:ComplexMatrix;readonly corrected:ComplexMatrix}
+export interface WorkedTwoPort{readonly hz:number;readonly left:WorkedPort;readonly right:WorkedPort;readonly forward:Direction;readonly reverse:Direction;/** With an unknown thru: the thru as it came out, */readonly thru?:ComplexMatrix|undefined;/** and the square of its transmission where it was taken for one without reflections. */readonly square?:Complex|undefined;readonly raw:ComplexMatrix;readonly corrected:ComplexMatrix}
 export function workedTwoPort(given:Extract<Job,{method:'solt'}>,f:number):WorkedTwoPort{
  const job=prepared(given) as typeof given,{hz,k,z0,read,clean}=readings(job,f),side=(p:number,i=k)=>port(q=>({known:defined(q,job.definitions[q],hz[i],z0,s=>read(s,i),p),read:read(job.measured[q][p],i)[0][0]})),left=side(0),right=side(1),l=left.box,r=right.box,d=job.definitions.thru;
- const thru=clean(job.thru[0]),leak=job.isolation?read(job.isolation):[[zero,zero],[zero,zero]];let forward:Direction,reverse:Direction,found:ComplexMatrix|undefined;
+ const thru=clean(job.thru[0]),leak=job.isolation?read(job.isolation):[[zero,zero],[zero,zero]];let forward:Direction,reverse:Direction,found:ComplexMatrix|undefined,square:Complex|undefined;
  if(d.kind==='unknown'){
-  const terms=(b:Box)=>({directivity:b.directivity,sourceMatch:b.match,reflectionTracking:b.tracking}),all=Array.from(hz,(_,i)=>{try{return reciprocalTerms(terms(side(0,i).box),terms(side(1,i).box),clean(job.thru[0],i)).thru[1][0]}catch{return undefined}});
-  const size=root(div(mul(mul(l.tracking,r.tracking),thru[1][0]),thru[0][1])),way=followSign(hz,all,1,delayOfThru(d,0)).turned[k]?neg(size):size;
-  forward={loadMatch:r.match,tracking:way,seen:behind(thru[0][0],l)};reverse={loadMatch:l.match,tracking:div(mul(l.tracking,r.tracking),way),seen:behind(thru[1][1],r)};
+  const terms=(b:Box)=>({directivity:b.directivity,sourceMatch:b.match,reflectionTracking:b.tracking}),solve=d.matched&&!job.switches?matchedThru:reciprocalTerms,all=Array.from(hz,(_,i)=>{try{return solve(terms(side(0,i).box),terms(side(1,i).box),clean(job.thru[0],i)).thru[1][0]}catch{return undefined}}),turned=followSign(hz,all,1,delayOfThru(d,0)).turned[k];
+  const seen=[behind(thru[0][0],l),behind(thru[1][1],r)] as const;
+  if(solve===matchedThru){
+   // What comes back from behind a matched thru has gone through it twice, and both directions share their hardware: a quadratic for t = S21 squared.
+   const own=(b:Box)=>sub(b.tracking,mul(b.directivity,b.match)),p=[own(l),own(r)] as const,near=mul(mul(mul(thru[1][0],thru[0][1]),sub(one,mul(l.match,seen[0]))),sub(one,mul(r.match,seen[1]))),back=[mul(r.directivity,seen[0]),mul(l.directivity,seen[1])] as const;
+   const A=mul(p[0],p[1]),B=sub(add(mul(p[1],back[1]),mul(p[0],back[0])),near),w=root(sub(mul(B,B),scale(mul(A,mul(back[0],back[1])),4))),[u,v]=[sub(w,B),neg(add(w,B))],t=div(scale(magnitude(u)>magnitude(v)?u:v,.5),A),size=root(t),s=turned?neg(size):size;
+   const way=(x:Complex,b:Box,y:Complex):Direction=>({seen:y,loadMatch:div(y,t),tracking:div(mul(x,sub(one,mul(b.match,y))),s)});forward=way(thru[1][0],l,seen[0]);reverse=way(thru[0][1],r,seen[1]);square=t;
+  }else{
+   const size=root(div(mul(mul(l.tracking,r.tracking),thru[1][0]),thru[0][1])),way=turned?neg(size):size;
+   forward={loadMatch:r.match,tracking:way,seen:seen[0]};reverse={loadMatch:l.match,tracking:div(mul(l.tracking,r.tracking),way),seen:seen[1]};
+  }
  }else{
   const s=d.kind==='file'?read(d.picks[0]):d.kind==='model'?(([a,b,c,e])=>[[a,b],[c,e]])(standardResponse('thru',d.offset,d.parameters,hz[k],z0)):[[zero,one],[one,zero]];
   const solve=(m:Complex,x:Complex,own:Box,input:Complex,output:Complex,go:Complex,back:Complex):Direction=>{const seen=behind(m,own),q=sub(seen,input),loadMatch=div(q,add(mul(go,back),mul(output,q)));
@@ -114,7 +123,7 @@ export function workedTwoPort(given:Extract<Job,{method:'solt'}>,f:number):Worke
   const a=div(sub(m[0][0],l.directivity),l.tracking),b=div(sub(m[1][0],leak[1][0]),forward.tracking),c=div(sub(m[0][1],leak[0][1]),reverse.tracking),e=div(sub(m[1][1],r.directivity),r.tracking),x=add(one,mul(a,l.match)),y=add(one,mul(e,r.match)),bc=mul(b,c),D=sub(mul(x,y),mul(bc,mul(forward.loadMatch,reverse.loadMatch)));
   return [[div(sub(mul(a,y),mul(forward.loadMatch,bc)),D),div(mul(c,add(one,mul(a,sub(l.match,reverse.loadMatch)))),D)],[div(mul(b,add(one,mul(e,sub(r.match,forward.loadMatch)))),D),div(sub(mul(e,x),mul(reverse.loadMatch,bc)),D)]];
  };
- if(d.kind==='unknown')found=correct(thru);const raw=clean(job.dut);return {hz:hz[k],left,right,forward,reverse,...(found?{thru:found}:{}),raw,corrected:correct(raw)};
+ if(d.kind==='unknown')found=correct(thru);const raw=clean(job.dut);return {hz:hz[k],left,right,forward,reverse,...(found?{thru:found}:{}),...(square?{square}:{}),raw,corrected:correct(raw)};
 }
 
 // ---- lines ----

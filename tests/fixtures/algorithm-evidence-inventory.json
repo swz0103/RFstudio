@@ -162,14 +162,16 @@
       "basis": [
         "Ferrero/Pisani 1992 DOI 10.1109/75.173410 (two-port calibration with an unknown thru)",
         "Du/Chen/Wu/Wang 2024 DOI 10.1088/1742-6596/2724/1/012004 sec. 2.3.3 (the sign, by following twice the phase)",
-        "US 6,300,775 B1 column 12 (the phase as a straight line to 0 Hz); the weight 1/f² of that line is our own choice"
+        "US 6,300,775 B1 column 12 (the phase as a straight line to 0 Hz); the weight 1/f² of that line is our own choice",
+        "US 6,060,888 (a matched thru shows the load matches); Zhao/Qin/Qiang 2012 DOI 10.2528/PIERL11112102 (the quadratic of a line without reflections); docs/DERIVATIONS.md section 1.12"
       ],
       "evidence": [
         "unknown-thru.json",
-        "tests/unit/phase-sign.test.cjs"
+        "tests/unit/phase-sign.test.cjs",
+        "tests/reference/reference_switch_sources.py"
       ],
       "status": "numerical agreement on measured boards",
-      "gap": "Compared with scikit-rf using ideal definitions and zero switch terms; no independent physical holdout."
+      "gap": "scikit-rf is compared with ideal definitions and zero switch terms. Where nobody measured the switch terms they come from another calibration of the analyzer or from a thru taken for one without reflections: on ten calibrations of NIST mds2-2808 and on coax up to 40 GHz the error is then at most 1.2 and 1.7 times that with measured files (medians). The reflection of the thru stays in the result."
     },
     {
       "family": "switch",
@@ -179,14 +181,16 @@
       ],
       "basis": [
         "Marks 1997 Formulations of the Basic VNA Error Model including Switch Terms",
-        "Hatab, Gadringer, Boesch 2023 10.1109/LMWT.2023.3311032 eq. 11"
+        "Hatab, Gadringer, Boesch 2023 10.1109/LMWT.2023.3311032 eq. 11",
+        "Davidson/MacKinnon 1981 DOI 10.2307/1911522 (which of two explanations is nearer)",
+        "Lazarus/Lewis/Stock/Watson 2018 DOI 10.1080/07350015.2018.1506926 eqs. 4 and 10 (error of a sum whose neighbours err alike)"
       ],
       "evidence": [
         "tug-heldout-reference.json",
         "tests/unit/switch-check.test.cjs"
       ],
       "status": "measured solver agreement",
-      "gap": "Independent measured isolation not established. The thru/line comparison of leaving the files out, using them and using them the other way round told all 109 choices of lines of three public raw sets right; without files it gives a number and no verdict. With one thru the device stands in for a line: 209 of 210 right on NIST mds2-2808 (reference_nist_2808.py), and nothing is said where more is left than the files can cause."
+      "gap": "Independent measured isolation not established. The thru/line comparison of leaving the files out, using them and using them the other way round told all 109 choices of lines of three public raw sets right; without files it gives a number and no verdict. With one thru the device stands in for a line: on NIST mds2-2808 (reference_nist_2808.py) 70 of 70 swapped files are found, 61 of 70 right ones confirmed, 52 of 70 readings noticed that were corrected already, nothing said about the rest and nothing wrong. Nothing is said either where more is left than the files can cause, or no more than noise can. With 32 frequencies 7 of 70 right ones were called swapped."
     },
     {
       "family": "kit",
