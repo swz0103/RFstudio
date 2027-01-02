@@ -24,7 +24,7 @@ export interface SplitQuality{
  /** Pair of lines: largest conversion between the modes of the board, which the split leaves out. */readonly conversion?:number|undefined;
 }
 /** Most evenly spaced points that uneven frequencies are brought to, and the fewest that are cut. Both are our own choice, with what was
- * tried in docs/DERIVATIONS.md, section 4. */
+ * tried in docs/DERIVATIONS.md, section 6. */
 const MOST=10000,FEWEST=16,one:Complex={re:1,im:0};
 type Line={readonly re:Float64Array;readonly im:Float64Array};
 const resample=(l:Line,from:ArrayLike<number>,to:Float64Array):Line=>{const a=spline(from,l.re),b=spline(from,l.im);return {re:to.map(a),im:to.map(b)}};
@@ -46,7 +46,7 @@ function quietZero(l:Line,f:Float64Array):number{
 }
 export function splitFixture(freqHz:ArrayLike<number>,thru:readonly ComplexMatrix[],z0:number):SplitFixture{
  const dc=freqHz[0]===0?1:0,own=Float64Array.from(freqHz).slice(dc),step=own[0],last=own[own.length-1];if(own.length<FEWEST||!(step>0))throw Error('頻率點太少，無法分開治具');
- // A millionth of a step is less than the digits of a file tell; through the spline the halves come out the same (DERIVATIONS.md, section 4).
+ // A millionth of a step is less than the digits of a file tell; through the spline the halves come out the same (DERIVATIONS.md, section 6).
  const even=own.every((f,i)=>Math.abs(f-(i+1)*step)<=1e-6*step),count=Math.min(MOST,Math.round(last/step)),f=even?own:Float64Array.from({length:count},(_,i)=>last/count*(i+1)),m=f.length,n=2*m;if(m<FEWEST)throw Error('起始頻率太高，無法分開治具');
  const wide=Float64Array.from({length:n},(_,i)=>i<m?f[i]:f[m-1]+(i-m+1)*(f[1]-f[0]));
  const pick=(i:number,j:number):Line=>{const l={re:own.map((_,k)=>thru[k+dc][i][j].re),im:own.map((_,k)=>thru[k+dc][i][j].im)};return extended(even?l:resample(l,own,f),predictorOrder(m,8),0,m)},line=(m:readonly ComplexMatrix[],i:number,j:number):Line=>({re:Float64Array.from(m,s=>s[i][j].re),im:Float64Array.from(m,s=>s[i][j].im)}),c=(l:Line,k:number):Complex=>({re:l.re[k],im:l.im[k]});

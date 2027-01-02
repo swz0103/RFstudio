@@ -1,5 +1,5 @@
 import type {AdapterCheck} from '../../../packages/calibration/adapter';
-import {closest,largest,type Compared,type Comparison} from '../../../packages/calibration/compare';
+import {closest,floorAt,largest,worst,type Compared,type Comparison} from '../../../packages/calibration/compare';
 import {seriesPart,spread} from '../../../packages/calibration/series-part';
 import type {Job,Outcome} from '../../../packages/calibration/workflow';
 import {LIGHT} from '../../../packages/calibration/line-delay';
@@ -9,7 +9,7 @@ import {add,div,magnitude,mul,scale,sqrt,sub,type Complex} from '../../../packag
 import type {InstrumentState} from '../../../packages/model/instrument';
 import type {NetworkView} from '../../../packages/model/network';
 import type {PadsFound} from '../cal/pads';
-import {ohms,partCells,partsText,percent,quantity} from '../cal/amounts';
+import {ohms,partCells,partsText,percent,quantity,reading} from '../cal/amounts';
 import type {PlaneDots} from './figures';
 import type {ChapterId} from './types';
 /* The numbers beside the text of 「原理」, all of them out of the files in the project. Nothing here touches the page. */
@@ -75,7 +75,7 @@ export function partValues(outcome:Outcome,f:number,pads?:PadsFound):Shown{
 /** How far every method is from the one with the lines. */
 export function comparisonValues(list:readonly {readonly key:string;readonly name:string}[],d:Comparison,top=d.top):Shown{
  const name=(r:Compared|undefined)=>r?(list.find(c=>c.key===r.key)?.name??r.key).replace('　',' '):'沒有',near=closest(d,top),held=d.rows.filter(r=>r.deviation),most=largest(near?.deviation,top);
- return {rows:{most:held.map(r=>{const e=largest(r.deviation,top);return [name(r),e===undefined?'比不出來':percent(e)] as const}),planes:held.map(r=>[name(r),minus(`${Number((r.deviation!.seconds*1e12).toFixed(2))} ps`)] as const)},text:{benchmark:name(d.rows.find(r=>r.key===d.benchmark)),near:name(near),error:most===undefined?'沒有':percent(most),top:d.top?hertz(top):'沒有'}};
+ return {rows:{most:held.map(r=>{const e=largest(r.deviation,top);return [name(r),e===undefined?'比不出來':percent(e)] as const}),shown:held.map(r=>{const k=worst(r.deviation,top);return [name(r),k===undefined?'比不出來':`${reading(r.deviation!.shown[k])}，剩 ${percent(r.deviation!.rest(k))}`] as const}),moves:held.map(r=>{const k=worst(r.deviation,top),e=k===undefined?undefined:floorAt(d.floor,r.deviation!.hz[k]);return [name(r),e===undefined?'不知道':percent(e)] as const}),planes:held.map(r=>[name(r),minus(`${Number((r.deviation!.seconds*1e12).toFixed(2))} ps`)] as const)},text:{benchmark:name(d.rows.find(r=>r.key===d.benchmark)),near:name(near),error:most===undefined?'沒有':percent(most),top:d.top?hertz(top):'沒有',lines:d.floor?.lines?`${d.floor.lines} 條`:'線不夠多',reflect:d.floor?.reflect?d.floor.reflect==='short'?'短路':'開路':'沒有'}};
 }
 /** Steps of 1, 2 and 5 inside a band. */
 export function steps([low,high]:readonly [number,number]):number[]{const out:number[]=[];for(let e=Math.floor(Math.log10(Math.max(1,low)));e<=Math.log10(high);e++)for(const m of [1,2,5]){const f=m*10**e;if(f>=low*.999&&f<=high*1.001)out.push(f)}return out.length?out:[low]}

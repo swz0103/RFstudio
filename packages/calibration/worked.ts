@@ -132,7 +132,7 @@ function speedOf(job:Extract<Job,{method:'trl'|'mtrl'}>,lines:Extract<Job,{metho
  const seen=job.timed?undefined:estimatePermittivity(lines.map(l=>({lengthM:l.lengthM,network:l.picks[0].network})))?.value,permittivity=seen??job.permittivity;if(!permittivity)throw Error('從這幾條線看不出傳播速度，請填等效介電常數');return velocityOf(permittivity);
 }
 /** Points over which the page follows the propagation, where the calibration itself follows it over all of them: only for speed, and our own
- * choice (docs/DERIVATIONS.md, section 4). */
+ * choice (docs/DERIVATIONS.md, section 6). */
 const MOST=600;
 /** What the propagation per metre is expected to be at point k, followed from the lowest frequency. */
 function expectedAt(speed:number,lengths:readonly number[],k:number,hz:Float64Array,found:(i:number,expected:Complex)=>Complex):Complex{

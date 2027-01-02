@@ -1,6 +1,6 @@
 import {typedNumber} from '../../../packages/model/typed-number';
 import {rank,type Candidate,type Slot} from '../../../packages/calibration/file-match';
-import {errorRange,magnitudeBand,repeatability,type ErrorRange,type Tolerance} from '../../../packages/calibration/error-range';
+import {errorRange,inProportion,magnitudeBand,repeatability,type ErrorRange,type Tolerance} from '../../../packages/calibration/error-range';
 import {repeatsOf} from '../../../packages/calibration/repeats';
 import {bands,commonGrid,jobPicks,outcomeNetwork,referredTo,type Job,type Outcome,type Row} from '../../../packages/calibration/workflow';
 import {stageSourceReplacement} from '../../../packages/app/replace-source';
@@ -165,7 +165,7 @@ export class ResultView {
   if(!this.range){this.busy=act(this.ranging?`計算中 ${Math.round(this.ranging*100)}%`:'顯示誤差範圍',()=>void this.measure(),'b-link b-accent');return [this.busy]}
   const method=this.info.job.method,again=()=>void this.measure();
   const field=(name:string,label:string,value:string,unit:string,fits:(v:number)=>boolean,wrong:string,put:(t:string)=>void,title:string)=>{const e=entry(label,value,t=>{const q=number(t);if(t.trim()===''&&name!=='重複性'){put('');return}if(fits(q))put(String(q));else{this.host.report(wrong);this.render()}},true);if(name!=='重複性')e.placeholder='不計';const row=el('label','b-repeat',name,el('span','b-unit',e,el('span','',unit)));row.title=title;return row};
-  const fields:HTMLElement[]=[field('重複性','每次量測重複到',this.repeat,'dB',q=>q>=-120&&q<=-20,'重複性要在 −120 到 −20 dB 之間',t=>{this.repeat=t;delete this.repeats;if(this.range?.only)again();else this.render()},'同一個標準件拆下再接上，讀值會差多少（均方根）')];
+  const fields:HTMLElement[]=[field('重複性','每次量測重複到',this.repeat,'dB',q=>q>=-120&&q<=-20,'重複性要在 −120 到 −20 dB 之間',t=>{this.repeat=t;delete this.repeats;if(this.range&&(this.range.only||!inProportion(this.reach)))again();else this.render()},'同一個標準件拆下再接上，讀值會差多少（均方根）')];
   const from=act(this.repeats?`由 ${this.repeats.ids.length} 個檔案算出`:'由檔案算',()=>openPicker(this.host,from,'同一個標準件重複接上的檔案',()=>rank({key:'repeat',kind:'dut',ports:[0]},this.files).map(r=>{const n=this.files.find(f=>f.id===r.id)?.net;return {...r,best:false,net:n,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),'',()=>{},{on:this.repeats?.ids??[],set:ids=>this.fromFiles(ids,again)}),'b-link');
   fields.push(from);if(method==='sol'||method==='solt')fields.push(field('長度公差 ±','標準件的長度公差',this.known.length,'mm',q=>q>0&&q<=5,'長度公差要在 0 到 5 mm 之間',t=>{this.known.length=t;again()},'短路、開路和直通的長度可能差多少。校正件的規格書會寫，例如 NIST 用的 2.4 mm 校正件是 ±0.02 mm、3.5 mm 是 ±0.05 mm'),field('匹配公差','匹配的反射公差',this.known.reflection,'dB',q=>q>=-80&&q<=-10,'匹配公差要在 −80 到 −10 dB 之間',t=>{this.known.reflection=t;again()},'匹配和直通兩端的反射，規格書保證在多少以下'));
   if(method==='lrm'||method==='lrrm')fields.push(field('匹配電阻 ±','匹配電阻的公差',this.known.ohms,'%',q=>q>0&&q<=20,'匹配電阻的公差要在 0 到 20% 之間',t=>{this.known.ohms=t;again()},'直流電阻可能差多少'));

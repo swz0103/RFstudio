@@ -1,7 +1,7 @@
 // How far a calibration can move: by how well readings repeat, and by how well the standards are known.
 const { test } = require('node:test'), assert = require('node:assert/strict');
 const { c, times, series, shunt, line, rlc, y, boards, grid, all, net, mul } = require('../support/boards.cjs');
-const B = '../../build/packages/calibration/', { runCalibration, spareSummary, prepared } = require(B + 'workflow'), { errorRange, magnitudeBand, repeatability, fewer } = require(B + 'error-range'), { frequenciesOf } = require(B + 'worked');
+const B = '../../build/packages/calibration/', { runCalibration, spareSummary, prepared } = require(B + 'workflow'), { errorRange, inProportion, magnitudeBand, repeatability, fewer } = require(B + 'error-range'), { frequenciesOf } = require(B + 'worked');
 const LIGHT = 299792458, REACH = Math.sqrt(Math.log(20)), turn = a => c(Math.cos(a), Math.sin(a)), ideal = { kind: 'ideal' }, file = (...p) => ({ kind: 'file', picks: p }), near = (a, b, part, what = '') => assert.ok(Math.abs(a - b) <= part * Math.abs(b), `${what} ${a} is not ${b}`);
 const one = (hz, f) => all(net(hz, 1, w => [[f(w / 2 / Math.PI)]])), two = (hz, f) => all(net(hz, 2, w => f(w / 2 / Math.PI))), hz = grid(1e9, 2e10, 20);
 /** A perfect analyzer: a reading is the value itself. */
@@ -24,16 +24,17 @@ test('a transmission repeats in proportion to its size', async () => {
 test('the band of a length is narrower than the circle, and open below once the circle holds zero', () => {
   const [lo, hi] = magnitudeBand(1, .1); near(hi - 1, .1 * 1.959964 / Math.sqrt(2 * Math.log(20)), 1e-9); near(1 - lo, hi - 1, 1e-9); assert.equal(magnitudeBand(.1, .1)[0], 0); assert.ok(magnitudeBand(.1, .1)[1] > .17);
 });
+/** Every reading with noise of its own, as often as wanted, and the share of what comes out that lies in the circles. */
+let seed = 7919; const even = () => (seed = seed * 16807 % 2147483647) / 2147483647, normal = () => { const r = Math.sqrt(-2 * Math.log(even())), t = 2 * Math.PI * even(); return [r * Math.cos(t), r * Math.sin(t)]; };
+const noisy = (p, rep) => { const n = p.network, d = Float64Array.from(n.data), k = n.ports; for (let i = 0; i < d.length / 2; i++) { const own = Math.floor(i % (k * k) / k) === i % (k * k) % k, s = rep * (own ? 1 : Math.hypot(d[2 * i], d[2 * i + 1])) / Math.SQRT2, [a, z] = normal(); d[2 * i] += s * a; d[2 * i + 1] += s * z; } return { ...p, network: { ...n, data: d } }; };
+const inside = async (o, radius, rep, times, again) => { let held = 0, count = 0; for (let k = 0; k < times; k++) { const r = await runCalibration(again(p => noisy(p, rep))); r.rows.forEach((row, i) => { if (o.rows[i].weak) return; o.rows[i].s.forEach((q, x) => q.forEach((w, z) => { count++; if (row.s && Math.hypot(row.s[x][z].re - w.re, row.s[x][z].im - w.im) <= radius[i][x][z]) held++; })); }); } return held / count; };
 test('the 95 % circle of LRM and LRRM holds what fresh noise does', async () => {
   const few = grid(1e8, 7e9, 20), left = w => times(line(50, 400, .03)(w), shunt(c(0, w * 3e-13)), series(c(.4, w * 5e-10)), line(44, 35, .01)(w)), right = w => times(line(47, 28, .012)(w), series(c(.2, w * 3e-10)), line(50, 310, .02)(w)), b = boards(few, left, right);
   const part = w => times(shunt(c(0, w * 1.4e-13)), series(rlc(.14, 4.5e-10, 5.4e-12)(w)), shunt(c(0, w * 1.2e-13))), behind = f => b.behind(f), rep = 1e-2;
   const given = { dut: b.through(part), thru: b.through(), measured: { short: behind(y(rlc(0, 6e-11))), load: behind(y(rlc(51.3, 9e-11))), open: behind(w => c(0, w * 4e-14)) }, loadOhms: 51.3 };
-  let seed = 7919; const even = () => (seed = seed * 16807 % 2147483647) / 2147483647, two = () => { const r = Math.sqrt(-2 * Math.log(even())), t = 2 * Math.PI * even(); return [r * Math.cos(t), r * Math.sin(t)]; };
-  const noisy = p => { const n = p.network, d = Float64Array.from(n.data), k = n.ports; for (let i = 0; i < d.length / 2; i++) { const own = Math.floor(i % (k * k) / k) === i % (k * k) % k, s = rep * (own ? 1 : Math.hypot(d[2 * i], d[2 * i + 1])) / Math.SQRT2, [a, z] = two(); d[2 * i] += s * a; d[2 * i + 1] += s * z; } return { ...p, network: { ...n, data: d } }; };
   for (const method of ['lrm', 'lrrm']) {
-    const j = { method, ...given }, o = await runCalibration(j), e = await errorRange(j, o, rep), radius = e.radius(rep); assert.equal(e.only, rep); assert.ok(e.runs >= 100); let inside = 0, count = 0;
-    for (let k = 0; k < 60; k++) { const r = await runCalibration({ ...j, dut: noisy(j.dut), thru: noisy(j.thru), measured: Object.fromEntries(Object.entries(j.measured).map(([n, v]) => [n, v.map(noisy)])) }); r.rows.forEach((row, i) => row.s?.forEach((q, x) => q.forEach((v, z) => { const w = o.rows[i].s[x][z]; count++; if (Math.hypot(v.re - w.re, v.im - w.im) <= radius[i][x][z]) inside++; }))); }
-    assert.ok(inside / count > .92 && inside / count < .98, method + ' ' + inside / count);
+    const j = { method, ...given }, o = await runCalibration(j), e = await errorRange(j, o, rep), radius = e.radius(rep); assert.equal(e.only, rep); assert.ok(e.runs >= 100);
+    const held = await inside(o, radius, rep, 60, n => ({ ...j, dut: n(j.dut), thru: n(j.thru), measured: Object.fromEntries(Object.entries(j.measured).map(([k, v]) => [k, v.map(n)])) })); assert.ok(held > .92 && held < .98, method + ' ' + held);
   }
   // What is not known of the load moves the impedances by the same part.
   const j = { method: 'lrm', ...given }, o = await runCalibration(j), plain = (await errorRange(j, o, 1e-6)).radius(1e-6), wide = (await errorRange(j, o, 1e-6, { ohms: .01 })).radius(1e-6); assert.ok(wide[3][0][0] > 20 * plain[3][0][0]);
@@ -52,6 +53,22 @@ test('the 95 % circle holds what fresh noise does when one more line tells the l
   assert.equal(lost, 0); assert.ok(inside / count > .9 && inside / count < .985, String(inside / count));
   // Held against the range that leaves the line out of the noise, the circle would be too small.
   const quiet = (await errorRange({ ...j, line: undefined }, await runCalibration({ ...j, line: undefined }), rep)).radius(rep); assert.ok(radius.some((r, i) => r[0][0] > 1.2 * quiet[i][0][0]));
+});
+test('with large noise no method is in proportion to it: then the calibration is solved with noise there as well', async () => {
+  // Cables that lose half of the wave at 1 GHz: what is read of a reflect gets small, and the noise large beside it.
+  const few = grid(1e8, 7e9, 32), half = w => times(line(50, 200, .6)(w), shunt(c(0, w * 6e-13)), series(c(1, w * 1.2e-9)), line(44, 35, .02)(w)), b = boards(few, half, half), reflect = b.behind(w => c(0, w * 4e-14)), dut = b.through(w => times(series(c(20, w * 4e-10)), shunt(c(0, w * 1.5e-13)))), pair = k => b.behind(() => c([1e9, 0, .02][k]));
+  const trl = { method: 'trl', dut, lines: [{ lengthM: 0, picks: [b.through()] }, { lengthM: 25e-3, picks: [b.through(line(41, 150))] }], reflect: [reflect], reflectKind: 'open', plane: 'thru-midpoint' }, solr = { method: 'solt', dut, thru: [b.through()], measured: { short: pair(0), open: pair(1), load: pair(2) }, definitions: { short: ideal, open: ideal, load: ideal, thru: { kind: 'unknown' } } };
+  const fresh = { trl: n => ({ ...trl, dut: n(dut), lines: trl.lines.map(l => ({ ...l, picks: l.picks.map(n) })), reflect: [reflect.map(n)] }), solr: n => ({ ...solr, dut: n(dut), thru: solr.thru.map(n), measured: Object.fromEntries(Object.entries(solr.measured).map(([k, v]) => [k, v.map(n)])) }) };
+  assert.ok(inProportion(.01) && inProportion(1e-6) && !inProportion(.0101));
+  for (const [name, j] of [['trl', trl], ['solr', solr]]) {
+    const o = await runCalibration(j), small = await errorRange(j, o, .01), other = await errorRange(j, o, 1e-4); assert.equal(small.only, undefined); small.radius(.005).forEach((m, k) => m.flat().forEach((v, i) => near(v, other.radius(.005)[k].flat()[i], 1e-9, 'one range for all small ones')));
+    const rep = .03, large = await errorRange(j, o, rep); assert.equal(large.only, rep); const [was, now] = [small.radius(rep), large.radius(rep)], [before, after] = [await inside(o, was, rep, 40, fresh[name]), await inside(o, now, rep, 40, fresh[name])]; assert.ok(after > .92 && after < .98, `${name} ${after}`); assert.ok(before < .87, `${name}: small steps hold ${before}`);
+  }
+});
+test('a run that gives no value counts as one without limit: the range is left out where too many of them fail', async () => {
+  // A reading is missing at the third frequency, so no run has a value there, though the result it is held against does.
+  const j = sol(c(.3)), o = await runCalibration(j), n = j.dut.network, mask = Uint8Array.from(n.mask); mask[2] = 0; const gap = { ...j, dut: { ...j.dut, network: { ...n, mask } } }; assert.ok(!('s' in (await runCalibration(gap)).rows[2]));
+  for (const rep of [.03, .1]) { const r = (await errorRange(gap, o, rep)).radius(rep); assert.equal(r[2], undefined); r.forEach((m, k) => assert.ok(k === 2 || m[0][0] > rep && m[0][0] < 9 * rep, `${k} ${m}`)); }
 });
 test('the spare equation of a known thru is one, and tells how long the thru was given wrongly', async () => {
   const at = (delay, known, n = 2) => { const way = (f, t) => turn(-2 * Math.PI * f * t), pairs = Array.from({ length: n }, () => one(hz, f => c(0))), m = v => pairs.map(() => one(hz, () => v)), s = t => f => [[c(0), way(f, t)], [way(f, t), c(0)]];

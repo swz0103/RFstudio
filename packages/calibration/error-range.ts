@@ -18,7 +18,17 @@ const CIRCLE=Math.sqrt(2*Math.log(20)),BAND=1.959964;
 /** The 95 % band of a magnitude whose complex value has a 95 % circle of this radius. The circle holds both parts at once and is too wide for
  * the length alone. There is no lower end as soon as the circle reaches zero: that rule is ours (docs/DERIVATIONS.md). */
 export const magnitudeBand=(size:number,radius:number):readonly [number,number]=>{const u=radius/CIRCLE;return [radius>=size?0:size-BAND*u,size+BAND*u]};
-const LIGHT=299792458,RUNS=100;
+const LIGHT=299792458;
+/** Runs of the calibration with fresh noise, and which of the distances that come out, from the smallest, is the radius. The note of JCGM 101:2008, 7.2.3, names 50 or 100
+ * runs for a model that takes long to solve. It goes on with their standard deviation as if they were normal. Large noise makes a few runs end far away, and that
+ * circle held only 70 to 91 % for TRL (docs/DERIVATIONS.md, 6). So the distances themselves are used: part p of them lies within the radius (JCGM 102:2011, 7.7.2),
+ * and the r-th of M holds r / (M + 1) of all others on average whatever their distribution is (JCGM 101:2008, 7.9.4, note 7): 96 / 101 = 95 %. */
+const RUNS=100,HOLDS=96;
+/** Up to this repeatability (-40 dB) the result of every method but LRM and LRRM is in proportion to the noise: the circle from small steps holds 93 to 95 % of
+ * what fresh noise does to public measurements, at -35 dB 91 to 95 % with 72 % at the worst frequencies (docs/DERIVATIONS.md, 6). Above it there is noise in every run. */
+const SMALL=.01;
+/** Whether one error range of a method that is not worked out for one repeatability only (`ErrorRange.only`) also serves this one. */
+export const inProportion=(repeat:number)=>repeat<=SMALL;
 /** Readings only: a file that states what a standard is does not repeat badly. */
 function measured(j:Job):Pick[]{return [...jobPicks(readingsOnly(j)),...('line' in j&&j.line&&!j.value?[j.line]:[])]}
 /** The same job with another network in place of one of its files. */
@@ -59,8 +69,8 @@ function definitions(j:Job,base:Outcome,t:Tolerance):((step:number)=>Job)[]{
  * do (JCGM 100:2008, eq. 10). A reading of a transmission repeats in proportion to its size, as a contact changes the wave that goes through
  * it (V. Teppati and A. Ferrero, IEEE Trans. Instrum. Meas. 63(4), 2014, pp. 935-942, 10.1109/TIM.2013.2287796); the noise of the instrument,
  * which matters for a very weak one, is not in it. What the user says about the standards is moved in the same way.
- * LRM and LRRM find the load from the whole sweep, which is not linear in the noise: there the calibration is solved with fresh noise on every
- * reading and frequency (JCGM 101:2008, clause 7), 100 times, which settles the radius to 5 %.
+ * LRM and LRRM find the load from the whole sweep, which is not linear in the noise, and no method is when the noise is large: there the calibration is
+ * solved with fresh noise on every reading and frequency (JCGM 101:2008, clause 7), 100 times.
  * A reading that is the mean of n files moves by their own scatter over the root of n (JCGM 100:2008, eq. 5) in place of the stated repeatability.
  * Scatter from few files is itself uncertain: the contributions are added up to effective degrees of freedom (JCGM 100:2008, eq. G.2b,
  * interpolated between whole numbers as G.4.1 allows) and the factor is Student's. Files show their own shape of scatter, and that of connectors is far from round, so the
@@ -70,29 +80,32 @@ export async function errorRange(given:Job,base:Outcome,repeat:number,tolerance:
  if(!(repeat>0&&repeat<=.1))throw Error('重複性要在 −20 dB 以下');
  // What the loads say about the lines, or a line about the loads, is found by a search. It starts from where the first run ended.
  const near=base.line??base.load?.line,j:Job=near&&('lines' in given||'measured' in given)?{...given,near} as Job:given,used=new Map<NetworkView,Set<string>>();for(const p of measured(j)){const s=used.get(p.network)??new Set();for(const a of p.ports)for(const b of p.ports)s.add(a+','+b);used.set(p.network,s)}
- const readings=[...used].flatMap(([n,s])=>[...s].map(k=>[n,k.split(',').map(Number) as [number,number]] as const)),values=(o:Outcome,k:number)=>{const r=o.rows[k];return r&&'s' in r?[...r.s,...(o.spare?[o.spare.map(v=>v[k]??{re:NaN,im:NaN})]:[])]:undefined},first=base.rows.map((_,k)=>values(base,k)),blank=(like=first as readonly (readonly (readonly unknown[])[]|undefined)[])=>like.map(v=>v?.map(q=>q.map(()=>0))),drawn=j.method==='lrm'||j.method==='lrrm',known=definitions(j,base,tolerance),total=(drawn?RUNS:readings.length)+known.length;
- let done=0;const run=async(job:Job,sum:(number[][]|undefined)[],weight:number)=>{
+ const own=new Map([...used.keys()].map(n=>{const r=repeatsOf(n);return [n,r?Math.sqrt(r.spread.reduce((a,b)=>Math.max(a,b),0)/r.count):undefined] as const}));
+ const readings=[...used].flatMap(([n,s])=>[...s].map(k=>[n,k.split(',').map(Number) as [number,number]] as const)),values=(o:Outcome,k:number)=>{const r=o.rows[k];return r&&'s' in r?[...r.s,...(o.spare?[o.spare.map(v=>v[k]??{re:NaN,im:NaN})]:[])]:undefined},first=base.rows.map((_,k)=>values(base,k)),blank=()=>first.map(v=>v?.map(q=>q.map(()=>0)));
+ const drawn=j.method==='lrm'||j.method==='lrrm'||[...own.values()].some(v=>!inProportion(v??repeat)),known=definitions(j,base,tolerance),total=(drawn?RUNS:readings.length)+known.length;
+ // `take` gets the square of each change, and without limit where this run has no value.
+ let done=0;const run=async(job:Job,take:(square:number,k:number,x:number,y:number)=>void)=>{
   if(!progress(done++/total))return false;const o=await runCalibration(job,pause);
-  first.forEach((r,k)=>{if(!r||!sum[k])return;const q=values(o,k);if(!q){sum[k]=undefined;return}r.forEach((row,x)=>row.forEach((v,y)=>{sum[k]![x][y]+=((q[x][y].re-v.re)**2+(q[x][y].im-v.im)**2)*weight}))});return true;
- };
+  first.forEach((r,k)=>{const q=r&&values(o,k);r?.forEach((row,x)=>row.forEach((v,y)=>take(q?(q[x][y].re-v.re)**2+(q[x][y].im-v.im)**2:Infinity,k,x,y)))});return true;
+ },add=(sum:(number[][]|undefined)[],weight:number)=>(square:number,k:number,x:number,y:number)=>{sum[k]![x][y]+=square*weight};
  // What repeats only as well as stated, what has a scatter of its own, and the squares of the latter over their degrees of freedom.
- const read=blank(),told=blank(),own=blank(),few=blank(),STEP=1e-5;let least=Infinity;for(const n of used.keys())least=Math.min(least,(repeatsOf(n)?.count??Infinity)-1);
+ const read=blank(),told=blank(),scattered=blank(),few=blank(),STEP=1e-5,KNOWN=1e-3;let least=Infinity;for(const n of used.keys())least=Math.min(least,(repeatsOf(n)?.count??Infinity)-1);
  if(drawn){
-  const draw=normals(20_1);for(let k=0;k<RUNS;k++){
+  const draw=normals(20_1),all=first.map(r=>r?.map(row=>row.map(()=>[] as number[])));for(let k=0;k<RUNS;k++){
    const noisy=new Map([...used].map(([n,s])=>[n,moved(n,[...s].map(k=>k.split(',').map(Number) as [number,number]),(_,re,im,own,at)=>{const r=repeatsOf(n),[a,b]=draw(),u=(r?Math.sqrt(r.spread[at]/r.count):repeat*(own?1:Math.hypot(re,im)))/Math.SQRT2;return [re+u*a,im+u*b]})] as const));
-   if(!await run(swap(j,noisy),read,1/RUNS))return undefined;
+   if(!await run(swap(j,noisy),(square,k,x,y)=>all[k]![x][y].push(square)))return undefined;
   }
+  all.forEach((r,k)=>r?.forEach((row,x)=>row.forEach((v,y)=>{read[k]![x][y]=v.some(Number.isNaN)?NaN:v.sort((a,b)=>a-b)[HOLDS-1]/REACH**2})));
  }else for(const [n,at] of readings){
-  const r=repeatsOf(n),most=r?Math.sqrt(r.spread.reduce((a,b)=>Math.max(a,b),0)/r.count):0;if(r&&!most)continue;
-  if(!r){if(!await run(swap(j,new Map([[n,moved(n,[at],(_,re,im,own)=>[re+STEP*(own?1:Math.hypot(re,im)),im])]])),read,1/STEP**2))return undefined;continue}
-  const part=blank();if(!await run(swap(j,new Map([[n,moved(n,[at],(_,re,im,_own,q)=>[re+STEP*Math.sqrt(r.spread[q]/r.count)/most,im])]])),part,(most/STEP)**2))return undefined;
-  part.forEach((m,k)=>{if(!m||!own[k]||!few[k]){own[k]=undefined;return}m.forEach((row,x)=>row.forEach((v,y)=>{own[k]![x][y]+=v;few[k]![x][y]+=v*v/(r.count-1)}))});
+  const r=repeatsOf(n),most=own.get(n);if(r&&!most)continue;
+  if(!r||!most){if(!await run(swap(j,new Map([[n,moved(n,[at],(_,re,im,own)=>[re+STEP*(own?1:Math.hypot(re,im)),im])]])),add(read,1/STEP**2)))return undefined;continue}
+  if(!await run(swap(j,new Map([[n,moved(n,[at],(_,re,im,_own,q)=>[re+STEP*Math.sqrt(r.spread[q]/r.count)/most,im])]])),(square,k,x,y)=>{const v=square*(most/STEP)**2;scattered[k]![x][y]+=v;few[k]![x][y]+=v*v/(r.count-1)}))return undefined;
  }
- for(const change of known)if(!await run(change(1e-3),told,1e6))return undefined;
- const whole=(r:number,files=Infinity)=>read.map((m,k)=>{const d=told[k],o=own[k],f=few[k];return m&&d&&o&&f&&m.map((q,x)=>q.map((v,y)=>{
-  const stated=v*(drawn?1:r*r),sum=stated+o[x][y]+d[x][y],lost=(Number.isFinite(files)?stated*stated/(files-1):0)+f[x][y];
+ for(const change of known)if(!await run(change(KNOWN),add(told,1/KNOWN**2)))return undefined;
+ const whole=(r:number,files=Infinity)=>read.map((m,k)=>{const all=m?.map((q,x)=>q.map((v,y)=>{
+  const stated=v*(drawn?1:r*r),sum=stated+scattered[k]![x][y]+told[k]![x][y],lost=(Number.isFinite(files)?stated*stated/(files-1):0)+few[k]![x][y];if(sum===Infinity)return sum;
   // Where the noise is drawn, the contributions are not known one by one. The effective number is never below the smallest of them.
-  const nu=drawn?Math.min(least,files-1):lost>0?sum*sum/lost:Infinity;return Math.sqrt(sum)*(Number.isFinite(least)?along(nu):reachOf(nu))}))});
+  const nu=drawn?Math.min(least,files-1):lost>0?sum*sum/lost:Infinity;return Math.sqrt(sum)*(Number.isFinite(least)?along(nu):reachOf(nu))}));return all?.flat().includes(Infinity)?undefined:all});
  return {...(drawn?{only:repeat}:{}),readings:readings.length,runs:total,radius:(r,files)=>whole(r,files).map(m=>m?.slice(0,base.ports)),spare:(r,files)=>whole(r,files).map(m=>base.spare?m?.[base.ports]:undefined)};
 }
 /** How well a connection repeats, from files of the same standard that was taken off and put on again: the rms distance of the reflections from their mean,

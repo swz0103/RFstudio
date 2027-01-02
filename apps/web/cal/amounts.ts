@@ -23,9 +23,11 @@ export const partCells=(p:SeriesPart|undefined):string[]=>p?[p.farads===undefine
 /** Files have four or five digits, so nothing smaller is told apart. */
 /** What the spare equation of a known thru says (`spareSummary`), in words. */
 export const spareText=(q:{readonly worst:number;readonly seconds?:number}):string=>`直通多出一條式子可以檢查：最多差 ${percent(q.worst)}${q.seconds===undefined?'，直通和短路、開路的定義對不起來':Math.abs(q.seconds)<5e-16?'':`，像是直通的定義${q.seconds>0?'長':'短'}了 ${Number((Math.abs(q.seconds)*1e12).toPrecision(2))} ps，或短路、開路${q.seconds>0?'短':'長'}了這麼多`}`;
-export const percent=(v:number)=>v<1e-4?'小於 0.01 %':`${Number((v*100).toPrecision(2))} %`,giga=(hz:number)=>`${Number((hz/1e9).toPrecision(3))} GHz`;
+export const percent=(v:number)=>v===Infinity?'沒有上限':v<1e-4?'小於 0.01 %':`${Number((v*100).toPrecision(2))} %`,giga=(hz:number)=>`${Number((hz/1e9).toPrecision(3))} GHz`;
 /** How far the boards of the two ports are apart after LRRM, as differences of their reflections. */
 export const apartText=(q:NonNullable<Outcome['apart']>)=>`左右兩埠的板子最多差：${([['short','短路'],['open','開路'],['load','匹配']] as const).map(([k,name])=>`${name} ${q[k].most<5e-5?'小於 0.0001':Number(q[k].most.toPrecision(2))}${q[k].most<5e-5?'':`（${giga(q[k].hz)}）`}`).join('、')}；0 是完全一樣`;
-export const atMost=(v:number)=>v<1e-4?'差不到 0.01 %':'最多差 '+percent(v);
+export const atMost=(v:number)=>v===Infinity?'會差多少沒有上限':v<1e-4?'差不到 0.01 %':'最多差 '+percent(v);
+/** An impedance with its reactance. */
+export const reading=(z:{readonly re:number;readonly im:number})=>{const d=Math.hypot(z.re,z.im)<1000?1:0,x=Math.abs(z.im).toFixed(d);return `${z.re.toFixed(d).replace('-','−')}${Number(x)?` ${z.im<0?'−':'+'} j${x}`:''} Ω`};
 /** What the lines say about a method, in the words used everywhere. */
 export function againstText(c:Compared,benchmark:string,top:number):string|undefined{const e=largest(c.deviation,top);return e===undefined?undefined:`和 ${benchmark} 比，到 ${giga(top)} ${atMost(e)}`}

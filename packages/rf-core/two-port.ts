@@ -15,7 +15,7 @@ export interface ChainPolicy extends SolvePolicy{
  readonly maxRelativeTransmissionError?:number;
 }
 /* Limits of the arithmetic, not of the files: they decide whether a point is refused and never change a result. All are our own choice, and
- * docs/DERIVATIONS.md, section 4, has how many of 20973 measured two-ports each of them refuses when it is ten times larger or smaller. */
+ * docs/DERIVATIONS.md, section 6, has how many of 20973 measured two-ports each of them refuses when it is ten times larger or smaller. */
 function thresholds(p:ChainPolicy){
  // No transmission; the way there and back, where double precision leaves about 1e-15; and six digits of S12, as many as files have (matrix.ts).
  const t=p.minTransmission??1e-12,e=p.maxRoundtripError??1e-9,r=p.maxRelativeTransmissionError??1e-6;

@@ -314,14 +314,19 @@
         "packages/calibration/compare.ts"
       ],
       "basis": [
-        "Williams/Marks/Davidson DOI 10.1109/ARFTG.1991.324040, eqs. 3-19 (calibrations held against one with lines)"
+        "Williams/Marks/Davidson DOI 10.1109/ARFTG.1991.324040, eqs. 3, 7, 8, 10, 12, 13 (calibrations held against one with lines)",
+        "docs/DERIVATIONS.md, 5: the largest difference for any passive device without the first-order bound of eqs. 14-19, and how far the benchmark moves",
+        "R. B. Marks, 50th ARFTG, 1997, DOI 10.1109/ARFTG.1997.327265: a SOLT with a known thru is not a pair of error boxes",
+        "R. B. Marks and D. F. Williams, 40th ARFTG, 1992, DOI 10.1109/ARFTG.1992.327004: another reference impedance in an error box",
+        "B. Efron and C. Stein, Ann. Statist. 9(3), 1981, DOI 10.1214/aos/1176345462 (jackknife over the lines)",
+        "U. Arz and D. F. Williams, URSI General Assembly, 2002, NIST 33081 (two identical calibrations tell drift and contacts)"
       ],
       "evidence": [
         "tests/unit/compare-methods.test.cjs",
         "tests/reference/reference_comparison.py"
       ],
-      "status": "the bound agrees with one worked out from the error boxes of scikit-rf and Hayden's equations within 0.5 %, and no board of a real set differs by more than it up to where it reaches 20 %; unqualified",
-      "gap": "The benchmark has errors of its own: how well connections and lines repeat, and the impedance of the lines. The bound holds to first order, so a large value only says that the methods differ much."
+      "status": "the largest difference agrees with a separate search over devices without losses within 0.02 %, no random passive device goes beyond it, and of 7800 differences of real boards 15, all of single-line TRL, are larger, by 4 % at most; the movement of the benchmark agrees with calibrations by scikit-rf within 0.008, and two halves of three public line sets differ by 1.01 to 1.02 times what it says (median); unqualified",
+      "gap": "The movement of the benchmark is an estimate from four lines or more, not a limit, and does not know of an error that all of the boards share, such as the impedance of the lines. Drift is in it only as far as the lines were measured at different times."
     },
     {
       "family": "series-part-pads",
@@ -450,8 +455,8 @@
       ],
       "basis": [
         "JCGM 100:2008 eq. 10 and 4.3.7: independent inputs, limits without further knowledge",
-        "JCGM 101:2008 clause 7: Monte Carlo for LRM and LRRM, whose load comes from the whole sweep",
-        "JCGM 102:2011, 6.5.2.3: 95 % circle of a complex value",
+        "JCGM 101:2008 clause 7, with 7.2.3 (100 runs) and 7.9.4 note 7: Monte Carlo for LRM and LRRM, whose load comes from the whole sweep, and for every method above a repeatability of -40 dB",
+        "JCGM 102:2011, 6.5.2.3 and 7.7.2: 95 % circle of a complex value, and from the distances of the runs",
         "JCGM 100:2008, 4.2 (mean and variance of repeated readings), G.2b and G.4.1 (effective degrees of freedom, Student's factor)",
         "G. J. Szekely and N. K. Bakirov, Probab. Theory Relat. Fields 126(2), 2003, 10.1007/s00440-003-0262-6: scatter along one line is the widest case at 95 %",
         "J. R. Juroshek, IEEE Trans. Microw. Theory Techn. 35(4), 1987, 10.1109/TMTT.1987.1133672: a contact changes an open and a short unlike each other",
@@ -467,7 +472,7 @@
         "tests/reference/reference_reconnections.py",
         "tests/reference/reference_solt_range.py"
       ],
-      "status": "closed forms, coverage by fresh random readings and by known pieces of a public 40 GHz coaxial set, spare equation against scikit-rf",
+      "status": "closed forms, coverage by fresh random readings and by known pieces of a public 40 GHz coaxial set, spare equation against scikit-rf; on a public circuit board fresh noise of -40 to -20 dB lies inside in 89 to 98 % of the cases for LRM, LRRM, SOLT, SOLR, single-line and multiline TRL",
       "gap": "Drift, cable movement and receiver noise are not included. Tolerances are entered by the user. Coverage over new connections rests on one public set of 59 readings of a one-port kit up to 20 GHz; for two ports it is simulated. Not a statement of calibration uncertainty."
     },
     {

@@ -223,6 +223,10 @@ const pass = n => console.log('PASS', n);
     await button('顯示誤差範圍', q).click(); const reach = async () => Number((await q.locator('.b-cal-result').innerText()).match(/一般 ±([\d.]+)/)[1]); await q.getByText('隱藏誤差').waitFor(); const at40 = await reach();
     await q.getByLabel('每次量測重複到').fill('-60'); await q.keyboard.press('Enter'); await q.waitForFunction(v => Number(document.querySelector('.b-cal-result').innerText.match(/一般 ±([\d.]+)/)?.[1]) < v / 5, at40); assert.ok(Math.abs(await reach() / at40 - .1) < .01, 'twenty decibels are a factor of ten');
     text = await saved(); assert.match(text, /! 95% 誤差.*−?-60 dB/);
+    // Small ones are in proportion; for a large one the calibration is solved again with noise, and again on the way back.
+    await q.evaluate(() => { window.again = 0; new MutationObserver(() => { if (/計算中/.test(document.querySelector('.b-cal-result')?.innerText ?? '')) window.again++; }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+    const type = async v => { await q.evaluate(() => { window.again = 0; }); await q.getByLabel('每次量測重複到').fill(v); await q.keyboard.press('Enter'); await q.waitForFunction(() => /一般 ±/.test(document.querySelector('.b-cal-result').innerText), undefined, { timeout: 60000 }); return [await q.evaluate(() => window.again > 0), await reach() / at40]; };
+    const [once, large] = await type('-30'); assert.ok(once && large > 2.2 && large < 5, 'worked out for -30 dB: ' + large); const [back, small] = await type('-60'); assert.ok(back && Math.abs(small - .1) < .01, 'and for small ones again: ' + small); assert.equal((await type('-50'))[0], false);
     assert.match(await q.locator('.b-cal-result').innerText(), /治具兩半的被動性 99\.99% 以上（好）；反射的誤差在治具內側最多放大 [\d.]+ 倍/);
     await shot(q, 'split');
     // The same board taken as two equal halves: some frequencies have no answer, and the way back is offered.

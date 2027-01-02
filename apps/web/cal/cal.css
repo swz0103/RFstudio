@@ -104,4 +104,4 @@
 :is(.b-cal-compare,.b-cal-pads,.b-cal-adapter):not(.b-large) .b-form{overflow:visible;padding:26px 0 0;columns:2;column-gap:72px}
 :is(.b-cal-compare,.b-cal-pads,.b-cal-adapter):not(.b-large) .b-form>*{break-inside:avoid}:is(.b-cal-compare,.b-cal-pads,.b-cal-adapter):not(.b-large) .b-form>:is(.b-form-next,.b-steps:not(.b-form-next~*)){break-before:column;margin-top:0}}
 #bench .b-form>h2{font:640 15px/24px var(--b-font);margin:0 0 8px;padding:0;border:0;color:var(--b-ink)}.b-form>h2+.b-steps{margin-top:0}@media(max-width:900px){#bench .b-form>h2{margin-top:16px}}
-@media(max-width:900px){#bench :is(.b-cal-compare,.b-cal-pads,.b-cal-adapter):not(.b-large) .b-figure{height:min(64vh,440px)}}
+@media(max-width:900px){#bench :is(.b-cal-compare,.b-cal-pads,.b-cal-adapter):not(.b-large) .b-figure{height:min(64vh,440px)}#bench .b-cal-compare .b-methods :is(th,td){padding-right:7px}}

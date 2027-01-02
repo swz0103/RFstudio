@@ -78,8 +78,8 @@ test('the comparison takes the impedance that the load gives for its benchmark',
   // A resistor whose value rises towards the top: LRM takes it as fixed, TRL needs it at the low end only.
   const b = boards(hz, line(46, 90, .01), line(46, 90, .01)), rising = w => inv(c(51 * (1 + .12 * (w / 2e9 / Math.PI / 7) ** 2), w * 2e-11)), long = b.through(line(46, 48)), measured = { short: b.behind(y(rlc(.05, 6e-11))), load: b.behind(rising) }, dut = b.through(cap), trl = { method: 'trl', dut, lines: [{ lengthM: 0, picks: [b.through()] }, { lengthM: 8e-3, picks: [long] }], reflect: [measured.short], reflectKind: 'short', plane: 'thru-midpoint', load: measured.load, loadOhms: 51 };
   const q = await compareMethods([{ key: 'lrm', job: { method: 'lrm', dut, thru: b.through(), measured, loadOhms: 51 }, given: false }, { key: 'trl', job: trl, given: false, benchmark: true }]), [lrm, own] = q.rows; near(own.part.farads, 5.4e-12, 5e-3); near(lineOf(trl).ohms, 46, 5e-3);
-  // At the top LRM is relative to a load that is 12 % higher, and that is what the bound says.
-  const g = .12 / 2.12; near(lrm.deviation.most.at(-1), 3 * g / Math.sqrt(1 - g * g), .1); assert.ok(largest(lrm.deviation, 2e9) < .05);
+  // At the top LRM is relative to a load that is 12 % higher, and no device differs by more than that.
+  near(lrm.deviation.most.at(-1), .12, .1); near(lrm.deviation.shown.at(-1).re, 50 / 1.12, .02); assert.ok(largest(lrm.deviation, 2e9) < .05);
 });
 test('places for the load: two-port line methods only, found by name, and gone once the impedance is typed in', () => {
   const places = (...a) => slotsOf(...a).filter(s => s.kind === 'load'); for (const m of ['trl', 'mtrl']) { assert.deepEqual(places(m, 2).map(s => [s.key, s.ports[0], s.optional]), [['line-load0', 0, true], ['line-load1', 1, true]]); assert.deepEqual(places(m, 4), []); assert.deepEqual(places(m, 2, 1, false, true), []); }

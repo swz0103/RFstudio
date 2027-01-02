@@ -42,8 +42,9 @@ export function explained(m:Method,unknownThru=false,inTime=false):readonly stri
 }
 /** How far apart two methods can be. */
 export function compareSteps():HTMLElement{
- const t=(a:string)=>v('T',a),d=(a:string,b:string)=>el('span','b-math-v','δ',el('sub','',b),el('sup','',a)),size=(...a:(Node|string)[])=>el('span','','|',...a,'|');
- return steps([['同一份讀值用兩種方法校正，只差左右各一個矩陣',t('方法'),' = ',v('X'),' ',t('基準'),' ',v('Y'),'′'],['待測件不同，X 和 Y 都一樣，所以用三個讀值就能解出來',v('X'),' , ',v('Y')],['參考面和阻抗調成一樣後，離「完全相同」多遠',el('span','b-math-v','δ',el('sup','','X')),' = ',v('X'),' ',v('R'),' − 1'],['反射最多差多少（另一埠相同）',size('Δ',v('S','11')),' ≤ ',size(d('X','11'),' − ',d('X','22')),' + ',size(d('X','21')),' + ',size(d('X','12')),' + ',size(d('Y','21'))],['穿透最多差多少，和自己的大小比',size('Δ',v('S','21')),' / ',size(v('S','21')),' ≤ ',size(d('Y','11'),' − ',d('X','22')),' + ',size(d('X','21')),' + ',size(d('Y','21'))]],'四個裡最大的就是「最多差」。對任何被動元件都成立，不只這個待測件。電容、電感和廠商資料接不接近，不用來選方法。');
+ const t=(a:string)=>v('T',a),size=(...a:(Node|string)[])=>el('span','','|',...a,'|'),turn=(a:string)=>el('span','',v('c'),' ',el('span','b-math-v','e',el('sup','','j'+a)));
+ return steps([['同一份讀值用兩種方法校正，只差左右各一個矩陣',t('方法'),' = ',v('X'),' ',t('基準'),' ',v('Y'),'′'],['待測件不同，X 和 Y 都一樣，所以用三個讀值就能解出來',v('X'),' , ',v('Y')],['參考面和阻抗調成一樣後，任何元件會變成多少都算得出來',v('S','方法'),' = ',v('f'),'(',v('S'),')'],['差最多的元件一定沒有損耗',v('S','11'),' = ',turn('α'),' ,  ',v('S','22'),' = ',turn('β'),' ,  ',size(v('S','21')),' = ',el('span','','√(1 − ',el('span','b-math-v','c',el('sup','','2')),')')],
+  ['反射和穿透各找最大的差，穿透和自己的大小比',size('Δ',v('S','11')),' ,  ',size('Δ',v('S','22')),' ,  ',size('Δ',v('S','21')),' / ',size(v('S','21')),' ,  ',size('Δ',v('S','12')),' / ',size(v('S','12'))]],'四個裡最大的就是「最多差」。對任何被動元件都成立，不只這個待測件，中間沒有近似。電容、電感和廠商資料接不接近，不用來選方法。');
 }
 /** What the pads add, and how it is taken off. `grounded`: of a part on one port. */
 export function padSteps(measured:boolean,bridged:boolean,grounded=false):HTMLElement{
