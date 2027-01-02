@@ -9,7 +9,7 @@ sources are tried against the measured files, each time on readings that still h
 1. Ten calibrations of one chip that NIST repeated over three months (mds2-2808, 1 to 110 GHz). What is right is a
    multiline TRL of the same day by scikit-rf. Its error boxes give the readings of short, open and load; the thru, which
    is a line, and the devices, two more lines and a series resistor, are as they were read. The state is the calibration
-   of another day.
+   of another day. The switch files of that other day are tried too, in place of those measured with the readings.
 2. Coax up to 40 GHz with traceable standards (the files of SRM). The state is made by scikit-rf from the same pieces
    with the definition of the thru. Only the thru was measured through, so three devices without errors are read by way
    of those twelve terms, and the thru itself is compared with its definition.
@@ -48,7 +48,8 @@ const pick = (ports, v, f) => ({ ports: ports === 2 ? [0, 1] : [0], network: { s
   for (const q of x) {
     const both = v => v.map(r => pick(1, r, q.f)), file = v => ({ kind: 'file', picks: [0, 1].map(() => pick(1, v, q.f)) }), ends = new AdapterCheck({ freqHz: Float64Array.from(q.f), terms: Float64Array.from(q.state) }).switchFile(50);
     const switches = { files: both(q.switches), state: [0, 1].map(p => ({ network: ends, ports: [p] })) }, r = { ends: Array.from(ends.data) };
-    for (const way of ['files', 'state', 'matched', 'none']) {
+    if (q.day) switches.day = both(q.day);
+    for (const way of ['files', 'state', 'matched', 'none', ...(q.day ? ['day'] : [])]) {
       r[way] = [];
       for (const dut of q.devices) {
         const o = await runCalibration({ method: 'solt', dut: pick(2, dut, q.f), thru: [pick(2, q.thru, q.f)], measured: { short: both(q.short), open: both(q.open), load: both(q.load) },
@@ -147,7 +148,7 @@ for i, (name, f, raw, (gf, gr)) in enumerate(held):
     state = taken_for_flush(there, other_raw['L1'])
     seen = [embed(two(0 * gf + v, 0 * gf, 0 * gf, 0 * gf + v), np.where(np.isin(np.arange(12), (3, 4, 9, 10)), 0, e)) for v in (-1, 1, 0)]
     both = lambda s: [flat(s[k][:, p, p]) for p in (0, 1)]
-    cases.append(dict(f=f[k].tolist(), short=both(seen[0]), open=both(seen[1]), load=both(seen[2]), thru=flat(raw['L2'][k]), switches=[flat(gr[k]), flat(gf[k])], state=flat(state[k]), devices=[flat(raw[d][k]) for d in DEVICES]))
+    cases.append(dict(f=f[k].tolist(), short=both(seen[0]), open=both(seen[1]), load=both(seen[2]), thru=flat(raw['L2'][k]), switches=[flat(gr[k]), flat(gf[k])], state=flat(state[k]), day=[flat(other_switch[1][k]), flat(other_switch[0][k])], devices=[flat(raw[d][k]) for d in DEVICES]))
     asked.append((name, f[k], e[k], raw['L2'][k], {d: (raw[d][k], parts[d][k]) for d in DEVICES}, (gf[k], gr[k])))
 wafer, apart = {}, 0.
 for (name, f, e, thru, devices, switch), q in zip(asked, product(cases), strict=True):
@@ -157,8 +158,9 @@ for (name, f, e, thru, devices, switch), q in zip(asked, product(cases), strict=
     for d, (m, want) in devices.items():
         at = DEVICES.index(d)
         apart = max(apart, abs(shaped(q['matched'][at]) - correct(m, own)).max())
-        for way in WAYS:
+        for way in (*WAYS, 'day'):
             wafer.setdefault(f'{way} / {d}', []).append(rms(shaped(q[way][at]) - want))
+        wafer.setdefault(f'files of another day against those of the same day / {d}', []).append(rms(shaped(q['day'][at]) - shaped(q['files'][at])))
 report['wafer'] = {k: dict(median=float(np.median(v)), worst=float(max(v))) for k, v in wafer.items()}
 
 # 2. Coax
@@ -249,6 +251,8 @@ print(json.dumps(report, indent=1))
 assert report['product against NumPy'] < SAME and report['nearer, product against NumPy'] < 1e-9, 'the product does not do what its formulas say'
 for d in DEVICES:
     files, state, own, none = (report['wafer'][f'{way} / {d}'] for way in WAYS)
+    moved = report['wafer'][f'files of another day against those of the same day / {d}']
+    assert moved['worst'] < .05 * none['median'] and report['wafer'][f'day / {d}']['worst'] < 1.02 * files['worst'], (d, moved)
     # Without switch terms the error is at least twice as large. Another source may cost a tenth and a sixth of the median.
     assert none['median'] > 2 * files['median'] and state['median'] < 1.1 * files['median'] and own['median'] < 1.2 * files['median'], d
 for d in (*exact, 'sweep of the thru that took no part'):
