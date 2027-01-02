@@ -17,7 +17,7 @@
 | [kit](kit.jsonl) | 197 | 21 | 176 | 0 | 8 | 6 |
 | [trl](trl.jsonl) | 228 | 11 | 217 | 0 | 8 | 0 |
 | [multiline](multiline.jsonl) | 156 | 12 | 143 | 1 | 12 | 10 |
-| [reflect-match](reflect-match.jsonl) | 201 | 19 | 176 | 6 | 31 | 11 |
+| [reflect-match](reflect-match.jsonl) | 201 | 19 | 176 | 6 | 28 | 11 |
 | [line-impedance](line-impedance.jsonl) | 205 | 12 | 187 | 6 | 17 | 8 |
 | [method-comparison](method-comparison.jsonl) | 135 | 10 | 125 | 0 | 7 | 4 |
 | [series-part-pads](series-part-pads.jsonl) | 316 | 13 | 299 | 4 | 7 | 13 |
@@ -28,7 +28,7 @@
 | [error-range](error-range.jsonl) | 204 | 10 | 189 | 5 | 16 | 7 |
 | [l-match](l-match.jsonl) | 173 | 10 | 161 | 2 | 16 | 0 |
 | [worksheet-spectrum](worksheet-spectrum.jsonl) | 183 | 12 | 145 | 26 | 22 | 44 |
-| [calibration-workflow](calibration-workflow.jsonl) | 260 | 10 | 250 | 0 | 19 | 6 |
+| [calibration-workflow](calibration-workflow.jsonl) | 260 | 10 | 250 | 0 | 18 | 7 |
 | [calibration-worked-out](calibration-worked-out.jsonl) | 135 | 13 | 118 | 4 | 9 | 0 |
 | [kit-extraction](kit-extraction.jsonl) | 110 | 10 | 94 | 6 | 5 | 12 |
 | [formula-fit](formula-fit.jsonl) | 268 | 11 | 219 | 38 | 32 | 9 |
