@@ -11,6 +11,10 @@ micro = []
 for er, h, t, w in [(3.66, .254, 0, .556), (3.66, .254, .018, .53), (4.4, 1.6, .035, 3), (9.8, .635, .005, .2), (2.2, .508, .035, 1.5), (4.4, .2, .035, .1)]:
     m = MLine(f, w=w * 1e-3, h=h * 1e-3, t=t * 1e-3 or None, ep_r=er, model='hammerstadjensen', disp='none', diel='frequencyinvariant', rho=1e-12, rough=0)
     micro.append(dict(er=er, h=h, t=t, w=w, z0=float(np.ravel(m.zl_eff)[0].real), eeff=float(np.ravel(m.ep_reff)[0].real)))
+dispersion = []
+for er, h, t, w, ghz in [(3.66, .254, .018, .53, 20), (4.4, 1.6, .035, 3, 5), (4.4, 1.6, .035, 3, 12), (9.8, .635, .005, .2, 30), (9.8, .635, .005, .6, 10)]:
+    m = MLine(rf.Frequency(ghz, ghz, 1, 'ghz'), w=w * 1e-3, h=h * 1e-3, t=t * 1e-3, ep_r=er, model='hammerstadjensen', disp='kirschningjansen', diel='frequencyinvariant', rho=1e-12, rough=0, compatibility_mode='qucs')  # The width as drawn.
+    dispersion.append(dict(er=er, h=h, t=t, w=w, f=ghz, eeff=float(np.ravel(m.ep_reff_f)[0].real)))
 cpwg = []
 for er, h, w, g in [(3.66, .254, .5, .2), (4.4, 1.6, 1.5, .3), (9.8, .635, .3, .15)]:
     # Exact elliptic integrals (Ghione and Naldi); scikit-rf adds dispersion to Z0, so it only confirms eeff.
@@ -42,4 +46,4 @@ shu = lambda g: m.shunt_capacitor(g / (bw * w0 * 50)) ** m.shunt_inductor(bw * 5
 bp = ser(g1) ** shu(g2) ** ser(g1)
 db = bp.s_db[:, 1, 0]; inside = ff.f[db >= -3]
 filt = dict(rows=[[float(ff.f[i]), *(float(v) for i_, j in ((0, 0), (0, 1), (1, 0), (1, 1)) for v in (bp.s[i, i_, j].real, bp.s[i, i_, j].imag))] for i in range(0, 2001, 4)], low=float(inside[0]), high=float(inside[-1]))
-Path(__file__).with_name('reference.json').write_text(json.dumps(dict(scikit_rf=rf.__version__, micro=micro, cpwg=cpwg, amps=amps, filter=filt)))
+Path(__file__).with_name('reference.json').write_text(json.dumps(dict(scikit_rf=rf.__version__, micro=micro, dispersion=dispersion, cpwg=cpwg, amps=amps, filter=filt)))

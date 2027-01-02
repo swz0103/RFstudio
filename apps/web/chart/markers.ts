@@ -1,3 +1,4 @@
+import {typedNumber} from '../../../packages/model/typed-number';
 import {nearest,type Curve,type Plot} from '../../../packages/chart/multi';
 import {extremum,targetCrossings} from '../../../packages/chart/settings';
 import {validateUnwrappedDelta} from '../../../packages/analysis/plot-phase-policy';
@@ -28,7 +29,7 @@ export class MarkerPanel{
   const host=this.host,curves=host.curves(p).filter(c=>!c.hidden&&!c.map),xy=p.kind==='xy';if(!curves.length)return [el('p','b-note','先畫一條曲線')];
   if(!curves.some(c=>c.id===this.trace))this.trace=curves[0].id;const c=curves.find(c=>c.id===this.trace)!,trace=p.traces.find(t=>t.id===c.id);
   const add=(at:readonly number[])=>{const all=at.filter(i=>i>=0&&!p.markers.some(m=>m.traceId===c.id&&m.index===i));if(!all.length){host.report('這裡已經有標記，或沒有有效的點');return}const q=structuredClone(p);let n=Math.max(0,...markerNumbers(q.markers));q.markers.forEach((m,i)=>{m.number??=markerNumbers(p.markers)[i]});for(const index of new Set(all))q.markers.push({traceId:c.id,index,number:++n});host.dispatch({type:'replace',plots:host.plots().map(o=>o.id===p.id?q:o)})};
-  const value=(label:string,hint:string,run:(v:number)=>void)=>{const i=entry(label,'',t=>{const v=Number(t.replace('−','-'));if(!t.trim())return;if(!Number.isFinite(v)){host.report('請輸入數字');this.refresh();return}run(v);this.refresh()},true);i.placeholder=hint;return i};
+  const value=(label:string,hint:string,run:(v:number)=>void)=>{const i=entry(label,'',t=>{if(!t.trim())return;const v=typedNumber(t);if(!Number.isFinite(v)){host.report('請輸入數字');this.refresh();return}run(v);this.refresh()},true);i.placeholder=hint;return i};
   const out:HTMLElement[]=[el('div','',row('曲線',choice('標記的曲線',curves.map(q=>[q.id,plainText(q.name)] as const),c.id,id=>{this.trace=id;this.refresh()})),
    row(xy?'加在 X':'加在頻率',value('加標記的位置',xy?unit(c.xLabel)||'數值':'GHz',v=>add([this.find(p,c,v)]))),
    ...(xy?[row('加在 Y',value('目標值',unit(c.yLabel)||'數值',v=>{if(trace?.mode==='phase'){host.report('相位會在 ±180° 跳接；請改用展開相位再找');return}const hits=targetCrossings(c.points,v);if(!hits.length){host.report(`曲線沒有經過 ${num(v)}`);return}add(hits.slice(0,12).map(q=>nearest(c.points,q.x)));host.report(`經過 ${num(v)} 的位置：`+hits.slice(0,6).map(q=>num(q.x,6)).join('、')+(hits.length>6?` 等 ${hits.length} 處`:''))}))]:[])),
@@ -42,7 +43,7 @@ export class MarkerPanel{
    const {q,at,trace:t}=point(i);if(!q||!at)continue;const d=xy?undefined:this.details(p,m),lines:string[]=[];
    if(xy)lines.push(num(at.y)+' '+unit(q.yLabel));else if(d){lines.push(`${d.db===null?'−∞':num(d.db,4)} dB　${d.phaseDeg===null?'':num(d.phaseDeg,4)+'°'}`);if(d.impedance)lines.push(`Z = ${num(d.impedance.re,4)} ${d.impedance.im<0?'−':'+'} j${num(Math.abs(d.impedance.im),4)} Ω`);else if(d.impedanceStatus==='open')lines.push('Z = 開路')}
    if(base&&base.at&&base.q&&i!==from)lines.push(this.difference(p,base as Known,{m,q,at,trace:t}));
-   const x=entry(`M${numbers[i]} 的位置`,xy?num(at.x,7).replace('−','-'):d?num(d.frequencyHz/1e9,7):'',v=>{const w=Number(v);const k=Number.isFinite(w)&&v.trim()?this.find(p,q,w):-1;if(k<0||!host.dispatch({type:'marker-update',plotId:p.id,slot:i,expected:m,index:k}))this.refresh()},true),dot=el('i','b-mark-dot',String(numbers[i]));dot.style.background=q.color;
+   const x=entry(`M${numbers[i]} 的位置`,xy?num(at.x,7).replace('−','-'):d?num(d.frequencyHz/1e9,7):'',v=>{const w=typedNumber(v),k=Number.isFinite(w)?this.find(p,q,w):-1;if(k<0||!host.dispatch({type:'marker-update',plotId:p.id,slot:i,expected:m,index:k}))this.refresh()},true),dot=el('i','b-mark-dot',String(numbers[i]));dot.style.background=q.color;
    list.append(el('div','b-mark',dot,el('div','',el('div','b-cell',x,el('span','b-dash',xy?unit(q.xLabel):'GHz')),...lines.filter(Boolean).map(s=>el('p','',s))),iconAct('close',`移除 M${numbers[i]}`,()=>{host.dispatch({type:'marker-remove',plotId:p.id,slot:i,expected:m})})));
   }
   out.push(list,deeds(deed('csv','CSV 數據',()=>this.csv(p)),deed('bin','全部移除',()=>{const q=structuredClone(p);q.markers=[];host.dispatch({type:'replace',plots:host.plots().map(o=>o.id===p.id?q:o)})})));return out;

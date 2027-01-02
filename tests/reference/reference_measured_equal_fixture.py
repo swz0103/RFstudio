@@ -16,7 +16,7 @@ ROOT=Path(__file__).resolve().parents[2]
 REV='bae3832d6b31a3da8bb7320656670517dcc2edc6'
 BASE='doc/source/examples/networktheory/tdr_measurement_vs_simulation/measurement/'
 FILES={'P1-MSL_Thru_100-P2.s2p':'63bea38e84e1d11fe6f6318e5a7a60c490b0c299','P1-MSL_Thru_200-P2.s2p':'52f45af15728624b3d66819dc51a983f7fa83f9a'}
-JS="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{equalFixtureRows}=require('./build/packages/analysis/two-port-workspace');const p=process.argv[1],thru=parseTouchstone(p,fs.readFileSync(p,'utf8'));process.stdout.write(JSON.stringify([...equalFixtureRows({thru,model:'identical-oriented-halves',symmetryTolerance:.05,maxTotalDelayPs:3000})]));"""
+JS="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{equalFixtureRows}=require('./build/packages/analysis/two-port-workspace');const p=process.argv[1],thru=parseTouchstone(p,fs.readFileSync(p,'utf8'));process.stdout.write(JSON.stringify([...equalFixtureRows({thru,model:'identical-oriented-halves',symmetryTolerance:.05})]));"""
 with tempfile.TemporaryDirectory() as tmp:
     nets={};metadata={}
     for name,blob in FILES.items():

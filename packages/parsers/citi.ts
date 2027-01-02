@@ -42,7 +42,9 @@ export function parseCiti(text:string):{net?:Network;table?:Dataset;note:string}
   const z=Array.from({length:ports},(_,i)=>blocks.find(q=>new RegExp(`^PORTZ\\[?${i+1}\\]?$`,'i').test(q.name)&&q.form==='ri')),known=z.every(q=>q&&q.a.every(v=>v===q.a[0]&&v>0)&&q.b.every(v=>v===0)),same=known&&z.every(q=>q!.a[0]===z[0]!.a[0]);
   if(z.some(Boolean)&&!same)throw Error('CITI 檔各埠或各頻率的參考阻抗不同，尚未支援');
   const net:Network=turned?ordered(ports,freqHz,data,notes):{ports,freqHz,data,z0:[],waveDef:'power',mask:new Uint8Array(n*s.size).fill(1),sourceId:''};
-  if(!known)notes.push('檔案沒寫參考阻抗，當作 50 Ω');const rest=blocks.length-s.size-(known?ports:0);if(rest)notes.push(`另有 ${rest} 組不是 S 參數的數據沒有使用`);
+  if(!known)notes.push('檔案沒寫參考阻抗，當作 50 Ω');const unsure=blocks.filter(q=>/^U\[?\d+,\d+\]?$/i.test(q.name)),rest=blocks.length-s.size-(known?ports:0)-unsure.length;if(rest)notes.push(`另有 ${rest} 組不是 S 參數的數據沒有使用`);
+  // Files of calibration standards carry how well each value is known beside the values (Agilent AN 1287-11, 5989-4840EN, 2011, Appendix D). It is not one of them.
+  if(unsure.length){const most=Math.max(...unsure.flatMap(q=>q.form==='one'&&q.kind==='MAG'?Array.from(q.a):[]));notes.push(`檔案附的不確定度${Number.isFinite(most)?`（最大 ${Number(most.toPrecision(3))}）`:''}沒有使用`)}
   return {net:{...net,z0:Array.from({length:ports},()=>({re:known?z[0]!.a[0]:50,im:0}))},note:notes.join('、')};
  }
  const columns=[frequency?'頻率 (Hz)':vars[0].name],data:Float64Array[]=[Float64Array.from(x)],own=(n:string)=>{let name=n,k=2;while(columns.includes(name))name=`${n} (${k++})`;return name};

@@ -18,9 +18,10 @@ FILES={'open':('open(f)_101165.s1p','df0b62dd407c24cf167f39791b75c488bcdc56dd'),
  'load':('match(f)_101170.s1p','27dd4b4bec611629c2fcf46490fef436565ec41b'),
  'thru':('Thru(ff)_101504.s2p','643eeea65e8b2ba4d8a51e85402ece7d0ef5fff6')}
 from kit_abcd_reference import model
+MISMATCH=('MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p','52d0f63d5c90bdfe0f61294d3c6b7137c8f940f0')
 with tempfile.TemporaryDirectory() as tmp:
  files={};nets={}
- for kind,(name,sha) in FILES.items():
+ for kind,(name,sha) in [*FILES.items(),('mismatch',MISMATCH)]:
   url='https://raw.githubusercontent.com/ZiadHatab/srm-calibration/'+REV+'/Coaxial_40ghz_measurements/'+urllib.parse.quote(name)
   with urlopen(url,timeout=60) as response: data=response.read(2*1024*1024+1)
   assert len(data)<=2*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
@@ -35,9 +36,9 @@ with tempfile.TemporaryDirectory() as tmp:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM') or None)
   page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(PAGE)
-  bring(page,[*files.values(),offset_path])
+  mismatch=files.pop('mismatch');bring(page,[*files.values(),offset_path,mismatch])
   for low,high in [(.1,6),(18,40)]:
-   for kind,path in [*files.items(),('short',offset_path)]:
+   for kind,path in [*files.items(),('short',offset_path),('load',mismatch)]:
     fit=check(page,path,kind,low,high,limit=.01 if high==6 else None)
     if high==6:assert fit['accepted'],(path.name,fit['maxError'])
     cases.append(dict(file=path.name,kind=kind,band_ghz=[low,high],accepted=fit['accepted'],max_error=fit['maxError']))

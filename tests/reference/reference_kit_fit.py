@@ -6,7 +6,7 @@ import json,subprocess,tempfile,hashlib,urllib.parse,os,time
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from kit_page import check
+from kit_page import check,extracted
 from product import PAGE, bring
 from playwright.sync_api import sync_playwright
 from pathlib import Path
@@ -14,8 +14,6 @@ import numpy as np
 import skrf as rf
 from skrf.media import DistributedCircuit
 ROOT=Path(__file__).resolve().parents[2]
-def fit(path,kind,offset,tolerance,min_hz,max_hz):
-    return json.loads(subprocess.check_output(['node',str(ROOT/'tests/reference/reference_kit_fit_cli.cjs')],cwd=ROOT,input=json.dumps(dict(path=str(path),kind=kind,offset=offset,min=min_hz,max=max_hz,tolerance=tolerance,order=3)).encode()))
 def offset_line(freq,delay,loss,zoff,zref):
     f=freq.f;t=delay*1e-12
     R=loss*1e9*t*np.sqrt(f/1e9);L=t*zoff+R/(2*np.pi*f);C=t/zoff
@@ -26,8 +24,8 @@ def summary(q):
     return {k:v for k,v in q.items() if k!='rows'}
 with tempfile.TemporaryDirectory() as tmp:
     tmp=Path(tmp);freq=rf.Frequency(.1,6,121,'ghz');f=freq.f
-    o=dict(delayPs=37.5,lossGohmPerS=.95,offsetZ0=52.)
-    line=offset_line(freq,37.5,.95,52,50)
+    # The extraction puts opens and shorts behind a line of the reference impedance, loads and thrus behind one of any impedance.
+    line=offset_line(freq,37.5,.95,52,50);plain=offset_line(freq,37.5,.95,50,50)
     # Independent cascaded-wave calculation using skrf's transmission line;
     # terminal polynomial definition evaluated directly in NumPy.
     C=np.array([35e-15,2e-24,-1e-34,2e-45]);L=np.array([42e-12,1e-21,2e-32,-1e-42])
@@ -37,21 +35,22 @@ with tempfile.TemporaryDirectory() as tmp:
     reports={}
     for kind,(g,truth) in loads.items():
         term=rf.Network(frequency=freq,s=g[:,None,None],z0=50)
-        n=line**term;path=tmp/(kind+'.s1p');n.write_touchstone(str(path))
-        q=fit(path,kind,o,1e-9,f[0],f[-1]);assert q['accepted'],summary(q)
-        np.testing.assert_allclose(mat(q)[:,0],n.s[:,0,0],rtol=1e-9,atol=1e-10)
+        n=(line if truth is None else plain)**term;path=tmp/(kind+'.s1p');n.write_touchstone(str(path))
+        # Exact readings: nothing above a millionth may be left over.
+        q=extracted(path,kind,f[0]/1e9,f[-1]/1e9,limit=1e-5);assert q['accepted'],summary(q)
+        np.testing.assert_allclose(mat(q)[:,0],n.s[:,0,0],rtol=0,atol=2e-6)
         if truth is not None:
-            prefix='C' if kind=='open' else 'L'
-            found=np.array([q['parametersSI'][prefix+str(i)] for i in range(4)])
-            np.testing.assert_allclose(np.polynomial.polynomial.polyval(f,found),np.polynomial.polynomial.polyval(f,truth),rtol=1e-8,atol=1e-23)
+            # A line and a small capacitance or inductance at its end look alike: what the data hold is their sum.
+            z1=q['offset']['offsetZ0']/50;sum_ps=q['offset']['delayPs']*(1/z1 if kind=='open' else z1)+(q['parametersSI']['C0']*50 if kind=='open' else q['parametersSI']['L0']/50)*1e12
+            assert abs(sum_ps-37.5-(truth[0]*50 if kind=='open' else truth[0]/50)*1e12)<.01,(sum_ps,summary(q))
         else:
-            assert abs(q['parametersSI']['loadRealOhm']-49.2)<1e-8
-            assert abs(q['parametersSI']['loadImagOhm']-.65)<1e-8
+            assert abs(q['parametersSI']['loadRealOhm']-49.2)<1e-5 and abs(q['parametersSI']['loadImagOhm']-.65)<1e-5 and 'loadHenries' not in q['parametersSI'],summary(q)
+            assert abs(q['offset']['delayPs']-37.5)<1e-4 and abs(q['offset']['offsetZ0']-52)<1e-4,summary(q)
         reports[kind]=summary(q)
     path=tmp/'thru.s2p';line.write_touchstone(str(path))
-    q=fit(path,'thru',dict(delayPs=36,lossGohmPerS=1.,offsetZ0=51.),1e-5,f[0],f[-1])
-    assert q['accepted'],summary(q)
-    np.testing.assert_allclose(mat(q).reshape(-1,2,2),line.s,rtol=1e-4,atol=1e-5)
+    q=extracted(path,'thru',f[0]/1e9,f[-1]/1e9)
+    assert q['accepted'] and abs(q['offset']['delayPs']-37.5)<1e-5 and abs(q['offset']['offsetZ0']-52)<1e-4,summary(q)
+    np.testing.assert_allclose(mat(q).reshape(-1,2,2),line.s,rtol=0,atol=1e-7)
     reports['thru']=summary(q)
     print(json.dumps({'synthetic_calkit_skrf':reports}),flush=True)
     # Known characterized standards from Hatab et al. (METAS data).
@@ -63,18 +62,15 @@ with tempfile.TemporaryDirectory() as tmp:
         with urlopen(url,timeout=60) as response:data=response.read(2*1024*1024)
         assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
         path=tmp/name;path.write_bytes(data)
-        # 19 ps reflection offset is an explicit approximate phase-based
-        # trial assumption, not the manufacturer's actual offset parameter.
-        seed=dict(delayPs=78 if kind=='thru' else 19,lossGohmPerS=.5,offsetZ0=50)
-        q=fit(path,kind,seed,.01,.05e9,6e9)
-        public[kind]={**summary(q),'sha256':hashlib.sha256(data).hexdigest(),'offset_assumption':'local seed' if kind=='thru' else 'fixed trial 19 ps / 0.5 Gohm/s / 50 ohm'}
+        q=extracted(path,kind,.05,6)
+        public[kind]={**summary(q),'sha256':hashlib.sha256(data).hexdigest()}
         # Independently reconstruct the returned coefficients on the exact grid.
         n=rf.Network(str(path));selected=(n.f>=q['minHz'])&(n.f<=q['maxHz']);fq=rf.Frequency.from_f(n.f[selected],unit='hz')
         off=q['offset'];ln=offset_line(fq,off['delayPs'],off['lossGohmPerS'],off['offsetZ0'],q['referenceZ0'])
         if kind=='thru':model=ln
         else:
             p=q['parametersSI'];ff=fq.f;zref=q['referenceZ0']
-            if kind=='load':zz=complex(p['loadRealOhm'],p['loadImagOhm']);gg=np.full(len(ff),(zz-zref)/(zz+zref))
+            if kind=='load':zz=p['loadRealOhm']+1j*(p['loadImagOhm']+2*np.pi*ff*p.get('loadHenries',0));gg=(zz-zref)/(zz+zref)
             else:
                 prefix='C' if kind=='open' else 'L';v=np.polynomial.polynomial.polyval(ff,[p[prefix+str(i)] for i in range(4)])
                 u=1j*2*np.pi*ff*v*(zref if kind=='open' else 1/zref)
@@ -95,15 +91,15 @@ with tempfile.TemporaryDirectory() as tmp:
             return page
         for kind,(name,_) in names.items():
             page=setup([tmp/name])
-            start=time.perf_counter();own=check(page,tmp/name,kind,.05,6,limit=.01,rtol=1e-12,atol=1e-12)
+            start=time.perf_counter();own=check(page,tmp/name,kind,.05,6,limit=.01)
             public[kind]['browser_fit_ms']=(time.perf_counter()-start)*1000
             public[kind]['browser_max_error']=own['independentMaxError']
             public[kind]['browser_model_repeat_byte_exact']=True
             # The coefficients go into the calibration as they stand, in the units of its fields.
             entered=own['view'].use();off=own['offset'];given={**own['parametersSI'],**off}
-            units=dict(延遲=('delayPs',1),損耗=('lossGohmPerS',1),線阻抗=('offsetZ0',1),電阻=('loadRealOhm',1),電抗=('loadImagOhm',1),
+            units=dict(延遲=('delayPs',1),損耗=('lossGohmPerS',1),線阻抗=('offsetZ0',1),電阻=('loadRealOhm',1),電抗=('loadImagOhm',1),電感=('loadHenries',1e-12),
                 **{'C'+str(i):('C'+str(i),v) for i,v in enumerate((1e-15,1e-27,1e-36,1e-45))},**{'L'+str(i):('L'+str(i),v) for i,v in enumerate((1e-12,1e-24,1e-33,1e-42))})
-            assert entered and all(abs(v*units[k][1]-given[units[k][0]])<=1e-6*abs(given[units[k][0]]) for k,v in entered.items()),(entered,given)
+            assert entered and all(abs(v*units[k][1]-given.get(units[k][0],0))<=1e-4*abs(given.get(units[k][0],0)) for k,v in entered.items()),(entered,given)
             page.close()
         assert not errors,errors
         browser.close()

@@ -8,7 +8,7 @@ const box=(s,q)=>cascadeScattering(cascadeScattering(q.l,s),q.r),apart={l:[[c(.3
 const input=(q,lengths=[0,.003,.009,.015],reflect=-.9)=>{
  // A one-port of known reflection behind either box.
  const mul=(a,b)=>c(a.re*b.re-a.im*b.im,a.re*b.im+a.im*b.re),inv=a=>{const d=a.re**2+a.im**2;return c(a.re/d,-a.im/d);},see=(a,b,d,e)=>{const g=c(reflect,.02),h=mul(mul(b,d),mul(g,inv(c(1-mul(e,g).re,-mul(e,g).im))));return c(a.re+h.re,a.im+h.im);};
- return {lines:lengths.map(lengthM=>({lengthM,measured:box(line(lengthM),q)})),frequencyHz:f,referenceOhms:50,phaseVelocityMin:v*.95,phaseVelocityMax:v*1.05,measurementState:'common-error-boxes-switch-terms-resolved',isolation:'explicit-zero-assumption',measuredPort1Reflect:see(q.l[0][0],q.l[0][1],q.l[1][0],q.l[1][1]),measuredPort2Reflect:see(q.r[1][1],q.r[1][0],q.r[0][1],q.r[0][0]),reflectOffsetM:lengths[0]/2,expectedReflectPhaseRad:reflect<0?Math.PI:0,outputPlane:'thru-midpoint'};
+ return {lines:lengths.map(lengthM=>({lengthM,measured:box(line(lengthM),q)})),expectedPerM:c(0,1.05*2*Math.PI*f/v),measurementState:'common-error-boxes-switch-terms-resolved',isolation:'explicit-zero-assumption',measuredPort1Reflect:see(q.l[0][0],q.l[0][1],q.l[1][0],q.l[1][1]),measuredPort2Reflect:see(q.r[1][1],q.r[1][0],q.r[0][1],q.r[0][0]),reflectOffsetM:lengths[0]/2,expectedReflectPhaseRad:reflect<0?Math.PI:0,outputPlane:'thru-midpoint'};
 };
 test('multiline TRL gives back a part that is neither symmetric nor reciprocal, behind strongly mismatched boxes',()=>{
  const dut=[[c(.2,.1),c(.3,-.4)],[c(-.5,.6),c(-.1,.35)]];

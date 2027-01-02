@@ -1,5 +1,5 @@
 import {order} from '../range';
-import {extractKit,loadPort} from '../../../packages/calibration/kit-extract';
+import {extractKit,loadPort,misfitCost} from '../../../packages/calibration/kit-extract';
 import {evaluateKitModel,kitModelNetwork,pnaEntryFields} from '../../../packages/calibration/kit-fit';
 import {autofill,filePorts,portOf,rank,servesBoth,type Candidate,type Slot} from '../../../packages/calibration/file-match';
 import {zipFiles} from '../../../packages/chart/export';
@@ -16,21 +16,31 @@ import {FigureView} from './figure-view';
 import {extractSteps,kitSteps} from './formulas';
 import {fileField,openPicker} from './picker';
 type Kind='open'|'short'|'load'|'thru';type Extracted=ReturnType<typeof extractKit>;type Fit=Extracted['fit'];
-/** `misfit` is the largest difference from the measurement, given when it is too large for a match. */
-export interface KitDefinition{readonly kind:Kind;readonly values:Readonly<Record<string,number>>;readonly misfit?:number}
+/** `misfit` is the largest difference from the measurement, given when it is too large for a match. `file`: the measurement itself is the definition. */
+export interface KitDefinition{readonly kind:Kind;readonly values:Readonly<Record<string,number>>;readonly misfit?:number;readonly file?:string}
 const NAME:Record<Kind,string>={open:'開路',short:'短路',load:'匹配',thru:'直通'},KINDS=['open','short','load','thru'] as const,COLOR:Record<Kind,string>={open:'#2b3035',short:'#d6453d',load:'#2a9d5c',thru:'#7a5bd0'};
-/** Largest difference between model and measurement that still counts as a match. */
-const LIMIT=.05;
-/** A reflect is searched up to this delay (ps); no standard is that long, a cable is. */
+/** Largest difference between model and measurement that still counts as a match: -40 dB, the repeatability that the error range of a
+ * calibration begins with (docs/DERIVATIONS.md). A device that is like the standard gets just this error. */
+const LIMIT=.01;
+/** No standard is as long as this (ps), a cable is: where the search for the delay begins at most (`LONGEST` in kit-closest.ts, docs/DERIVATIONS.md, 6). */
 const CABLE=500;
-interface Solved{readonly key:string;readonly fit?:Fit;readonly apart:Extracted['apart'];readonly message:string}
+interface Solved{readonly key:string;readonly fit?:Fit;readonly together:Extracted['together'];readonly message:string}
 /** Largest difference of any S-parameter at one frequency. */
 const gap=(r:Fit['rows'][number])=>Math.max(...r.observed.map((v,i)=>Math.hypot(v.re-r.modeled[i].re,v.im-r.modeled[i].im)));
 const worstAt=(rows:Fit['rows'])=>{const r=rows.reduce((a,b)=>gap(b)>gap(a)?b:a);return Number((r.frequencyHz/1e9).toPrecision(4))+' GHz'};
 /** Why a standard does not fit, where the numbers tell. */
-const cable=(fit:Fit)=>fit.accepted||fit.offset.delayPs<.98*CABLE?'':fit.kind==='thru'?`延遲 ${Number(fit.offset.delayPs.toPrecision(3))} ps，檔案裡可能還有電纜`:`延遲到了上限 ${CABLE} ps，檔案裡可能還有電纜`;
+const cable=(fit:Fit)=>fit.accepted||fit.offset.delayPs<.98*CABLE?'':`延遲 ${Number(fit.offset.delayPs.toPrecision(3))} ps，檔案裡可能還有電纜`;
+const two=(v:number)=>String(Number(v.toPrecision(2)));
+/** What the difference does to a result, for a device that reflects nothing and for one that reflects everything. */
+const cost=(fit:Fit)=>{const q=misfitCost(fit.kind,fit.maxError);return !q?`像直通的待測件最多錯 ${two(fit.maxError)}`:q.matched?`匹配的待測件最多錯 ${two(q.matched)}，全反射的最多錯 ${two(q.reflecting)}`:`全反射的待測件最多錯 ${two(q.reflecting)}，匹配的幾乎不受影響`};
+/** Delay, line impedance and the first coefficient lean on each other: what they do together is known better than each of them. */
+const sums=(list:readonly (readonly [Kind,number])[])=>{const own=[...new Set(list.map(([k])=>k==='open'?'C0':'L0'))].join('／');return `延遲、線阻抗和 ${own} 合起來，低頻時相當於${list.length>1?list.map(([k,ps])=>`${NAME[k]} ${Number(ps.toPrecision(4))} ps`).join('、'):` ${Number(list[0][1].toPrecision(4))} ps`}。這三個數值會互相抵消，要整組一起用；和別的數值比較時，比這個數字`};
+/** No table of an instrument has a field for it. */
+const coil=(fit:Fit)=>fit.parametersSI.loadHenries?'儀器的校正件表格沒有匹配的電感這一欄，要改用輸出的模型檔':'';
 /** A load can fit well and still be none. */
 const far=(fit:Fit)=>{const r=fit.parametersSI.loadRealOhm,z=fit.referenceZ0;return fit.kind==='load'&&(r<z/2||r>2*z)?`電阻離 ${z} Ω 很遠，不像匹配，請檢查檔案`:''};
+/** The model has no cut-off frequency, and no file says that it is waveguide. */
+const GUIDE=()=>el('p','b-note','波導的標準件不能在這裡萃取：這裡的模型沒有截止頻率。請在校正頁選「輸入參數」，照校正件手冊填延遲和截止頻率，或直接用量測檔。');
 const slotOf=(kind:Kind):Slot=>({key:kind,kind,ports:kind==='thru'?[0,1]:[0],optional:true});
 /** One port of a two-port reading serves as the one-port standard. */
 function reduce(n:NetworkView,ports:readonly number[]):Network{
@@ -94,17 +104,23 @@ export class ExtractView {
   const f=this.host.sources().find(s=>s.id===id);
   return fileField(label,f&&shortName(f),b=>openPicker(this.host,b,title,()=>rank(slotOf(k),files).map(r=>{const m=files.find(v=>v.id===r.id)?.net;return {...r,net:m,used:used(r.id),info:m?[`${m.ports} 埠`,frequencyRange(m.freqHz.at(0)??0,m.freqHz.at(m.freqHz.length-1)??0),`${m.freqHz.length} 點`]:[]}}),id,pick));
  }
+ /** The file itself as the definition of what does not fit. A reading of one port serves every port; of a reading of two, only a thru does. */
+ private direct(fits:readonly {kind:Kind;fit:Fit}[]):HTMLElement[]{
+  const poor=fits.filter(({kind,fit})=>!fit.accepted&&this.files.find(f=>f.id===this.picked[kind])?.net?.ports===(kind==='thru'?2:1));if(!poor.length)return [];
+  return [act(this.one?'直接用量測檔':`${poor.map(f=>NAME[f.kind]).join('、')}直接用量測檔`,()=>this.use(fits.map(f=>poor.includes(f)?{kind:f.kind,values:{},file:this.picked[f.kind]!}:this.definition(f))),'b-link')];
+ }
+ private definition({kind,fit}:{kind:Kind;fit:Fit}):KitDefinition{return {kind,values:{...fit.parametersSI,...fit.offset},...(fit.accepted?{}:{misfit:fit.maxError})}}
  /** A standard that does not fit is used as well, and carries its difference along. */
  private top(title:string,say:string,fits:readonly {kind:Kind;fit:Fit}[],save:()=>void,bad=false){
-  const use=act('用在校正',()=>this.use(fits.map(({kind,fit})=>({kind,values:{...fit.parametersSI,...fit.offset},...(fit.accepted?{}:{misfit:fit.maxError})}))),'b-primary'),out=act('輸出模型檔',save,'b-link');use.disabled=out.disabled=!fits.length;
-  refill(this.head,el('div','',el('h1','',title),el('p','b-note'+(bad?' b-bad':''),say)),el('div','b-actions',act('回到校正',()=>this.back(),'b-link'),out,use));
+  const use=act('用在校正',()=>this.use(fits.map(f=>this.definition(f))),'b-primary'),out=act('輸出模型檔',save,'b-link');use.disabled=out.disabled=!fits.length;
+  refill(this.head,el('div','',el('h1','',title),el('p','b-note'+(bad?' b-bad':''),say)),el('div','b-actions',act('回到校正',()=>this.back(),'b-link'),out,...this.direct(fits),use));
  }
  private model(k:Kind,fit:Fit){return {name:`${NAME[k]}_模型${fit.accepted?'':'_不合'}.s${k==='thru'?2:1}p`,text:writeTouchstone(kitModelNetwork(fit),madeBy+(fit.accepted?'':`\n! 和量測最多差 ${fit.maxError.toPrecision(2)}，超過 ${LIMIT}，只供參考`))}}
  private drawAll(){
   const picked=this.picked,rows=KINDS.flatMap(kind=>{const id=picked[kind];return id?[{kind,q:this.state(kind,picked)}]:[]}),done=rows.filter(r=>r.q).length,busy=done<rows.length;
   const fits=rows.flatMap(({kind,q})=>q?.fit?[{kind,fit:q.fit}]:[]),good=fits.filter(f=>f.fit.accepted),poor=fits.filter(f=>!f.fit.accepted),none=rows.filter(r=>r.q&&!r.q.fit),names=(list:readonly {kind:Kind}[])=>list.map(r=>NAME[r.kind]).join('、'),odd=[...(poor.length?[names(poor)+'不合']:[]),...(none.length?[names(none)+'解不出']:[])],worst=good.reduce<(typeof good)[number]|undefined>((a,b)=>a&&a.fit.maxError>=b.fit.maxError?a:b,undefined);
   const title=busy?`計算中，${done} / ${rows.length}`:!rows.length?'選校正件的量測檔':!fits.length?'解不出參數':!good.length?'這些檔案和模型不合':odd.length?`${good.length} 個符合，${odd.join('，')}`:`${good.length} 個校正件的參數`;
-  const say=busy?'':!rows.length?'要用已經校正過的量測檔':poor.length?'不合的也有數值，但可能不準。換成已經校正過的量測檔，或縮小頻率範圍，會更準':!good.length?'請用已經校正過的量測檔，或改頻率範圍':`模型和量測最多差 ${worst!.fit.maxError.toPrecision(2)}（${NAME[worst!.kind]}）`;
+  const say=busy?'':!rows.length?'要用已經校正過的量測檔':poor.length?'不合的也有數值，但可能不準。直接用已經校正過的量測檔，或縮小頻率範圍，會更準':!good.length?'請用已經校正過的量測檔，或改頻率範圍':`模型和量測最多差 ${worst!.fit.maxError.toPrecision(2)}（${NAME[worst!.kind]}）`;
   this.top(title,say,busy?[]:fits,()=>{const list=fits.map(({kind,fit})=>this.model(kind,fit));if(list.length===1)download(new Blob([list[0].text],{type:'text/plain'}),list[0].name);else download(new Blob([zipFiles(list.map(m=>({name:m.name,bytes:new TextEncoder().encode(m.text)}))) as BlobPart],{type:'application/zip'}),'校正件模型.zip')});
   const files=el('div','b-opt-files',...KINDS.map(k=>this.field(k,NAME[k],NAME[k]+'的量測檔',picked[k]??'',this.files,id=>{this.chosen[k]=id;this.render()},id=>{const o=KINDS.find(v=>v!==k&&picked[v]===id);return o&&NAME[o]})));
   const show=(v:number)=>String(Number(v.toPrecision(3))).replace('-','−');
@@ -113,22 +129,22 @@ export class ExtractView {
    const dot=el('i','');dot.style.background=COLOR[kind];const end=el('td',q&&!f?.accepted?'odd':'',!q?'…':f?f.maxError.toPrecision(2):'解不出');
    return el('tr',f&&(!f.accepted||far(f))?'b-poor':'',el('td','',dot,NAME[kind]),el('td','',main),el('td','',f?show(f.offset.delayPs):''),end);
   }));
-  const second=rows.filter(r=>this.portIn(r.kind,this.files.find(f=>f.id===picked[r.kind]))).map(r=>NAME[r.kind]),why=rows.flatMap(({kind,q})=>{const t=q?.message||(q?.fit?far(q.fit)||cable(q.fit):'');return t?[`${NAME[kind]}：${t}`]:[]}),joined=rows.flatMap(({kind,q})=>q?.fit&&!cable(q.fit)&&q.apart&&!q.apart.separable?[`${NAME[kind]}：這段頻率分不開延遲與 ${q.apart.leading.name}，兩個要一起用`]:[]);
-  refill(this.form,this.kinds(),files,...this.offer(),...(rows.length?this.range(rows.map(r=>this.files.find(f=>f.id===picked[r.kind])?.net)):[]),...(rows.length?[el('p','b-opt-head','結果'),table,...[...(second.length?[second.join('、')+'用埠 2（S22）']:[]),...why,...joined].map(t=>el('p','b-note b-kit-say',t))]:[]),kitSteps(LIMIT));
+  const second=rows.filter(r=>this.portIn(r.kind,this.files.find(f=>f.id===picked[r.kind]))).map(r=>NAME[r.kind]),why=rows.flatMap(({kind,q})=>{const t=q?.message||(q?.fit?far(q.fit)||cable(q.fit):'');return t?[`${NAME[kind]}：${t}`]:[]}),both=rows.flatMap(({kind,q})=>q?.fit&&!cable(q.fit)&&q.together!==null?[[kind,q.together] as const]:[]),joined=[...(both.length?[sums(both)]:[]),...rows.flatMap(({kind,q})=>q?.fit&&coil(q.fit)?[`${NAME[kind]}：${coil(q.fit)}`]:[])],price=rows.flatMap(({kind,q})=>q?.fit&&!q.fit.accepted&&!cable(q.fit)&&!far(q.fit)?[`用${NAME[kind]}的這些數值，${cost(q.fit)}`]:[]);
+  refill(this.form,this.kinds(),files,...this.offer(),...(rows.length?this.range(rows.map(r=>this.files.find(f=>f.id===picked[r.kind])?.net)):[]),...(rows.length?[el('p','b-opt-head','結果'),table,...[...(second.length?[second.join('、')+'用埠 2（S22）']:[]),...why,...price,...joined].map(t=>el('p','b-note b-kit-say',t))]:[]),...(rows.length&&!poor.length?[]:[GUIDE()]),kitSteps(LIMIT));
   this.figure.show(rows.flatMap(({kind,q})=>q?.fit?[this.misfit(kind,q.fit)]:[]),[],undefined,rows.some(r=>r.q?.fit)?[20*Math.log10(LIMIT)]:[]);
  }
  private misfit(kind:Kind,fit:Fit):Curve{
   return {id:kind,name:NAME[kind],color:COLOR[kind],axis:'left',xLabel:'頻率 (GHz)',yLabel:'模型和量測的差 (dB)',points:fit.rows.map(r=>({x:r.frequencyHz/1e9,y:20*Math.log10(Math.max(1e-6,gap(r)))}))};
  }
  private drawOne(kind:Kind){
-  const id=this.picked[kind]??'',n=this.files.find(f=>f.id===id)?.net,q0=this.state(kind),busy=!!id&&!q0,fit=q0?.fit,apart=q0?.apart;if(this.again[kind]===id)delete this.again[kind];
+  const id=this.picked[kind]??'',n=this.files.find(f=>f.id===id)?.net,q0=this.state(kind),busy=!!id&&!q0,fit=q0?.fit,together=q0?.together??null;if(this.again[kind]===id)delete this.again[kind];
   this.compare(kind,fit,this.files.find(f=>f.id===this.again[kind])?.net);
-  const poor=!!fit&&!fit.accepted,q=fit?pnaEntryFields(fit).filter(f=>!/Frequency/.test(f.field)):[],show=(v:number)=>String(Number(v.toPrecision(4))).replace('-','−');
-  const title=busy?'計算中':poor?`這個檔案和${NAME[kind]}的模型不合`:fit?`${NAME[kind]}的參數`:q0?.message?'解不出參數':'選一個校正件的量測檔',say=poor?`最多差 ${fit!.maxError.toPrecision(2)}（${worstAt(fit!.rows)}），數值可能不準。${far(fit!)||cable(fit!)||'換成已經校正過的量測檔，或縮小頻率範圍，會更準'}`:fit?`模型和量測最多差 ${fit.maxError.toPrecision(2)}，平均 ${fit.rmsError.toPrecision(2)}`+(far(fit)?'。'+far(fit):'')+(apart&&!apart.separable?`。這段頻率分不開延遲與 ${apart.leading.name}，兩個要一起用`:''):q0?.message??'';
+  const poor=!!fit&&!fit.accepted,q=fit?pnaEntryFields(fit).filter(f=>!/Frequency/.test(f.field)):[],show=(v:number)=>String(Number(v.toPrecision(6))).replace('-','−');
+  const title=busy?'計算中':poor?`這個檔案和${NAME[kind]}的模型不合`:fit?`${NAME[kind]}的參數`:q0?.message?'解不出參數':'選一個校正件的量測檔',say=poor?`最多差 ${fit!.maxError.toPrecision(2)}（${worstAt(fit!.rows)}），數值可能不準。${far(fit!)||cable(fit!)||`用這些數值，${cost(fit!)}。直接用已經校正過的量測檔，或縮小頻率範圍，會更準`}`:fit?`模型和量測最多差 ${fit.maxError.toPrecision(2)}，平均 ${fit.rmsError.toPrecision(2)}。`+(far(fit)||cost(fit)):q0?.message??'';
   this.top(title,say,fit?[{kind,fit}]:[],()=>{const m=this.model(kind,fit!);download(new Blob([m.text],{type:'text/plain'}),m.name)},poor);
-  const LABEL:Record<string,string>={'Offset Delay':'延遲','Offset Loss':'損耗','Offset Z0':'線阻抗',loadRealOhm:'電阻',loadImagOhm:'電抗'},unit=(u:string)=>u.replace(/×10\^-(\d+)/,(_,d:string)=>'×10⁻'+[...d].map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('')).replace(' @ 1 GHz','');
+  const LABEL:Record<string,string>={'Offset Delay':'延遲','Offset Loss':'損耗','Offset Z0':'線阻抗',loadRealOhm:'電阻',loadImagOhm:'電抗',loadHenries:'電感'},unit=(u:string)=>u.replace(/×10\^-(\d+)/,(_,d:string)=>'×10⁻'+[...d].map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('')).replace(' @ 1 GHz','');
   refill(this.form,this.kinds(),this.field(kind,'量測檔',NAME[kind]+'的量測檔',id,this.files,v=>{this.chosen[kind]=v;this.lo=this.hi='';delete this.side[kind];this.render()}),...this.offer(),...this.ports(kind,id),...this.range([n]),
-   ...(q.length?[el('p','b-opt-head',poor?'最接近的數值':'結果'),...q.map(r=>el('div','b-opt b-value'+(poor?' b-poor':''),el('span','',LABEL[r.field]??r.field),el('b','',show(r.value)),el('span','b-opt-unit',unit(r.unit)))),...(poor&&!cable(fit!)&&apart&&!apart.separable?[el('p','b-note b-kit-say',`這段頻率分不開延遲與 ${apart.leading.name}，兩個要一起用`)]:[])]:[]),...(fit&&!poor?this.second(kind,id):[]),extractSteps(kind));
+   ...(q.length?[el('p','b-opt-head',poor?'最接近的數值':'結果'),...q.map(r=>el('div','b-opt b-value'+(poor?' b-poor':''),el('span','',LABEL[r.field]??r.field),el('b','',show(r.value)),el('span','b-opt-unit',unit(r.unit)))),...[...(together!==null&&!cable(fit!)?[sums([[kind,together]])]:[]),...(coil(fit!)?[coil(fit!)]:[])].map(t=>el('p','b-note b-kit-say',t))]:[]),...(fit&&!poor?this.second(kind,id):[GUIDE()]),extractSteps(kind,LIMIT));
   this.figure.show(fit?this.curves(kind,fit):[]);
  }
  /** The same standard measured once more tells whether the parameters hold, or only suit the first reading. */
@@ -137,11 +153,11 @@ export class ExtractView {
   try{
    const q=evaluateKitModel(this.take(kind,this.again[kind]!),fit.kind,fit.offset,fit.parametersSI,fit.minHz,fit.maxHz,LIMIT);
    this.check=q;const part=q.minHz>fit.minHz*1.02||q.maxHz<fit.maxHz*.98?`，只比到 ${frequencyRange(q.minHz,q.maxHz)}`:'';
-   this.checkSay=`${q.accepted?'符合':'不符合'}：最多差 ${q.maxError.toPrecision(2)}（${worstAt(q.rows)}）${part}`;
+   this.checkSay=`和同一組數值最多差 ${q.maxError.toPrecision(2)}（${worstAt(q.rows)}）${part}，第一份是 ${fit.maxError.toPrecision(2)}`;
   }catch(e){const t=(e as Error).message;this.checkSay=/[\u4e00-\u9fff]/.test(t)?t:'這個檔案的頻率或阻抗對不上，不能比較'}
  }
  private second(kind:Kind,id:string):HTMLElement[]{
-  const say=el('p','b-note',this.checkSay||'同一個校正件拆下再接一次，量到的檔');if(this.checkSay&&!this.check?.accepted)say.classList.add('b-bad');
+  const say=el('p','b-note',this.checkSay||'同一個校正件拆下再接一次，量到的檔');if(this.checkSay&&!this.check)say.classList.add('b-bad');
   return [el('p','b-opt-head','再量一次檢查'),this.field(kind,'第二份量測','同一個校正件的另一份量測',this.again[kind]??'',this.files.filter(v=>v.id!==id),v=>{this.again[kind]=v;this.render()}),say];
  }
  private solve(kind:Kind,id:string):Solved{
@@ -149,7 +165,7 @@ export class ExtractView {
   try{
    const m=this.take(kind,id),first=Array.from(m.freqHz).find(f=>f>0)??0,[lo,hi]=order(this.lo.trim()?Number(this.lo)*1e9:first,this.hi.trim()?Number(this.hi)*1e9:m.freqHz[m.freqHz.length-1]);
    if(!(lo>=0&&hi>lo))throw Error('最高頻率要大於最低頻率');return {key,message:'',...extractKit(m,kind,Math.max(lo,m.freqHz[0]),Math.min(hi,m.freqHz[m.freqHz.length-1]),LIMIT)};
-  }catch(e){const t=(e as Error).message;return {key,apart:null,message:/[\u4e00-\u9fff]/.test(t)?t:'這個檔案不像'+NAME[kind]+'，或頻率範圍不合適'}}
+  }catch(e){const t=(e as Error).message;return {key,together:null,message:/[\u4e00-\u9fff]/.test(t)?t:'這個檔案不像'+NAME[kind]+'，或頻率範圍不合適'}}
  }
  private curves(kind:Kind,fit:Fit):Curve[]{
   const at=kind==='thru'?2:0,wrap=(v:{re:number;im:number})=>Math.atan2(v.im,v.re)*180/Math.PI,line=(id:string,name:string,color:string,of:(r:Fit['rows'][number])=>{re:number;im:number},rows:Fit['rows']=fit.rows):Curve=>{let last=NaN,turn=0;return {id,name,color,axis:'left',xLabel:'頻率 (GHz)',yLabel:(kind==='thru'?'S21':this.portIn(kind,this.files.find(f=>f.id===this.picked[kind]))?'S22':'S11')+' 相位 (°)',points:rows.map(r=>{const p=wrap(of(r));if(p-last>180)turn-=360;else if(last-p>180)turn+=360;last=p;return {x:r.frequencyHz/1e9,y:p+turn}})}};

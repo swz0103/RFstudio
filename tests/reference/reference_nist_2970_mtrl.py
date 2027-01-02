@@ -542,12 +542,18 @@ def main():
     from reference_multiline_joint import compare_joint
     switches=tuple(rf.Network(frequency=f,s=data[SWITCH][:,i,None,None],z0=50) for i in (1,0))
     product=compare_joint([network(f,data[name]) for name in LINES],network(f,data[REFLECT]),network(f,data[DUT]),
-                          [mm*1e-3 for mm in LINES.values()],0,switches,velocity=(2.8e8,3.1e8),er_est=1)
+                          [mm*1e-3 for mm in LINES.values()],0,switches,er_est=1)
     solved=[r["result"] for r in product["rows"]];pick=lambda v:complex(v["re"],v["im"])
     gamma=np.array([pick(q["diagnostics"]["gammaPerM"]) for q in solved]);zc=gamma/(1j*2*np.pi*common*c0)
     at50=rf.network.renormalize_s(np.array([[[pick(v) for v in row] for row in q["calibrated"]] for q in solved]),np.repeat(zc[:,None],2,1),50)
-    db=20*np.log10(abs(at50[:,1,0]));inside=[bool(lo<=v<=hi) for v,(_,mid,lo,hi) in zip(db,reference)]
-    product["published_interval"]=dict(points=len(inside),within=sum(inside),max_abs_db=float(max(abs(v-r[1]) for v,r in zip(db,reference))))
+    # NIST takes the transmission from the thru alone; the product sets it by all lines. So the thru, corrected like any
+    # device, is not exactly one. With what it is short of it taken off, the product has to agree with NIST; without, the
+    # difference is that of the two definitions. In this coaxial set the thru has one joint and every line has two.
+    own=20*np.log10(abs(at50[:,1,0]));db=own-20*np.log10(np.array(product.pop("first_line_transmission")));mid=np.array([r[1] for r in reference])
+    inside=[bool(lo<=v<=hi) for v,(_,_,lo,hi) in zip(db,reference)]
+    product["published_interval"]=dict(points=len(inside),within=sum(inside),max_abs_db=float(max(abs(db-mid))),
+        transmission_set_by_all_lines=dict(within=sum(bool(lo<=v<=hi) for v,(_,_,lo,hi) in zip(own,reference)),max_abs_db=float(max(abs(own-mid))),rms_db=float(np.sqrt(np.mean((own-mid)**2))),mean_db=float(np.mean(own-mid))))
+    assert max(abs(own-mid))<.02,float(max(abs(own-mid)))
     # The interval is a third of a thousandth of a dB wide at the lowest frequencies. There the propagation, and with
     # it the impedance, is least certain: the five lowest points lie up to 0.0002 dB beyond it.
     out=[(int(hz),float(max(lo-v,v-hi))) for hz,v,(_,mid,lo,hi),ok in zip(common,db,reference,inside) if not ok]

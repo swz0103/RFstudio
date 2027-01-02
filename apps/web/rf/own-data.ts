@@ -2,7 +2,7 @@ import type {Source} from '../../../packages/model/source';
 import type {NetworkView} from '../../../packages/model/network';
 import {decodeText} from '../../../packages/parsers/text';
 import {parseTouchstone,readNoise} from '../../../packages/parsers/touchstone';
-import {pastedTouchstone,saysUnits,typedTouchstone,type PasteForm,type TypedNetwork} from '../../../packages/rf-tools/own-network';
+import {clearComplex,pastedTouchstone,saysUnits,typedTouchstone,typedWarning,type PasteForm,type TypedNetwork} from '../../../packages/rf-tools/own-network';
 import {act,choice,el,entry,iconAct,refill} from '../dom';
 import type {BenchHost} from '../host';
 import {sign} from '../picture-rows';
@@ -40,14 +40,16 @@ export function openPaste(title:string,hint:string,use:(text:string,how:PasteFor
  area.oninput=look;box.onclick=e=>{if(e.target===box)box.close()};box.onclose=()=>box.remove();document.getElementById('bench')!.append(box);box.showModal();look();area.focus();
 }
 const NETWORK='貼上 S1P、S2P、S4P 的內容，或從試算表複製：頻率，再來每個參數兩個數字';
-export const pasteIn=(host:BenchHost,done:(id:string)=>void,text='')=>openPaste('貼上 S 參數',NETWORK,(t,how)=>{const p=pastedTouchstone(t,how),all=`! ${p.ports} ports\n${p.text}`;parseTouchstone(`paste.s${p.ports}p`,all);done(fresh(host,'貼上的資料',{text:all}))},{text,how:true});
+/** The pasted text as a file, after saying how much of it was read. */
+function taken(host:BenchHost,t:string,how:PasteForm):string{const p=pastedTouchstone(t,how),all=`! ${p.ports} ports\n${p.text}`,n=parseTouchstone(`paste.s${p.ports}p`,all).freqHz.length;host.report(`讀到 ${n} 個頻率${p.left?`，略過 ${p.left} 行文字`:''}`,true);return all}
+export const pasteIn=(host:BenchHost,done:(id:string)=>void,text='')=>openPaste('貼上 S 參數',NETWORK,(t,how)=>done(fresh(host,'貼上的資料',{text:taken(host,t,how)})),{text,how:true});
 /** What belongs below the file field while own numbers are chosen: the numbers themselves, or a way to change them. */
 export function ownRows(host:BenchHost,id:string,noisy:boolean,again:(id:string)=>void):HTMLElement[]{
  const o=store.value.find(q=>q.id===id);if(!o)return [];const t=o.typed,set=(run:()=>void)=>{run();save();again(id)};
  const drop=sign('bin','移除這組數值',()=>{store.value.splice(store.value.indexOf(o),1);made.delete(id);save();again('')}),keep=sign('file','放進專案',()=>void(async()=>{const f=read(o);if(typeof f==='string'){host.report(f);return}const got=await host.addFile(f.source.name,decodeText(f.source.bytes).text);if(got){host.report(`「${o.name}」已放進檔案清單`);again(got)}})());
- if(!t)return [el('div','b-own-foot',sign('pen','修改內容',()=>openPaste('修改 S 參數',NETWORK,(x,how)=>{const p=pastedTouchstone(x,how),all=`! ${p.ports} ports\n${p.text}`;parseTouchstone(`paste.s${p.ports}p`,all);o.text=all;save();again(id)},{text:(o.text??'').replace(/^! \d+ ports\n/,''),how:true})),keep,drop)];
- const cell=(name:string,value:string,put:(v:string)=>void,unit='',number=true)=>el('label','b-own-cell',el('span','',name),el('span','b-own-in',entry(name,value,v=>set(()=>put(v)),number),unit?el('i','',unit):null)),names=t.ports===1?['S11']:['S11','S12','S21','S22'],why=read(o);
+ if(!t)return [el('div','b-own-foot',sign('pen','修改內容',()=>openPaste('修改 S 參數',NETWORK,(x,how)=>{o.text=taken(host,x,how);save();again(id)},{text:(o.text??'').replace(/^! \d+ ports\n/,''),how:true})),keep,drop)];
+ const cell=(name:string,value:string,put:(v:string)=>void,unit='',number=true)=>el('label','b-own-cell',el('span','',name),el('span','b-own-in',entry(name,value,v=>set(()=>put(v)),number),unit?el('i','',unit):null)),names=t.ports===1?['S11']:['S11','S12','S21','S22'],why=read(o),odd=typeof why==='string'?undefined:typedWarning(why.net);
  const ports=el('div','b-seg',...([1,2] as const).map(n=>{const b=act(`${n} 埠`,()=>set(()=>{const e=example(n);t.ports=n;t.cells=[t.cells[0],...e.cells.slice(1)];if(e.noise)t.noise??=e.noise}),'b-seg-item');b.setAttribute('aria-pressed',String(n===t.ports));return b}));
- return [el('div','b-own-grid',cell('頻率',t.ghz,v=>{t.ghz=v},'GHz'),cell('參考阻抗',t.z0,v=>{t.z0=v},'Ω'),...names.map((n,k)=>cell(n,t.cells[k]??'',v=>{t.cells[k]=v},'',false)),...(noisy&&t.ports===2?[cell('最低雜訊',t.noise?.[0]??'',v=>{(t.noise??=['','',''])[0]=v},'dB'),cell('Rn',t.noise?.[2]??'',v=>{(t.noise??=['','',''])[2]=v},'Ω'),cell('Γopt',t.noise?.[1]??'',v=>{(t.noise??=['','',''])[1]=v},'',false)]:[])),
-  el('div','b-own-foot',typeof why==='string'?el('p','b-note bad',why):ports,typeof why==='string'?ports:null,keep,drop)];
+ return [el('div','b-own-grid',cell('頻率',t.ghz,v=>{t.ghz=v},'GHz'),cell('參考阻抗',t.z0,v=>{t.z0=v},'Ω'),...names.map((n,k)=>cell(n,t.cells[k]??'',v=>{t.cells[k]=clearComplex(v)},'',false)),...(noisy&&t.ports===2?[cell('最低雜訊',t.noise?.[0]??'',v=>{(t.noise??=['','',''])[0]=v},'dB'),cell('Rn',t.noise?.[2]??'',v=>{(t.noise??=['','',''])[2]=v},'Ω'),cell('Γopt',t.noise?.[1]??'',v=>{(t.noise??=['','',''])[1]=clearComplex(v)},'',false)]:[])),
+  el('div','b-own-foot',typeof why==='string'?el('p','b-note bad',why):ports,typeof why==='string'?ports:null,keep,drop),...(odd?[el('p','b-note',odd)]:[])];
 }

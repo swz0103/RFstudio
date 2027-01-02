@@ -1,3 +1,4 @@
+import {typedNumber} from '../../../packages/model/typed-number';
 import {canReshape,OTHER_SHAPES,reshape} from '../../../packages/rf-visio/keep-wired';
 import {fitWritten,wrapPulled} from '../../../packages/rf-visio/wrap';
 import {spreadShapes} from '../../../packages/rf-visio/snap';
@@ -56,13 +57,13 @@ const kindName=(q:Shape)=>{const v=vectorNodes(q);return v?v.closed?'圖形':'�
 const row=(name:string,...v:(Node|null)[])=>el('div','b-row',el('span','',name),el('div','b-cell',...v));
 const layerLabel=(name:string)=>name===DEFAULT_LAYER?'預設圖層':name;
 const same=<T,>(v:readonly T[]):T|undefined=>v.every(x=>x===v[0])?v[0]:undefined;
-export interface PropsEvents{close():void;chart(id:string):void;budget(r:ChainResult):void;importFile():void;edit():void;operate(what:ShapeOperation):void;/** The output settings changed. */changed():void}
+export interface PropsEvents{close():void;chart(id:string):void;budget?(r:ChainResult):void;importFile():void;edit():void;operate(what:ShapeOperation):void;/** The output settings changed. */changed():void}
 /** Everything about what is chosen; with nothing chosen, about the page and the file it becomes. */
 export class DiagramProps{
  readonly root=el('div','b-props');/** Fixes the window at the side. */pin:HTMLElement|null=null;private input='';private array:{columns:number;rows:number;gapX:number;gapY:number}|null=null;
  /** What 100 % means for things that have no size of their own: the size they had when first chosen. */private readonly before=new Map<string,number>();private free=false;
  constructor(private readonly host:BenchHost,private readonly store:DiagramStore,private readonly canvas:DiagramCanvas,private readonly out:DiagramOutput,private readonly on:PropsEvents){}
- private number(text:string,done:(v:number|undefined)=>void,lo=-Infinity,hi=Infinity){const t=text.trim().replace('−','-');if(!t){done(undefined);return}const v=Number(t);if(!Number.isFinite(v)||v<lo||v>hi){this.host.report(Number.isFinite(v)?`要在 ${lo} 到 ${hi} 之間`:'請輸入數字');this.render();return}done(v)}
+ private number(text:string,done:(v:number|undefined)=>void,lo=-Infinity,hi=Infinity){if(!text.trim()){done(undefined);return}const v=typedNumber(text);if(!Number.isFinite(v)||v<lo||v>hi){this.host.report(Number.isFinite(v)?`要在 ${lo} 到 ${hi} 之間`:'請輸入數字');this.render();return}done(v)}
  /** The open group, kept apart for parts, for plain shapes and for the page. */private readonly turned={part:'part',shape:'look',page:'page'};
  private groups(of:'part'|'shape'|'page',list:readonly Section[]):HTMLElement{const k=this.turned[of],open=k&&!list.some(q=>q.key===k)?list[0]?.key??'':k;return sectionList(list,open,v=>{this.turned[of]=v;this.render()})}
  private readonly refuse=(why:string)=>{this.host.report(why)};
@@ -253,7 +254,7 @@ export class DiagramProps{
   if(read.length){const one=same(read.map(p=>p.at)),e=entry('量測檔的頻率',one===undefined?'':show(one,7),v=>{const f=number(v);if(f>=0)this.gains(read,f);else this.render()},true);e.placeholder='各不相同';g.append(row('頻率',e,el('span','b-dash','GHz')))}
   if(r.missing.length)g.append(el('p','b-note bd-missing',`還缺 ${[...new Set(r.missing)].slice(0,3).join('、')}${new Set(r.missing).size>3?' 等':''} 的${r.gainDb===undefined?'增益或損耗':'雜訊指數'}`));
   const left=[...new Set(r.chain.others)];if(left.length)g.append(el('p','b-note',`不在這條路上，沒有算：${left.slice(0,3).join('、')}${left.length>3?` 等 ${left.length} 個`:''}`));
-  const head=r.chain.inputDbm,level=entry('輸入功率',head===undefined?this.input:show(head,6),v=>{this.input=v},true),mark=deed('text','標在線上',()=>{const v=level.value.trim().replace('−','-');if(!v||!Number.isFinite(Number(v))){this.host.report('請先填輸入功率');level.focus();return}this.input=v;s.edit(d=>writeLevels(d,r.chain,Number(v)))});level.placeholder='未填';level.readOnly=head!==undefined;mark.disabled=r.gainDb===undefined;
-  g.append(row('輸入功率',level,el('span','b-dash','dBm')),deeds(mark,deed('sum','打開系統增益與雜訊',()=>this.on.budget(r))));return {key:'chain',name:'訊號鏈',note:r.gainDb===undefined?'':fixed(r.gainDb)+' dB',rows:[g]};
+  const head=r.chain.inputDbm,level=entry('輸入功率',head===undefined?this.input:show(head,6),v=>{this.input=v},true),mark=deed('text','標在線上',()=>{const v=level.value;if(Number.isNaN(typedNumber(v))){this.host.report('請先填輸入功率');level.focus();return}this.input=v;s.edit(d=>writeLevels(d,r.chain,Number(v)))});level.placeholder='未填';level.readOnly=head!==undefined;mark.disabled=r.gainDb===undefined;
+  g.append(row('輸入功率',level,el('span','b-dash','dBm')),deeds(mark,...(this.on.budget?[deed('sum','打開系統增益與雜訊',()=>this.on.budget?.(r))]:[])));return {key:'chain',name:'訊號鏈',note:r.gainDb===undefined?'':fixed(r.gainDb)+' dB',rows:[g]};
  }
 }

@@ -10,6 +10,8 @@ from pathlib import Path
 from playwright.sync_api import TimeoutError
 
 PAGE = (Path(__file__).resolve().parents[2] / 'release/RF_Studio.html').as_uri()
+# The same program with the page 計算, which the delivered file does not have. `npm run build` makes both.
+ANALYSIS_PAGE = (Path(__file__).resolve().parents[2] / 'build/RF_Studio_analysis.html').as_uri()
 
 
 def go(page, name):
@@ -118,6 +120,9 @@ class Calibration:
     def fill(self, label, value):
         self.options()
         field = self.root.get_by_label(label, exact=True)
+        more = self.root.locator('.b-cal-options .b-more:not([open])', has=self.page.get_by_label(label, exact=True))
+        if more.count():
+            more.locator('summary').click()
         field.fill(str(value))
         field.press('Enter')
 

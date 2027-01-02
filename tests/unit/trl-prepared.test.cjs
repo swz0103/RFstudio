@@ -7,7 +7,7 @@ test('prepared TRL reuses standard solution for independent DUTs, output mutatio
  const g=c(-.93,.04),m=embed([[g,c(0)],[c(0),g]]),v=2e8,d=.02;
  for(let i=0;i<201;i++){
   const frequencyHz=1e9+i*1e6,a=-2*Math.PI*frequencyHz*d/v,p=c(Math.exp(-.3*d)*Math.cos(a),Math.exp(-.3*d)*Math.sin(a));
-  const standards={thru:embed([[c(0),c(1)],[c(1),c(0)]]),line:embed([[c(0),p],[p,c(0)]]),referenceOhms:50,deltaLengthM:d,frequencyHz,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,measurementState:'common-error-boxes-switch-terms-resolved',thruLengthM:0,measuredPort1Reflect:m[0][0],measuredPort2Reflect:m[1][1],expectedReflectPhaseRad:Math.PI};
+  const standards={thru:embed([[c(0),c(1)],[c(1),c(0)]]),line:embed([[c(0),p],[p,c(0)]]),referenceOhms:50,deltaLengthM:d,frequencyHz,expectedPerM:c(0,2*Math.PI*frequencyHz/v),measurementState:'common-error-boxes-switch-terms-resolved',thruLengthM:0,measuredPort1Reflect:m[0][0],measuredPort2Reflect:m[1][1],expectedReflectPhaseRad:Math.PI};
   const prepared=prepareUnknownReflectTrl(standards);
   for(let j=0;j<5;j++){
    const dut=[[c(.1+j*.02,.03),c(.15,-.04)],[c(.6+j*.03,.08),c(-.12,.05)]],raw=embed(dut),a=prepared.apply(raw),b=prepareUnknownReflectTrl(standards).apply(raw);

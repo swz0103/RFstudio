@@ -6,6 +6,7 @@ import {fitRows,solveFit} from '../../../packages/app/worked-out';
 import type {FitWork} from '../../../packages/model/recipe';
 import {PRESETS,type FitResult} from '../../../packages/analysis/fit';
 import {benchPlotSettings} from '../../../packages/model/origin-style';
+import type {ParsedView} from '../../../packages/model/dataset';
 import type {Point} from '../../../packages/model/point';
 import type {Source} from '../../../packages/model/source';
 import {steps,v} from '../cal/formulas';
@@ -17,6 +18,7 @@ import {joinChart} from '../rf/to-chart';
 import {DARK,RED,number,ORANGE,plain,show,ToolFrame} from '../rf/frame';
 import {kept} from '../rf/kept';
 import {mathParts} from './math';
+interface Solved{fit:FitResult;used:Point[]}
 /** Any curve to any formula: parameters with their errors, for one file or for every file alike. */
 export class FitTool extends ToolFrame{
  private readonly keep=kept('fit','公式擬合的設定',{model:'line',formula:'a + b*x'});private readonly pick=new CurvePick(this.host);
@@ -34,8 +36,11 @@ export class FitTool extends ToolFrame{
  protected ways():(readonly [string,()=>void])[]{return [['貼上數據',()=>this.ask(this.pick)]]}
  private curve(s:Source):Curve|string{const c=this.pick.read(s);return typeof c==='string'?c:{...c,points:c.points.filter(p=>Number.isFinite(p.y))}}
  private get work():Omit<FitWork,'a'>{const [lo,hi]=this.from>this.to?[this.to,this.from]:[this.from,this.to];return {kind:'fit',model:this.keep.value.model,formula:this.keep.value.formula,start:Object.fromEntries(Object.entries(this.start).map(([k,t])=>[k,number(t)] as const).filter(([,v])=>Number.isFinite(v))),from:Number.isFinite(lo)?lo:null,to:Number.isFinite(hi)?hi:null}}
- private solve(c:Curve):{fit:FitResult;used:Point[]}{
-  return solveFit(c,this.work);
+ /** Worked out once for the same data and settings, however often the page is drawn. */
+ private readonly known=new WeakMap<ParsedView,Map<string,Solved>>();
+ private solve(s:Source,c:Curve):Solved{
+  const d=this.host.parsed(s.id),key=JSON.stringify([this.pick.from(s),this.work]);if(!d)return solveFit(c,this.work);
+  const had=this.known.get(d)??new Map<string,Solved>();this.known.set(d,had);let r=had.get(key);if(!r){r=solveFit(c,this.work);had.set(key,r)}return r;
  }
  protected get draws(){return true}
  protected render(){
@@ -44,14 +49,14 @@ export class FitTool extends ToolFrame{
   const formula=entry('公式',state.formula,t=>{state.formula=t.trim();state.model=PRESETS.find(p=>p[2]===state.formula)?.[0]??'custom';this.keep.save();reset()});formula.classList.add('b-fit-formula');formula.title='自己寫也可以：x 是橫軸，其他名字都當作要求解的參數';
   const limit=(label:string,k:'from'|'to')=>{const i=entry(label,Number.isFinite(this[k])?String(this[k]):'',t=>{this[k]=number(t);this.render()},true);i.placeholder='全部';return i};
   data.push(opt('模型',choice('模型',[...PRESETS.map(([k,n])=>[k,n] as const),['custom','自訂'] as const],state.model,m=>{state.model=m;const p=PRESETS.find(q=>q[0]===m);if(p)state.formula=p[2];this.keep.save();reset()})),el('label','b-fit-line',el('span','','y ='),formula),opt('X 範圍',el('div','b-cell',limit('範圍起點','from'),el('span','b-dash','–'),limit('範圍終點','to'))));
-  const c=this.curve(s);let r:ReturnType<FitTool['solve']>|undefined,why='';if(typeof c==='string')why=c;else try{r=this.solve(c)}catch(e){why=plain(e,'這個模型算不出來')}
+  const c=this.curve(s);let r:ReturnType<FitTool['solve']>|undefined,why='';if(typeof c==='string')why=c;else try{r=this.solve(s,c)}catch(e){why=plain(e,'這個模型算不出來')}
   const written=()=>{try{const m=el('span','b-math-row',el('i','','y'),' = ',...mathParts(parseExpression(state.formula)));m.setAttribute('role','math');return m}catch{return null}};
   this.figure.reach=this.reach;if(typeof c==='string'||!r){this.title('還不能擬合',why);refill(this.table);refill(this.form,...data,written()??'');this.draw(typeof c==='string'?[]:[{id:'d',name:'數據',color:ORANGE,axis:'left',xLabel:c.x,yLabel:c.y,display:'points',points:c.points}]);return}
   const {fit,used}=r,good=fit.converged&&!fit.degenerate,r2=fit.r2===null?'':`R² ${fit.r2>.9999?fit.r2.toFixed(6):show(fit.r2)}`,rows=fit.parameters.map(p=>this.parameter(p.name,p.value,p.error));
   this.title(good?(PRESETS.find(p=>p[0]===state.model)?.[1]??'自訂公式')+'擬合':fit.converged?'這些參數分不開':'還沒收斂',good?`${r2}　殘差 ${show(fit.rmse,3)}　${fit.count} 點`:fit.converged?'不同的參數組合算出一樣的曲線；請少用一個參數':'下面是目前找到最好的一組；請填起始值，或縮小 X 範圍',
    act('加到曲線圖',()=>void this.add(s,c,r!),'b-primary'));
   refill(this.form,...data,written()??'',el('p','b-opt-head','參數'),...rows,...(state.model==='custom'||!good?[el('p','b-opt-head','起始值'),...fit.parameters.map(p=>opt(p.name,(()=>{const i=entry('起始值 '+p.name,this.start[p.name]??'',t=>{this.start[p.name]=t;this.render()},true);i.placeholder='自動';return i})()))]:[]),
-   steps([['找出讓差距平方和最小的參數','min Σ ( ',v('y'),' − ',v('f'),'(',v('x'),') )',el('sup','','2')],['誤差由殘差和曲線斜率推得',v('σ','','2'),' = ',v('s','','2'),' ( ',v('J','','T'),v('J'),' )',el('sup','','−1')]]),
+   steps([['從多個起點找出讓差距平方和最小的參數','min Σ ( ',v('y'),' − ',v('f'),'(',v('x'),') )',el('sup','','2')],['誤差由殘差和曲線斜率推得',v('σ','','2'),' = ',v('s','','2'),' ( ',v('J','','T'),v('J'),' )',el('sup','','−1')],['R² 以平均值為基準',v('R','','2'),' = 1 − Σ ( ',v('y'),' − ',v('f'),' )',el('sup','','2'),' ∕ Σ ( ',v('y'),' − 平均 )',el('sup','','2')]]),
    el('div','b-seg',...([['fit','曲線'],['rest','殘差']] as const).map(([k,t])=>{const b=act(t,()=>{this.view=k;this.render()},'b-seg-item');b.setAttribute('aria-pressed',String(k===this.view));return b})));
   const dots=(points:Point[],yLabel:string)=>({id:'d',name:'數據',color:ORANGE,axis:'left' as const,xLabel:c.x,yLabel,display:points.length>10000?'line' as const:'points' as const,pointSize:points.length>300?2:3,points});
   if(this.view==='rest')this.draw([dots(used.map(p=>({x:p.x,y:p.y-fit.at(p.x)})),'殘差')],[],[undefined,undefined],[0]);else this.draw([dots(c.points,c.y),{id:'f',name:'擬合',color:DARK,width:2,axis:'left',xLabel:c.x,yLabel:c.y,points:this.smooth(used,fit)}]);
@@ -64,7 +69,7 @@ export class FitTool extends ToolFrame{
   const mates=this.host.sources().filter(q=>q.id!==now.id&&!!this.host.parsed(q.id)?.net===!!this.host.parsed(now.id)?.net);
   if(!mates.length){refill(this.table);return}
   if(!this.many){refill(this.table,act(`其他 ${mates.length} 個檔案也照樣擬合`,()=>{this.many=true;this.render()},'b-link b-accent'));return}
-  const label=(typeof this.curve(now)==='string'?null:this.curve(now) as Curve)!,names=first.parameters.map(p=>p.name),rows=[now,...mates].map(q=>{if(q.id===now.id)return {q,fit:first,why:''};const c=this.curve(q);if(typeof c==='string')return {q,why:c};if(c.y!==label.y||c.x!==label.x)return {q,why:'欄位不同'};try{return {q,fit:this.solve(c).fit,why:''}}catch(e){return {q,why:plain(e,'算不出來')}}});
+  const label=(typeof this.curve(now)==='string'?null:this.curve(now) as Curve)!,names=first.parameters.map(p=>p.name),rows=[now,...mates].map(q=>{if(q.id===now.id)return {q,fit:first,why:''};const c=this.curve(q);if(typeof c==='string')return {q,why:c};if(c.y!==label.y||c.x!==label.x)return {q,why:'欄位不同'};try{return {q,fit:this.solve(q,c).fit,why:''}}catch(e){return {q,why:plain(e,'算不出來')}}});
   const t=el('table','',el('thead','',el('tr','',el('th','','檔案'),...names.map(n=>el('th','',n)),el('th','','R²')))),b=el('tbody');t.append(b);
   for(const {q,fit,why} of rows){const tr=el('tr',q.id===now.id?'on':'',el('td','',act(shortName(q),()=>{this.pick.file=q.id;this.render()})));if(fit)tr.append(...fit.parameters.map(p=>el('td','',show(p.value,5),el('small','',p.error===null?'':' ± '+show(p.error,2)))),el('td','',fit.converged&&!fit.degenerate?show(fit.r2??undefined,5):'未收斂'));else{const td=el('td','',why);td.colSpan=names.length+1;tr.append(td)}b.append(tr)}
   const head=['檔案',...names.flatMap(n=>[n,n+' 誤差']),'R²','點數'],line=(q:Source,fit:FitResult)=>[shortName(q),...fit.parameters.flatMap(p=>[p.value,p.error]),fit.r2,fit.count];

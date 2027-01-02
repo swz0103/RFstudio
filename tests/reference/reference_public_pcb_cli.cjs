@@ -2,12 +2,12 @@
 const fs=require('node:fs'),path=require('node:path');
 const {parseTouchstone}=require('../../build/packages/parsers/touchstone');
 const {writeTouchstone}=require('../../build/packages/project/touchstone-writer');
-const {fitReflectionKit,fitThruKit}=require('../../build/packages/calibration/kit-fit');
+const {extractKit}=require('../../build/packages/calibration/kit-extract');
 const {ownParsed}=require('../../build/packages/model/parsed-ownership');
 const {resolveCurves}=require('../../build/packages/app/resolve-plot');
 const {ProjectionCache}=require('../../build/packages/app/projection-cache');
 const {performance}=require('node:perf_hooks'),assert=require('node:assert/strict');
-const {files,out,offsets}=JSON.parse(fs.readFileSync(0,'utf8')),nets={},results={};
+const {files,out}=JSON.parse(fs.readFileSync(0,'utf8')),nets={},results={};
 for(const [role,file] of Object.entries(files)){
  const t=performance.now(),n=parseTouchstone(file,fs.readFileSync(file,'utf8'));nets[role]=n;const parseMs=performance.now()-t;
  fs.writeFileSync(path.join(out,role+'-roundtrip.s'+n.ports+'p'),writeTouchstone(n));
@@ -18,8 +18,7 @@ for(const [role,file] of Object.entries(files)){
  results[role]={points:n.freqHz.length,parseMs,projectionRepeatReused:true};
 }
 for(const [role,kind] of [['open1','open'],['short','short'],['load','load'],['thru','thru']]){
- const n=nets[role],offset=offsets[role],min=1e8,max=6e9,tolerance=.01,t=performance.now();
- const q=kind==='thru'?fitThruKit(n,offset,min,max,tolerance):fitReflectionKit(n,kind,offset,3,min,max,tolerance);
+ const t=performance.now(),q=extractKit(nets[role],kind,1e8,6e9,.01).fit;
  const {rows,...summary}=q;results[role].fit={...summary,elapsedMs:performance.now()-t};
  fs.writeFileSync(path.join(out,role+'-fit.json'),JSON.stringify(q));
 }

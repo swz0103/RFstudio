@@ -119,11 +119,11 @@ html[data-shell=bench] #downloadFallback :is(a,button){min-height:26px;padding:0
 
 /* RF tools */
 .b-tool-own{flex:1;min-height:0;position:relative}.b-rf .b-actions:empty{display:none}
-.b-limit{padding:8px 0;border-bottom:1px solid transparent}.b-limit>div{display:flex;align-items:center;gap:5px;min-height:30px;color:var(--b-mute)}.b-limit b{margin-left:auto;font-weight:600;font-size:12.5px;white-space:nowrap;color:var(--b-mute)}.b-limit b.pass{color:#187d43}.b-limit b.fail{color:#cf3b2e}.b-limit .b-icon{margin-left:auto}
-#bench#bench .b-limit .b-input{width:55px;text-align:right;height:26px}#bench#bench .b-limit .b-select{width:auto;font-weight:600}.b-limit+.b-link{margin-top:11px}
+.b-limit{padding:8px 0;border-bottom:1px solid transparent}.b-limit>div{display:flex;align-items:center;gap:5px;min-height:30px;color:var(--b-mute)}.b-limit b{margin-left:auto;font-weight:600;font-size:12.5px;white-space:nowrap;color:var(--b-mute)}.b-limit b.pass{color:#187d43}.b-limit b.fail{color:#cf3b2e}.b-limit b[class^=near]{color:#a86400}.b-limit .b-icon{margin-left:auto}
+#bench#bench .b-limit .b-input{width:55px;text-align:right;height:26px}#bench#bench .b-limit .b-select{width:auto;font-weight:600}.b-limit+.b-link{margin-top:11px}.b-unsure{display:flex;align-items:center;gap:5px;min-height:30px;margin-top:8px;color:var(--b-mute)}#bench#bench .b-unsure .b-input{width:55px;text-align:right;height:26px}.b-unsure .b-link{margin-left:auto}
 .b-section{flex:none;padding:2px 0 9px;text-align:center}.b-section svg{width:min(100%,634px);height:auto;max-height:185px}
 .b-chain{overflow:auto;flex:1;min-height:0}.b-chain svg{display:block;margin-top:18px;font-family:var(--b-font)}
-.b-chain-grid{display:grid;row-gap:5px;align-items:center}.b-chain-label{color:var(--b-mute);font-size:12.5px}.b-chain-tools{display:flex;justify-content:center;opacity:.55}.b-chain-tools:is(:hover,:focus-within){opacity:1}
+.b-chain-grid{display:grid;row-gap:5px;align-items:center}.b-chain-label{color:var(--b-mute);font-size:12.5px}.b-chain-tools{display:flex;justify-content:center;opacity:.55}.b-chain-tools:is(:hover,:focus-within){opacity:1}.b-chain-share{text-align:center;font-size:12.5px;color:var(--b-mute)}.b-chain-share.most{color:inherit;font-weight:600}
 #bench#bench .b-chain-grid .b-input{width:auto;margin:0 6px;text-align:center;background:#f2f2f2;height:28px}
 .b-rf .b-unit>span:last-child{min-width:26px;text-align:left}
 #bench .b-ask{display:flex;flex-direction:column;gap:9px;width:264px;padding:14px}#bench .b-ask b{font-weight:620}#bench#bench .b-ask .b-input{background:var(--b-wash);height:30px}#bench .b-ask .b-note{font-size:12px}#bench .b-ask .b-primary{align-self:flex-end;padding:6px 16px}

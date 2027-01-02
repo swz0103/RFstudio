@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory() as tmp:
     beta=float(phase[i])
     if f<=0 or beta<=0:continue
     v=2*np.pi*f/beta
-    cases.append(dict(knownLine=scalar(ideal[i]),knownReflect=scalar(cal.ideals[1].s[i,0,0]),matrices=[wire(n.s[i]) for n in raw],terms=dict(forward=scalar(st[0].s[i,0,0]),reverse=scalar(st[1].s[i,0,0])),input=dict(referenceOhms=float(t.z0[i,0].real),deltaLengthM=1.,frequencyHz=float(f),phaseVelocityMin=float(v*.999),phaseVelocityMax=float(v*1.001),measurementState='common-error-boxes-switch-terms-resolved',thruLengthM=0,expectedReflectPhaseRad=float(np.angle(cal.ideals[1].s[i,0,0])))))
+    cases.append(dict(knownLine=scalar(ideal[i]),knownReflect=scalar(cal.ideals[1].s[i,0,0]),matrices=[wire(n.s[i]) for n in raw],terms=dict(forward=scalar(st[0].s[i,0,0]),reverse=scalar(st[1].s[i,0,0])),input=dict(referenceOhms=float(t.z0[i,0].real),deltaLengthM=1.,frequencyHz=float(f),expectedPerM=dict(re=0.,im=beta),measurementState='common-error-boxes-switch-terms-resolved',thruLengthM=0,expectedReflectPhaseRad=float(np.angle(cal.ideals[1].s[i,0,0])))))
     indices.append(i)
    assert cases
    actual=json.loads(subprocess.run(['node','-e',bridge],cwd=ROOT,input=json.dumps(cases),text=True,check=True,capture_output=True).stdout)

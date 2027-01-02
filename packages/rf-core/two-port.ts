@@ -1,5 +1,5 @@
 import {type Complex,assertComplex,add,sub,mul,div,scale,magnitude} from './complex';
-import {type ComplexMatrix,solveComplexMatrix,type SolvePolicy} from './matrix';
+import type {ComplexMatrix,SolvePolicy} from './matrix';
 
 const one:Complex={re:1,im:0},two:Complex={re:2,im:0};
 function check2(a:ComplexMatrix){if(a.length!==2||a.some(r=>r.length!==2))throw Error('僅支援二埠矩陣');for(const r of a)for(const z of r)assertComplex(z);}
@@ -8,15 +8,16 @@ function guardedScale(v:Complex,s:number){const q=scale(v,s);if((v.re!==0&&q.re=
 function guardedDivide(v:Complex,s:number){const q=div(v,{re:s,im:0});if((v.re!==0&&q.re===0)||(v.im!==0&&q.im===0))throw Error('ABCD 比例轉換會遺失非零分量');return q;}
 function norm(a:ComplexMatrix){return Math.max(...a.map(r=>r.reduce((n,z)=>n+magnitude(z),0)));}
 function difference(a:ComplexMatrix,b:ComplexMatrix){return Math.max(...a.flatMap((r,i)=>r.map((v,j)=>magnitude(sub(v,b[i][j])))));}
-function product(a:ComplexMatrix,b:ComplexMatrix):Complex[][]{return a.map(r=>[0,1].map(j=>add(mul(r[0],b[0][j]),mul(r[1],b[1][j]))));}
-function transpose(a:ComplexMatrix):Complex[][]{return [[a[0][0],a[1][0]],[a[0][1],a[1][1]]];}
 export interface ChainPolicy extends SolvePolicy{
  readonly minTransmission?:number;
  readonly maxRoundtripError?:number;
  /** Relative transmission fidelity protects small S12 from determinant cancellation. */
  readonly maxRelativeTransmissionError?:number;
 }
+/* Limits of the arithmetic, not of the files: they decide whether a point is refused and never change a result. All are our own choice, and
+ * docs/DERIVATIONS.md, section 6, has how many of 20973 measured two-ports each of them refuses when it is ten times larger or smaller. */
 function thresholds(p:ChainPolicy){
+ // No transmission; the way there and back, where double precision leaves about 1e-15; and six digits of S12, as many as files have (matrix.ts).
  const t=p.minTransmission??1e-12,e=p.maxRoundtripError??1e-9,r=p.maxRelativeTransmissionError??1e-6;
  if(![t,e,r].every(v=>Number.isFinite(v)&&v>0&&v<1))throw Error('二埠轉換容差錯誤');
  return {t,e,r};
@@ -55,10 +56,15 @@ function checkScatteringRoundtrip(a:ComplexMatrix,b:ComplexMatrix,p:ChainPolicy,
  }
  return e;
 }
+/** The four numbers are right to rounding whatever S21 is, as long as it is not zero. They hold S12 only as AD-BC, a small difference
+ * of large numbers: who goes back to S must take S12 = S21 (AD-BC) from what was put in. */
 export function scatteringToAbcd(s:ComplexMatrix,z0:number,p:ChainPolicy={}):Complex[][]{
- reference(z0);const a=toChain(s,p);
- checkScatteringRoundtrip(s,fromChain(a,p),p,'S→ABCD');
+ reference(z0);const a=toChain(s,{...p,minTransmission:p.minTransmission??Number.MIN_VALUE});
  return [[a[0][0],guardedScale(a[0][1],z0)],[guardedDivide(a[1][0],z0),a[1][1]]];
+}
+/** The same, refused where the way back would lose S12. For calculations in chain matrices that end in S-parameters again. */
+export function reversibleAbcd(s:ComplexMatrix,z0:number,p:ChainPolicy={}):Complex[][]{
+ checkScatteringRoundtrip(s,fromChain(toChain(s,p),p),p,'S→ABCD');return scatteringToAbcd(s,z0,p);
 }
 export function abcdToScattering(a:ComplexMatrix,z0:number,p:ChainPolicy={}):Complex[][]{
  reference(z0);check2(a);
@@ -76,33 +82,11 @@ export function cascadeScattering(left:ComplexMatrix,right:ComplexMatrix,p:Chain
  return [[add(a,mul(b,div(mul(e,c),den))),div(mul(b,f),den)],
  [div(mul(g,c),den),add(h,mul(g,div(mul(d,f),den)))]];
 }
-export interface DeembedResult{
- readonly value:Complex[][];readonly leftRcond:number;readonly rightRcond:number;readonly reembedResidual:number;
-}
-/** Remove left and right fixtures, already oriented port1->port2.
- * Solve L*T=M and D*R=T in dimensionless chain coordinates; never invert
- * mixed-unit physical ABCD matrices. Re-embedding is a consistency check,
- * not a measurement uncertainty bound. */
-export function deembedScattering(measured:ComplexMatrix,left:ComplexMatrix,right:ComplexMatrix,p:ChainPolicy={}):DeembedResult{
- const m=toChain(measured,p),l=toChain(left,p),r=toChain(right,p);
- // Refuse chain conversion that would alter the original scattering data.
- for(const [s,t] of [[measured,m],[left,l],[right,r]] as const)checkScatteringRoundtrip(s,fromChain(t,p),p,'去嵌入輸入');
- const first=solveComplexMatrix(l,m,p);
- const second=solveComplexMatrix(transpose(r),transpose(first.value),p);
- const dut=transpose(second.value),value=fromChain(dut,p);
- checkRoundtrip(dut,toChain(value,p),p,'去嵌入輸出');
- const back=cascadeScattering(cascadeScattering(left,value,p),right,p);
- const reembedResidual=checkScatteringRoundtrip(measured,back,p,'重新嵌入');
- // Additional independent chain residual check guards solve ordering errors.
- checkRoundtrip(m,product(product(l,dut),r),p,'鏈矩陣重新嵌入');
- return {value,leftRcond:first.reciprocalCondition,rightRcond:second.reciprocalCondition,reembedResidual};
-}
-
 /** Restricted identical-oriented-half model T2=H H (NOT IEEE 370 NZC/ZC).
  * Higham, Functions of Matrices (2008), DOI 10.1137/1.9780898717778.ch6:
  * Cayley-Hamilton gives H=(T2+q I)/sqrt(tr(T2)+2q), q^2=det(T2).
  * The determinant root is chosen near +1 for nearly reciprocal fixtures.
- * The sign is anchored by the independently supplied half transmission phase.
+ * Of the two signs the one nearer to the supplied phase of half the transmission is taken.
  * A small self-cascade residual is only algebraic consistency, not proof
  * that the two physical fixtures are identical. */
 export function splitEqualFixture(s:ComplexMatrix,halfPhaseRad:number,tolerance:number){
@@ -114,11 +98,11 @@ export function splitEqualFixture(s:ComplexMatrix,halfPhaseRad:number,tolerance:
  const root=(v:Complex)=>{const r=Math.sqrt(magnitude(v)),p=Math.atan2(v.im,v.re)/2;return {re:r*Math.cos(p),im:r*Math.sin(p)};};
  if(magnitude(sub(det,one))>tolerance)throw Error('2xThru chain determinant incompatible with near reciprocity');
  const q=root(det),den=root(add(add(a,d),scale(q,2)));
+ // Half a wave: a root that should be 0 comes out as about 1e-8. What is above 1e-10 the checks below judge.
  if(magnitude(den)<1e-10*Math.max(1,Math.sqrt(norm(t))))throw Error('Equal-half matrix root near singular branch');
  let h=t.map((r,i)=>r.map((v,j)=>div(i===j?add(v,q):v,den)));
  let fixture=fromChain(h,{});
  const alignment=Math.cos(Math.atan2(fixture[1][0].im,fixture[1][0].re)-halfPhaseRad);
- if(Math.abs(alignment)<.1)throw Error('Equal-half transmission sign ambiguous');
  if(alignment<0){h=h.map(r=>r.map(v=>scale(v,-1)));fixture=fromChain(h,{});}
  checkRoundtrip(h,toChain(fixture,{}),{},'Equal-half output');
  const residual=checkScatteringRoundtrip(s,cascadeScattering(fixture,fixture),{},'Equal-half self cascade');

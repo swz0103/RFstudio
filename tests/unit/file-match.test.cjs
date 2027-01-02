@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {nameHints,slotsOf,rank,autofill,filePorts,lineCount}=require('../../build/packages/calibration/file-match');
+const {nameHints,namesHalves,slotsOf,rank,autofill,filePorts,lineCount}=require('../../build/packages/calibration/file-match');
 const net=(ports,data=new Float64Array(2*ports*ports).fill(.5))=>({ports,freqHz:Float64Array.of(1),z0:[],data}),file=(name,ports)=>({id:name,name,net:ports?net(ports):undefined});
 test('file names say which standard, port, pair and length',()=>{
  assert.deepEqual(['short_port2.s1p','open_A.s1p','Load-1.s1p','through_1_2.s2p','line_2_5mm.s2p','line_0_0mm.s2p','line_15mm.s2p','sw_forward.s1p','Gamma_12.s1p','amplifier_board.s2p','直通.s2p'].map(n=>{const h=nameHints(n);return [h.kind,h.port,h.pair?.join(),h.lengthM]}),
@@ -22,6 +22,12 @@ test('lines are filled from short to long and one two-port reflect serves both p
 test('four ports: 15 files find their places',()=>{
  const files=[...['short','open','load'].flatMap(k=>[4,3,2,1].map(p=>file(`${k}_p${p}`,1))),...['14','12','13'].map(p=>file('thru_'+p,2)),file('dut',4)],got=autofill(slotsOf('solt',4),files,{});
  assert.equal(Object.keys(got).length,16);for(const p of [1,2,3,4])assert.equal(got['open'+(p-1)],'open_p'+p);for(const p of ['12','13','14'])assert.equal(got['thru'+p],'thru_'+p);
+});
+test('four ports: names say that the thrus are 1-2, 3-4 and 1-3',()=>{
+ const files=names=>[...['short','open','load'].flatMap(k=>[1,2,3,4].map(p=>file(`${k}_p${p}`,1))),...names.map(p=>file('thru_'+p,2)),file('dut',4)],keys=s=>s.filter(q=>q.kind==='thru').map(q=>q.key);
+ assert.equal(namesHalves(files(['12','34','13'])),true);for(const n of [['12','13','14'],['12','34','13','14'],[]])assert.equal(namesHalves(files(n)),false);
+ assert.deepEqual(keys(slotsOf('solt',4,1,false,false,true)),['thru12','thru34','thru13']);assert.deepEqual(keys(slotsOf('trl',4,1,false,false,true)),['thru12','thru13','thru14']);assert.deepEqual(keys(slotsOf('solt',2,1,false,false,true)),['thru12']);
+ const got=autofill(slotsOf('solt',4,1,false,false,true),files(['13','34','12']),{});for(const p of ['12','34','13'])assert.equal(got['thru'+p],'thru_'+p);
 });
 test('unusable files come last with the reason, the best one first',()=>{
  const slots=slotsOf('solt',2),thru=slots.find(s=>s.key==='thru12'),list=rank(thru,[file('table'),file('short_port1',1),file('amp',2),file('thru',2)]);
@@ -53,12 +59,14 @@ test('one-port method on two ports: one file for each, or one two-port file for 
  const parts=fill([...std('_p1',1),...std('_p2',1),file('board_1',1),file('board_2',1)]);assert.equal(parts.dut,undefined);assert.equal(parts.dut1,undefined);
 });
 test('LRM and LRRM take the boards of SOLT that they need, for two ports, with switch terms if there are any',()=>{
- const keys=m=>slotsOf(m,2).filter(s=>!s.optional).map(s=>s.key);assert.deepEqual(keys('lrm'),['short0','short1','load0','load1','thru12','dut']);assert.deepEqual(keys('lrrm'),['short0','short1','open0','open1','load0','load1','thru12','dut']);assert.deepEqual(slotsOf('lrm',2).filter(s=>s.optional).map(s=>s.key),['switch0','switch1']);
+ const keys=m=>slotsOf(m,2).filter(s=>!s.optional).map(s=>s.key);assert.deepEqual(keys('lrm'),['short0','short1','load0','load1','thru12','dut']);assert.deepEqual(keys('lrrm'),['short0','short1','open0','open1','load0','load1','thru12','dut']);assert.deepEqual(slotsOf('lrm',2).filter(s=>s.optional).map(s=>s.key),['match-line','switch0','switch1','match-value0','match-value1']);
  // Files that were found for SOLT are found for these as well.
  const files=[file('short',2),file('open',2),file('load',2),file('thru',2),file('amp',2)],solt=autofill(slotsOf('solt',2),files,{});for(const m of ['lrm','lrrm']){const got=autofill(slotsOf(m,2),files,{});for(const [k,v] of Object.entries(got))assert.equal(v,solt[k],m+' '+k)}
+ // One line tells the loads apart, and the longest starts to do so at the lowest frequency. What a load is known to be is never guessed from a name.
+ const lined=autofill(slotsOf('lrrm',2),[...files,file('line_4mm',2),file('line_8_5mm',2),file('line_0_5mm',2),file('匹配已知值',1)],{});assert.equal(lined['match-line'],'line_8_5mm');assert.equal(lined['match-value0'],undefined);assert.equal(lined['match-value1'],undefined);
 });
 test('boards of pads are no standards and no device, whatever word is in their name',()=>{
- for(const n of ['空焊墊','C1_空焊墊','empty_pad','pads-only'])assert.equal(nameHints(n+'.s2p').kind,'padOpen',n);for(const n of ['短接焊墊','bridged_pad','shorted pads','pad_bridged'])assert.equal(nameHints(n+'.s2p').kind,'padShort',n);
+ for(const n of ['空焊墊','C1_空焊墊','empty_pad','pads-only'])assert.equal(nameHints(n+'.s2p').kind,'padOpen',n);for(const n of ['短接焊墊','bridged_pad','接地焊墊','R1_grounded_pads','shorted pads','pad_bridged'])assert.equal(nameHints(n+'.s2p').kind,'padShort',n);
  // These could as well be standards that stand on pads, so they stay what they were.
  assert.equal(nameHints('open_pad.s2p').kind,'open');assert.equal(nameHints('pad_short.s2p').kind,'short');
  const got=autofill(slotsOf('solt',2),[file('空焊墊',2),file('短接焊墊',2),file('短路',2),file('開路',2),file('匹配',2),file('直通',2),file('amp',2)],{});assert.deepEqual([got.short0,got.open0,got.dut],['短路','開路','amp']);

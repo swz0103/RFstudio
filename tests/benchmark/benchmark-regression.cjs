@@ -4,20 +4,36 @@
 // is characterized; digest mismatch is a hard failure for unchanged contracts.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync}=require('node:child_process'),{performance}=require('node:perf_hooks'),{createHash}=require('node:crypto'),assert=require('node:assert/strict');
-const sizes=[10000,100000],features=['complex-div','parse','trace-db','trace-phase','trace-delay','xy','smith','polar','curve-add','curve-sub','curve-mul','curve-div','curve-phase','intersection','marker','csv','s1p','sweep-s','sweep-z','sweep-y','sweep-abcd','sweep-gain','sweep-stability','sol','twelve-term','known-thru','solt-sweep','solt-repeat-dut','kit-reflection-fit','kit-thru-fit','kit-model-export','resolve-repeat','cascade-network','deembed-network','verify-network','kit-offset-search','kit-offset-z0-search','kit-offset-polynomial','line-single','line-two','trl-unknown','trl-repeat-dut','trl-multiline-pairs','trl-multiline'];
+const sizes=[10000,100000],features=['complex-div','parse','trace-db','trace-phase','trace-delay','xy','smith','polar','curve-add','curve-sub','curve-mul','curve-div','curve-phase','intersection','marker','csv','s1p','sweep-s','sweep-z','sweep-y','sweep-abcd','sweep-gain','sweep-stability','sol','twelve-term','known-thru','solt-sweep','solt-repeat-dut','kit-reflection-fit','kit-load-fit','kit-thru-fit','kit-model-export','resolve-repeat','cascade-network','deembed-network','verify-network','line-single','line-two','trl-unknown','trl-repeat-dut','trl-multiline'];
 // Outputs that were changed on purpose: the exact text before and after, each looked at. Anything else that differs still fails.
 // smith, 2026-12: the grid thins toward high impedance; the path of the data curve is the same, character by character.
 // xy, 2026-12: a long line keeps the points of each half unit of the frame instead of each 1/800 of the list. Against the picture with every point,
 // pixels that differ by more than 32/255: 278 before and 28 now at 10,000 points, 92,640 and 11,795 at 100,000.
+// trl-multiline, trl-unknown, trl-repeat-dut, 2027-01: the propagation is followed from point to point, and the transmission comes from all lines. On
+// these lines without errors the calibrated devices differ by at most 9e-16 and the propagation by 4e-14; the multiline diagnostics hold the phases of every line, its weight and the squares of what it is off too.
+// line-single, line-two, 2027-01: the rows have other fields, for the line that all frequencies give together. The propagation differs by at most 1e-10 of itself.
+// sweep-stability, 2027-01: K, |Delta| and both mu are the same; the verdict follows from mu alone, and the safe mismatch and the largest power ratio are new.
+// deembed-network, 2027-01: both fixtures come off in one step, and a row has one more field. The values differ by at most 1.4e-15.
 const reviewed={
+ 'aed0017260235064f229ce37cd5cbaf1a64992aff46b727c4b63ddffef45a3f1':'1c5a14cc38c944e914a7f3442f60cf775f77ed6e4c805e83b6cf205d74d1b741',
+ '45d9ebb8b06825ccffa64a1f25f48c703ef1c5ac367ded14e34fca2d270e2c1b':'6bf18a676205004a095d1dedc662c6db55ff493975569b62c672c0f2449ed8e2',
+ '52ed12d53015154eca0d1bc4cbd9877a11dafd2038d9f1d2f07c45d0d4f59f51':'a2fcc0d8a0e01ea295b62d5b80e16e5125c8b2c5029d1b73b9693406ef904d40',
+ 'e7d8e9d77a1b63f310fc77d2850574feabe3e022833cacb7d6530d47685d3095':'cbc27ae6ef097957597a31edaa75b6dab1bc6c65416b6cdd78cc81a9bb994d78',
+ 'af986aae2fb91ace819970455e8455f8b729c2fbafc5dc3b05acf87141ef169e':'39aa7a02c0ad29d0278105f2f13f1f11353e015e635dfd813e7c292f3eea9fb7',
+ '64ade4821daa1447971384e5a825f957ac2c6828ff5d77d5c552bbac295337cc':'dc6fec41dc8a67e7dd69fe5ec6a3e3d8d8970da208ef329966fecfa94b74b460',
+ 'b488931f1eb50966c6d81c4b04ebbf2eda2ff4cae796d49797add844f73df87f':'13b4426a051048ba41181232b5c6f22099c0d1839d95ad4447c83101a127db6b',
+ '9228381a12a4771da3010de6be5ee13f791e2129bcb38bdd3f0377db93463a95':'e5f521981e3d11f60290b353ef8d8030021099d2c93a8990428022230ddbf5a8',
+ 'efe8ad609bd0ded959507fe054d6b9e406c09fc7a7131a12ca8be2973cf6cae8':'5d0019dff45ef414b4daf5cdcc5ce31464237611467eb51a378f274679ce1d45',
+ '1241701b6e8e86afef7c238cfdb0de52d3a6477b973751f0f1dcd59f08c040df':'4585988118b3a088615549f4281311dd8bfddce11463f8f49b67b30d6443a2e8',
+ '355a38e8ff5324369c74fc0ebcf44a2d06a4e1bae7bcd5d040ff4ca418010d92':'447349ea2d297d4d242fa9a0585ac4ef7360d98297c093c762b3120383a07849',
  '1444dc6c1af4543602c76943de00aea0adddbd4f4679e3c4be9e30aee9c41a3e':'2cd3320756aa8fea5138609926b7dffc5be12a060ab78c71dd0ad49e20c15e26',
  'df5948e17a436762eb0639897877b0250669a0b142c6c5c0d7fb58dc2ea1d501':'71b5a4734b25ae412c32f6231b638a6b34f98b39d0729684ab6bca2ed0b9c3fb',
  '0c4ba9b494436ab7fc31cd93a81afef6b0ba846cdb4283e0827e2f679f67cd00':'47831cf29da6ae775dcc21830ba767dc2052b39fa163450777d71b1580e384c8',
  '4105fb24af6a30a69aa9acec915b9d21780951b003671f01dcdb198e2cd282b5':'55bf812070abd3102867fabe1d187a3516268ef95a4cde7078164393bc1cf7ff',
 };
 const same=(now,before,why)=>{if(reviewed[before]!==now)assert.equal(now,before,why)};
-const cap=(k,n)=>k==='kit-offset-polynomial'?Math.min(n,10000):k==='solt-repeat-dut'?Math.min(n,10000):['trl-multiline-pairs','trl-multiline'].includes(k)?Math.min(n,1000):['trl-unknown','trl-repeat-dut'].includes(k)?Math.min(n,10000):k.startsWith('line-')?Math.min(n,50000):k.startsWith('sweep-')?Math.min(n,50000):['sol','twelve-term','known-thru','solt-sweep','kit-reflection-fit','kit-thru-fit','kit-model-export','cascade-network','deembed-network','verify-network','kit-offset-search','kit-offset-z0-search'].includes(k)?Math.min(n,50000):n;
-const priority=['trl-multiline','trl-multiline-pairs','complex-div','trl-repeat-dut','trl-unknown','deembed-network','solt-repeat-dut','solt-sweep','kit-offset-polynomial','xy'];
+const cap=(k,n)=>k==='solt-repeat-dut'?Math.min(n,10000):['trl-multiline'].includes(k)?Math.min(n,1000):['trl-unknown','trl-repeat-dut','kit-reflection-fit','kit-load-fit','kit-thru-fit'].includes(k)?Math.min(n,10000):k.startsWith('line-')?Math.min(n,50000):k.startsWith('sweep-')?Math.min(n,50000):['sol','twelve-term','known-thru','solt-sweep','kit-reflection-fit','kit-load-fit','kit-thru-fit','kit-model-export','cascade-network','deembed-network','verify-network'].includes(k)?Math.min(n,50000):n;
+const priority=['trl-multiline','complex-div','trl-repeat-dut','trl-unknown','deembed-network','solt-repeat-dut','solt-sweep','xy'];
 const rank=k=>priority.includes(k)?priority.indexOf(k):priority.length;
 const cases=features.flatMap(k=>[...new Set(sizes.map(n=>cap(k,n)))].map(n=>[k,n])).sort((a,b)=>rank(a[0])-rank(b[0]));
 const digest=v=>createHash('sha256').update(typeof v==='string'?v:JSON.stringify(v,(_k,x)=>typeof x==='number'&&!Number.isFinite(x)?String(x):x)).digest('hex');
@@ -52,37 +68,37 @@ function runChild(root,kind,count){
   const duts=Array.from({length:kind==='solt-sweep'?1:5},(_,i)=>{const data=n.data.slice();for(let j=0;j<count;j++)data[j*8]=.1+i*.01;return {...n,sourceId:'dut'+i,data};});
   fn=()=>{const rows=[...calibrateSeparateSoltBatch({...s,duts})];assert.ok(rows.every(q=>q.rows.every(r=>r.status==='ok')));return rows;};
  }
- else if(kind==='kit-reflection-fit'){const file=path.join(root,'packages/calibration/kit-fit.js');if(!fs.existsSync(file))return {status:'not-available'};const api=require(file),standard=one('short',-1);fn=()=>api.fitReflectionKit(standard,'short',{delayPs:0,lossGohmPerS:0,offsetZ0:50},3,0,1e12,1e-8);}
- else if(kind==='kit-thru-fit'){const file=path.join(root,'packages/calibration/kit-fit.js');if(!fs.existsSync(file))return {status:'not-available'};const api=require(file);const o={delayPs:42,lossGohmPerS:.5,offsetZ0:50},data=new Float64Array(count*8);for(let i=0;i<count;i++){const s=api.kitLine(n.freqHz[i],o,50);data.set(s.flatMap(v=>[v.re,v.im]),i*8);}const model={...n,data};fn=()=>{const q=api.fitThruKit(model,{delayPs:40,lossGohmPerS:.6,offsetZ0:50},0,1e12,1e-5);assert.ok(q.accepted,JSON.stringify({offset:q.offset,maxError:q.maxError}));return q;};}
- else if(kind==='kit-model-export'){const file=path.join(root,'packages/calibration/kit-fit.js');if(!fs.existsSync(file))return {status:'not-available'};const api=require(file);if(!api.kitModelNetwork)return {status:'not-available'};const q=api.fitReflectionKit(one('short',-1),'short',{delayPs:0,lossGohmPerS:0,offsetZ0:50},0,0,1e12,1e-8);assert.ok(q.accepted);fn=()=>writeTouchstone(api.kitModelNetwork(q));}
+ else if(['kit-reflection-fit','kit-load-fit','kit-thru-fit'].includes(kind)){
+  // The closest numbers of a standard, as the extraction page works them out. Before 2027-01 this was a search over delay, loss and impedance.
+  const file=path.join(root,'packages/calibration/kit-closest.js');if(!fs.existsSync(file))return {status:'not-available'};
+  const {extractKit}=get('calibration/kit-extract'),{standardResponse}=get('calibration/kit-fit'),what=kind==='kit-load-fit'?'load':kind==='kit-thru-fit'?'thru':'short',offset={delayPs:29.243,lossGohmPerS:2.2,offsetZ0:what==='short'?50:46};
+  const values={short:{L0:20e-12,L1:1e-22,L2:0,L3:0},load:{loadRealOhm:49,loadImagOhm:0,loadHenries:3e-11},thru:{}}[what],grid=Float64Array.from({length:count},(_,i)=>1e7+i*4e10/count),ports=what==='thru'?2:1,data=new Float64Array(count*2*ports*ports);
+  for(let i=0;i<count;i++)data.set(standardResponse(what,offset,values,grid[i],50).flatMap(v=>[v.re+1e-4*Math.sin(7*i),v.im+1e-4*Math.cos(11*i)]),i*2*ports*ports);
+  const standard={...one('standard',-1),ports,freqHz:grid,data,mask:new Uint8Array(count*ports*ports).fill(1),z0:Array.from({length:ports},()=>({re:50,im:0}))};
+  fn=()=>{const {fit}=extractKit(standard,what,0,1e12,.01);assert.ok(fit.maxError<2e-3,JSON.stringify({offset:fit.offset,maxError:fit.maxError}));return fit;};
+ }
+ else if(kind==='kit-model-export'){const file=path.join(root,'packages/calibration/kit-fit.js');if(!fs.existsSync(file))return {status:'not-available'};const api=require(file);if(!api.kitModelNetwork)return {status:'not-available'};const q=api.evaluateKitModel(one('short',-1),'short',{delayPs:0,lossGohmPerS:0,offsetZ0:50},{L0:0,L1:0,L2:0,L3:0},0,1e12,1e-8);assert.ok(q.accepted);fn=()=>writeTouchstone(api.kitModelNetwork(q));}
  else if(kind==='resolve-repeat'){const {ownParsed}=get('model/parsed-ownership'),{resolveCurves}=get('app/resolve-plot'),v=ownParsed({net:n,table:undefined}),plot={id:'p',title:'bench',kind:'xy',grid:'z',traces:[{id:'a',sourceId:'x',param:'0,0',mode:'db',name:'S11',color:'#315d89',projectionVersion:2}],markers:[]};const file=path.join(root,'packages/app/projection-cache.js'),cache=fs.existsSync(file)?new (require(file).ProjectionCache)():undefined;resolveCurves(plot,()=>v,cache);fn=()=>resolveCurves(plot,()=>v,cache);}
  else if(['cascade-network','deembed-network','verify-network'].includes(kind)){const file=path.join(root,'packages/analysis/two-port-workspace.js');if(!fs.existsSync(file))return {status:'not-available'};const api=require(file),mode=kind.split('-')[0],a={...n,sourceId:'a'},b={...n,sourceId:'b'},nets=mode==='deembed'?[a,b,{...n,sourceId:'c'}]:[a,b];fn=()=>[...api.connectionRows(mode,nets)];}
- else if(kind==='kit-offset-search'||kind==='kit-offset-z0-search'||kind==='kit-offset-polynomial'){const file=path.join(root,'packages/calibration/offset-search.js');if(!fs.existsSync(file))return {status:'not-available'};const api=require(file);const standard=one('short',-1);if(kind==='kit-offset-polynomial'){for(let i=0;i<count;i++){const f=standard.freqHz[i],x=2*Math.PI*f*(30e-12+1e-22*f)/50;standard.data[2*i]=(x*x-1)/(1+x*x);standard.data[2*i+1]=2*x/(1+x*x);}}fn=()=>api.searchReflectionOffset(standard,'short',{delayPs:0,lossGohmPerS:0,offsetZ0:50},{minDelayPs:0,maxDelayPs:80,minLoss:0,maxLoss:2,offsetZ0:50,...(kind==='kit-offset-z0-search'||kind==='kit-offset-polynomial'?{minZ0:35,maxZ0:75}:{})},kind==='kit-offset-polynomial'?3:0,0,1e12,1e-8);}
  else if(kind==='trl-multiline'){
   const file=path.join(root,'packages/calibration/trl-multiline.js');if(!fs.existsSync(file))return {status:'not-available'};
   const {prepareMultilineTrl}=require(file),v=2e8,c=(re,im=0)=>({re,im});
   // Synthetic timing workload only; independent physical accuracy evidence lives in measured-reference CI.
-  const inputs=Array.from({length:count},(_,i)=>{const frequencyHz=1e9+i*10000;return {frequencyHz,referenceOhms:50,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,measurementState:'common-error-boxes-switch-terms-resolved',isolation:'explicit-zero-assumption',measuredPort1Reflect:c(-.9,.02),measuredPort2Reflect:c(-.9,.02),reflectOffsetM:0,expectedReflectPhaseRad:Math.PI,outputPlane:'thru-ends',lines:Array.from({length:8},(_,j)=>{const lengthM=j*.003,a=-2*Math.PI*frequencyHz*lengthM/v,t=c(Math.exp(-.3*lengthM)*Math.cos(a),Math.exp(-.3*lengthM)*Math.sin(a));return {lengthM,measured:[[c(0),t],[t,c(0)]]};})};});
+  const inputs=Array.from({length:count},(_,i)=>{const frequencyHz=1e9+i*10000;return {frequencyHz,referenceOhms:50,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,expectedPerM:c(0,2*Math.PI*frequencyHz/v),measurementState:'common-error-boxes-switch-terms-resolved',isolation:'explicit-zero-assumption',measuredPort1Reflect:c(-.9,.02),measuredPort2Reflect:c(-.9,.02),reflectOffsetM:0,expectedReflectPhaseRad:Math.PI,outputPlane:'thru-ends',lines:Array.from({length:8},(_,j)=>{const lengthM=j*.003,a=-2*Math.PI*frequencyHz*lengthM/v,t=c(Math.exp(-.3*lengthM)*Math.cos(a),Math.exp(-.3*lengthM)*Math.sin(a));return {lengthM,measured:[[c(0),t],[t,c(0)]]};})};});
   const dut=[[c(.2,.1),c(.3,-.1)],[c(.7,.1),c(-.1,.05)]];
   fn=()=>inputs.map(q=>{const r=prepareMultilineTrl(q);return {diagnostics:r.diagnostics,calibrated:r.apply(dut)};});
- }
- else if(kind==='trl-multiline-pairs'){
-  const file=path.join(root,'packages/calibration/trl-multiline-propagation.js');if(!fs.existsSync(file))return {status:'not-available'};
-  const {estimateMultilinePropagation}=require(file),v=2e8,c=(re,im=0)=>({re,im});
-  const inputs=Array.from({length:count},(_,i)=>{const frequencyHz=1e9+i*10000;return {frequencyHz,referenceOhms:50,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,measurementState:'common-error-boxes-switch-terms-resolved',lines:Array.from({length:8},(_,j)=>{const lengthM=j*.003,a=-2*Math.PI*frequencyHz*lengthM/v,t=c(Math.exp(-.3*lengthM)*Math.cos(a),Math.exp(-.3*lengthM)*Math.sin(a));return {lengthM,measured:[[c(0),t],[t,c(0)]]};})};});
-  fn=()=>inputs.map(q=>{const r=estimateMultilinePropagation(q);assert.equal(r.status,'estimated');return r;});
  }
  else if(kind==='trl-unknown'||kind==='trl-repeat-dut'){
   const file=path.join(root,'packages/calibration/trl-known-reflect.js');if(!fs.existsSync(file))return {status:'not-available'};
   const {prepareUnknownReflectTrl}=require(file),c=(re,im=0)=>({re,im}),v=2e8,d=.02;
-  const cases=Array.from({length:count},(_,i)=>{const frequencyHz=1e9+i*10000,a=-2*Math.PI*frequencyHz*d/v,p=c(Math.exp(-.3*d)*Math.cos(a),Math.exp(-.3*d)*Math.sin(a));return {thru:[[c(0),c(1)],[c(1),c(0)]],line:[[c(0),p],[p,c(0)]],dut:[[c(.2,.1),c(.3,-.1)],[c(.7,.1),c(-.1,.05)]],referenceOhms:50,deltaLengthM:d,frequencyHz,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,measurementState:'common-error-boxes-switch-terms-resolved',thruLengthM:0,measuredPort1Reflect:c(-.9,.02),measuredPort2Reflect:c(-.9,.02),expectedReflectPhaseRad:Math.PI};});
+  const cases=Array.from({length:count},(_,i)=>{const frequencyHz=1e9+i*10000,a=-2*Math.PI*frequencyHz*d/v,p=c(Math.exp(-.3*d)*Math.cos(a),Math.exp(-.3*d)*Math.sin(a));return {thru:[[c(0),c(1)],[c(1),c(0)]],line:[[c(0),p],[p,c(0)]],dut:[[c(.2,.1),c(.3,-.1)],[c(.7,.1),c(-.1,.05)]],referenceOhms:50,deltaLengthM:d,frequencyHz,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,expectedPerM:c(0,2*Math.PI*frequencyHz/v),measurementState:'common-error-boxes-switch-terms-resolved',thruLengthM:0,measuredPort1Reflect:c(-.9,.02),measuredPort2Reflect:c(-.9,.02),expectedReflectPhaseRad:Math.PI};});
   fn=()=>cases.map(q=>{if(kind==='trl-repeat-dut'){const p=prepareUnknownReflectTrl(q);return Array.from({length:5},(_,i)=>{const dut=[[c(.2+i*.01,.1),q.dut[0][1]],q.dut[1]],r=p.apply(dut);assert.ok(Math.abs(r.calibrated[1][0].re-.7)<1e-8);return r;});}const r=prepareUnknownReflectTrl(q).apply(q.dut);assert.ok(Math.abs(r.calibrated[1][0].re-.7)<1e-8);return r;});
  }
  else if(kind==='line-single'||kind==='line-two'){
   const file=path.join(root,'packages/analysis/line-sweep.js');if(!fs.existsSync(file))return {status:'not-available'};
-  const {characterizeLineSweep}=require(file),v=2e8,make=(length,sourceId)=>{const data=new Float64Array(count*8);for(let i=0;i<count;i++){const p=-2*Math.PI*n.freqHz[i]*length/v;for(const k of [2,4]){data[i*8+k]=Math.cos(p);data[i*8+k+1]=Math.sin(p);}}return {...n,data,sourceId,mask:new Uint8Array(count*4).fill(1)};};
-  const input={longer:make(.04,'long'),lengthM:.04,referencePlane:'calibrated-line-ends',phaseVelocityMin:1.99e8,phaseVelocityMax:2.01e8,...(kind==='line-two'?{shorter:{network:make(.01,'short'),lengthM:.01}}:{})};
-  fn=()=>{const rows=[...characterizeLineSweep(input)];assert.equal(rows.length,count);assert.ok(rows.every(q=>q.status==='ok'));return rows;};
+  const {characterizeLineSweep,characterizeLine}=require(file),v=2e8,make=(length,sourceId)=>{const data=new Float64Array(count*8);for(let i=0;i<count;i++){const p=-2*Math.PI*n.freqHz[i]*length/v;for(const k of [2,4]){data[i*8+k]=Math.cos(p);data[i*8+k+1]=Math.sin(p);}}return {...n,data,sourceId,mask:new Uint8Array(count*4).fill(1)};};
+  const input={longer:make(.04,'long'),lengthM:.04,referencePlane:'calibrated-line-ends',phaseVelocityMin:1.99e8,phaseVelocityMax:2.01e8,calibratedEnds:true,permittivity:(299792458/v)**2,...(kind==='line-two'?{shorter:{network:make(.01,'short'),lengthM:.01}}:{})};
+  fn=()=>{const rows=characterizeLine?characterizeLine(input).rows:[...characterizeLineSweep(input)];assert.equal(rows.length,count);assert.ok(rows.every(q=>q.status==='ok'));return rows;};
  }
  const times=[];let hash,bytes;
  for(let i=0;i<8;i++){global.gc?.();const t=performance.now(),v=fn(),elapsed=performance.now()-t;const h=digest(v);if(hash!==undefined)assert.equal(h,hash,kind+' repeat changed');hash=h;bytes=typeof v==='string'?Buffer.byteLength(v):null;if(i>=1)times.push(elapsed);}

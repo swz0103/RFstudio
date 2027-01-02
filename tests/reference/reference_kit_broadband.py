@@ -10,16 +10,14 @@ import numpy as np
 import skrf as rf
 from skrf.media import DistributedCircuit
 ROOT=Path(__file__).resolve().parents[2]
-REFINE=os.environ.get('RF_KIT_REFINEMENT')=='1'
-AUTO=os.environ.get('RF_KIT_DIRECT_AUTO')=='1'
 REV='0141813e80e4376f3129e9cd9efb169f536cc944'
 FILES={
- 'open(f)_101165.s1p':('open','df0b62dd407c24cf167f39791b75c488bcdc56dd',19),
- 'short(f)_101180.s1p':('short','a94ed915f2fe98e5546f951f63b71252b28ee3de',19),
- 'match(f)_101170.s1p':('load','27dd4b4bec611629c2fcf46490fef436565ec41b',0),
- 'Thru(ff)_101504.s2p':('thru','643eeea65e8b2ba4d8a51e85402ece7d0ef5fff6',78),
- 'MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p':('load','52d0f63d5c90bdfe0f61294d3c6b7137c8f940f0',0),
- 'OFFSET_SHORT_FEMALE_ZVZ429_1319.1347.00_101183.s1p':('short','0620702ec0781114fd76e33ac77473a90b9b5970',40)}
+ 'open(f)_101165.s1p':('open','df0b62dd407c24cf167f39791b75c488bcdc56dd'),
+ 'short(f)_101180.s1p':('short','a94ed915f2fe98e5546f951f63b71252b28ee3de'),
+ 'match(f)_101170.s1p':('load','27dd4b4bec611629c2fcf46490fef436565ec41b'),
+ 'Thru(ff)_101504.s2p':('thru','643eeea65e8b2ba4d8a51e85402ece7d0ef5fff6'),
+ 'MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p':('load','52d0f63d5c90bdfe0f61294d3c6b7137c8f940f0'),
+ 'OFFSET_SHORT_FEMALE_ZVZ429_1319.1347.00_101183.s1p':('short','0620702ec0781114fd76e33ac77473a90b9b5970')}
 def reconstruct(q,freq):
  f=freq.f;o=q['offset'];t=o['delayPs']*1e-12;z=o['offsetZ0'];zr=q['referenceZ0']
  if t:
@@ -29,7 +27,7 @@ def reconstruct(q,freq):
  if q['kind']=='thru':return line.s
  p=q['parametersSI'];kind=q['kind']
  if kind=='load':
-  zz=complex(p['loadRealOhm'],p['loadImagOhm']);g=np.full(len(f),(zz-zr)/(zz+zr))
+  zz=p['loadRealOhm']+1j*(p['loadImagOhm']+2*np.pi*f*p.get('loadHenries',0));g=(zz-zr)/(zz+zr)
  else:
   prefix='C' if kind=='open' else 'L';v=np.polynomial.polynomial.polyval(f,[p[prefix+str(i)] for i in range(4)])
   u=1j*2*np.pi*f*v*(zr if kind=='open' else 1/zr);g=(1-u)/(1+u) if kind=='open' else (u-1)/(u+1)
@@ -55,7 +53,7 @@ def reconstruct_abcd(q,freq):
   return s,np.zeros(len(f),bool),None
  p=q['parametersSI'];kind=q['kind']
  if kind=='load':
-  zz=complex(p['loadRealOhm'],p['loadImagOhm']);g=np.full(len(f),(zz-zr)/(zz+zr))
+  zz=p['loadRealOhm']+1j*(p['loadImagOhm']+2*np.pi*f*p.get('loadHenries',0));g=(zz-zr)/(zz+zr)
  else:
   prefix='C' if kind=='open' else 'L'
   v=np.polynomial.polynomial.polyval(f,[p[prefix+str(i)] for i in range(4)])
@@ -69,10 +67,14 @@ def reconstruct_abcd(q,freq):
  halfwave=(kind=='load')&(o['lossGohmPerS']==0)&(k>=1)&(np.abs(phase-k*np.pi)<=8*np.finfo(float).eps*np.maximum(1,np.abs(phase)))
  return reflection,halfwave,g
 
-js="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{fitReflectionKit,fitThruKit,evaluateKitModel}=require('./build/packages/calibration/kit-fit');const {searchReflectionOffset,refineReflectionCandidate}=require('./build/packages/calibration/offset-search');const {fitAutomaticKit}=require('./build/packages/calibration/automatic-kit-fit');const p=JSON.parse(fs.readFileSync(0,'utf8'));const read=x=>parseTouchstone(x,fs.readFileSync(x,'utf8'));try{const n=read(p.train),full=read(p.full);const auto=p.auto?fitAutomaticKit(n,p.kind,p.order,p.min,p.max,.01):null;const fixed=auto?auto.baseline:p.kind==='thru'?fitThruKit(n,p.seed,p.min,p.max,.01):fitReflectionKit(n,p.kind,p.seed,p.order,p.min,p.max,.01);let q=auto?auto.best:fixed,search=null;if(auto&&q.maxError>fixed.maxError)throw Error('Automatic training regression'); if(p.refine&&p.kind!=='thru'){const bounds={minDelayPs:Math.max(0,p.seed.delayPs-40),maxDelayPs:p.seed.delayPs+40,minLoss:0,maxLoss:5,offsetZ0:50,minZ0:35,maxZ0:75};search=refineReflectionCandidate(n,p.kind,searchReflectionOffset(n,p.kind,p.seed,bounds,p.order,p.min,p.max,.01),p.order,p.min,p.max,.01);if(search.best.maxError<q.maxError)q=search.best; if(search.best.maxError>search.refinement.baseline.maxError)throw Error('Refinement regressed training maximum');}const all=evaluateKitModel(full,p.kind,q.offset,q.parametersSI,p.min,p.max,.01);process.stdout.write(JSON.stringify({train:{points:q.points,maxError:q.maxError,accepted:q.accepted},full:all,fixed: evaluateKitModel(full,p.kind,fixed.offset,fixed.parametersSI,p.min,p.max,.01),refinement:search?.refinement??null,automatic:auto?{selected:auto.selected,hintDelayPs:auto.hintDelayPs,alternativeError:auto.alternativeError,alternativeDiagnostic:auto.alternativeDiagnostic,baselineTrainMax:fixed.maxError,adaptiveRefinement:auto.refinement,coefficientRefinement:auto.coefficientRefinement}:null}));}catch(e){process.stdout.write(JSON.stringify({diagnostic:e.message}));}"""
+# The closest numbers of every second point, for every order; then the same numbers at all points.
+js="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{evaluateKitModel}=require('./build/packages/calibration/kit-fit'),{closestReflects,closestLoads,closestThru}=require('./build/packages/calibration/kit-closest');
+const p=JSON.parse(fs.readFileSync(0,'utf8')),read=x=>parseTouchstone(x,fs.readFileSync(x,'utf8')),n=read(p.train),full=read(p.full),range=[p.min,p.max,.01];
+const fits=p.kind==='load'?closestLoads(n,...range):p.kind==='thru'?[{fit:closestThru(n,...range),free:3}]:closestReflects(n,p.kind,...range);
+process.stdout.write(JSON.stringify(fits.map(({fit:q,free})=>({free,train:{points:q.points,maxError:q.maxError,rmsError:q.rmsError},full:evaluateKitModel(full,p.kind,q.offset,q.parametersSI,...range)}))));"""
 with tempfile.TemporaryDirectory() as tmp:
  tmp=Path(tmp);report={}
- for name,(kind,sha,delay) in FILES.items():
+ for name,(kind,sha) in FILES.items():
   url='https://raw.githubusercontent.com/ZiadHatab/srm-calibration/'+REV+'/Coaxial_40ghz_measurements/'+urllib.parse.quote(name)
   with urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
   assert len(data)<=2*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
@@ -82,11 +84,11 @@ with tempfile.TemporaryDirectory() as tmp:
    if len(ix)<8:results.append(dict(band_Hz=[lo,hi],status='insufficient-points'));continue
    sel=ix[::2];held=ix[1::2]
    train=tmp/('training.s'+str(n.nports)+'p');n[sel].write_touchstone(str(train))
-   for order in ([0,1,2,3] if kind in ['open','short'] else [0]):
-    payload=dict(train=str(train),full=str(path),kind=kind,seed=dict(delayPs=delay,lossGohmPerS=.5,offsetZ0=50),order=order,min=lo,max=hi,refine=REFINE,auto=AUTO)
-    r=json.loads(subprocess.check_output(['node','-e',js],cwd=ROOT,input=json.dumps(payload).encode()))
-    row=dict(band_Hz=[lo,hi],order=order,train_points=len(sel),holdout_points=len(held),scope='automatic training-only candidates; not manufacturer offset' if AUTO else 'explicit approximate seed; not manufacturer offset')
-    if 'diagnostic' in r:row.update(status='refused',diagnostic=r['diagnostic']);results.append(row);continue
+   fits=json.loads(subprocess.run(['node','-e',js],cwd=ROOT,input=json.dumps(dict(train=str(train),full=str(path),kind=kind,min=lo,max=hi)),capture_output=True,text=True,check=True).stdout)
+   # Opens and shorts: four orders, each with the reference impedance and with one of its own. Loads: reactance or inductance, without and with a line.
+   assert len(fits)==dict(open=8,short=8,load=4,thru=1)[kind],(name,lo,hi,len(fits))
+   for form,r in enumerate(fits):
+    row=dict(band_Hz=[lo,hi],form=form,free=r['free'],train_points=len(sel),holdout_points=len(held),scope='closest numbers of the even points; not manufacturer offset')
     q=r['full'];model=np.array([[complex(v['re'],v['im']) for v in x['modeled']] for x in q['rows']]).reshape(-1,n.nports,n.nports)
     np.testing.assert_array_equal([x['frequencyHz'] for x in q['rows']],n.f[ix])
     independent=reconstruct(q,rf.Frequency.from_f(n.f[ix],unit='hz'))
@@ -110,7 +112,7 @@ with tempfile.TemporaryDirectory() as tmp:
      else:failures.append(entry)
     row['independent_mismatches']=failures;row['scikit_oracle_singularities']=oracle_singularities
     row['max_abcd_error']=float(np.max(np.abs(model-stable)))
-    if failures or oracle_singularities:print(json.dumps(dict(standard=name,band_Hz=[lo,hi],order=order,failures=failures,oracle_singularities=oracle_singularities,offset=q['offset'],parametersSI=q['parametersSI'])),flush=True)
+    if failures or oracle_singularities:print(json.dumps(dict(standard=name,band_Hz=[lo,hi],form=form,failures=failures,oracle_singularities=oracle_singularities,offset=q['offset'],parametersSI=q['parametersSI'])),flush=True)
     errors=np.max(np.abs(model-n.s[ix]),axis=(1,2));holdout=float(np.max(errors[1::2]));full=float(np.max(errors))
     assert abs(full-q['maxError'])<1e-9 and q['accepted']==(q['maxError']<=.01)
     if kind=='thru':
@@ -122,36 +124,22 @@ with tempfile.TemporaryDirectory() as tmp:
      if lo==18e9 or hi==40e9 and lo==1e8:
       assert floor>.014,name
      row['uniform_thru_bound']=floor
-    fixed=r['fixed'];fixed_model=np.array([[complex(v['re'],v['im']) for v in x['modeled']] for x in fixed['rows']]).reshape(-1,n.nports,n.nports);fixed_holdout=float(np.max(np.abs(fixed_model[1::2]-n.s[ix[1::2]])));row.update(fixed_full_max_error=fixed['maxError'],fixed_holdout_max_error=fixed_holdout,refinement=r['refinement'],automatic=r['automatic']);row.update(status='reference-mismatch' if failures else 'pass' if q['accepted'] else 'model-rejected',train_max_error=r['train']['maxError'],holdout_max_error=holdout,full_max_error=full,independent_max_error=float(np.max(np.abs(model-independent))),parametersSI=q['parametersSI'],offset=q['offset'])
+    row.update(status='reference-mismatch' if failures else 'pass' if q['accepted'] else 'model-rejected',train_max_error=r['train']['maxError'],train_rms_error=r['train']['rmsError'],holdout_max_error=holdout,holdout_rms_error=float(np.sqrt(np.mean(np.abs(model[1::2]-n.s[ix[1::2]])**2))),full_max_error=full,independent_max_error=float(np.max(np.abs(model-independent))),parametersSI=q['parametersSI'],offset=q['offset'])
     results.append(row)
   report[name]=dict(url=url,git_blob=sha,sha256=hashlib.sha256(data).hexdigest(),original_points=len(n),results=results)
- out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/('kit-broadband-auto-holdout.json' if AUTO else 'kit-broadband-refined-holdout.json' if REFINE else 'kit-broadband-holdout.json')).write_text(json.dumps(report,indent=2,allow_nan=False))
+ out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/'kit-broadband-holdout.json').write_text(json.dumps(report,indent=2,allow_nan=False))
  rows=[r for q in report.values() for r in q['results']]
- print(json.dumps(dict(dataset='characterized coax standards automatic holdout' if AUTO else 'characterized coax standards refined holdout' if REFINE else 'characterized coax standards broadband holdout',files=len(report),cases=len(rows),baseline_pass_count=sum(r.get('fixed_full_max_error',float('inf'))<=.01 for r in rows),pass_count=sum(r['status']=='pass' for r in rows),model_rejected=sum(r['status']=='model-rejected' for r in rows),refused=sum(r['status']=='refused' for r in rows),reference_mismatch=sum(r['status']=='reference-mismatch' for r in rows),scikit_oracle_singularities=sum(len(r.get('scikit_oracle_singularities',[])) for r in rows),max_abcd_error=max((r['max_abcd_error'] for r in rows if 'max_abcd_error' in r),default=None),holdout_improved=sum(r.get('holdout_max_error',float('inf'))<r.get('fixed_holdout_max_error',0)-1e-12 for r in rows),holdout_regressed=sum(r.get('holdout_max_error',0)>r.get('fixed_holdout_max_error',float('inf'))+1e-12 for r in rows),max_independent_error=max((r['independent_max_error'] for r in rows if 'independent_max_error' in r),default=None))),flush=True)
+ print(json.dumps(dict(dataset='characterized coax standards broadband holdout',files=len(report),cases=len(rows),pass_count=sum(r['status']=='pass' for r in rows),model_rejected=sum(r['status']=='model-rejected' for r in rows),reference_mismatch=sum(r['status']=='reference-mismatch' for r in rows),scikit_oracle_singularities=sum(len(r.get('scikit_oracle_singularities',[])) for r in rows),max_abcd_error=max(r['max_abcd_error'] for r in rows if 'max_abcd_error' in r))),flush=True)
+ for name,q in report.items():
+  for r in q['results']:
+   if 'form' in r:print(name[:16],[round(v/1e9,1) for v in r['band_Hz']],r['form'],r['free'],r['status'],*(round(r[k],5) for k in ('train_rms_error','holdout_rms_error','full_max_error')),flush=True)
 
 # Persist every case before rejecting any independent reference disagreement.
 assert not any(r['status']=='reference-mismatch' for r in rows),'Independent reconstruction disagreement; see per-frequency diagnostics'
-
-
-# Regression on fixed characterized records, not synthetic standards. Each
-# candidate is selected on even-indexed training points only; the odd
-# original frequency points remain untouched until independent evaluation.
-if AUTO:
- for name,band,order in [
-  ('open(f)_101165.s1p',[18e9,40e9],0),
-  ('open(f)_101165.s1p',[1e8,40e9],1),
-  ('short(f)_101180.s1p',[18e9,40e9],0),
-  ('Thru(ff)_101504.s2p',[6e9,18e9],0),
- ]:
-  row=next(r for r in report[name]['results'] if r['band_Hz']==band and r['order']==order)
-  assert row['status']=='pass' and row['holdout_max_error']<=.01 and row['full_max_error']<=.01, (name,row)
-  ref=row['automatic']['adaptiveRefinement']
-  assert ref and 0<ref['attempted']<=ref['maxEvaluations']<=192 and ref['acceptedSteps']>0,(name,row)
-
-if AUTO:
- # Physical characterized Load: direct complex-S minimax terminal coefficient
- # refinement held out every other original measured frequency (no tuning on holdout).
- row=next(r for r in report['match(f)_101170.s1p']['results'] if r['band_Hz']==[6e9,18e9] and r['order']==0)
- assert row['status']=='pass' and row['holdout_max_error']<=.01 and row['full_max_error']<=.01,row
- ref=row['automatic']['coefficientRefinement']
- assert ref and 0<ref['attempted']<=ref['maxEvaluations']<=280 and ref['acceptedSteps']>0,row
+for name,q in report.items():
+ fits=[r for r in q['results'] if 'form' in r];kind=FILES[name][0]
+ for r in fits:
+  # The points between are met as well as those of the fit, and one coefficient more is never farther away.
+  assert r['holdout_rms_error']<=1.5*r['train_rms_error']+3e-4,(name,r)
+  lower=[t for t in fits if t['band_Hz']==r['band_Hz'] and t['form']==r['form']-2] if kind in ('open','short') else []
+  assert not lower or r['train_rms_error']<=lower[0]['train_rms_error']*(1+1e-4),(name,r)

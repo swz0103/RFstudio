@@ -1,5 +1,6 @@
 // A project opened on another computer gives the same verdict, whatever that computer was used for before.
 // Run after `npm run build`: node tests/e2e/bench-shared-spec.cjs
+process.env.RF_BENCH_HTML ??= require('node:path').resolve(__dirname, '../../build/RF_Studio_analysis.html'); // The tools are not in the delivered file.
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url'), { engine } = require('../support/browser.cjs');
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
 const rows = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/reference.json'))).filter.rows, s2p = (name, k = 1) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + rows.map(([f, a, b, c, d, e, g, h, i]) => [f, a * k, b * k, e, g, c, d, h, i].join(' ')).join('\n')) });

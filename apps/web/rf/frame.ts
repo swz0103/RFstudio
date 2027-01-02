@@ -1,3 +1,4 @@
+import {typedNumber} from '../../../packages/model/typed-number';
 import type {NetFile} from './remembered';
 import {show} from './number-text';
 export {fixed,show} from './number-text';
@@ -28,7 +29,7 @@ export const inOhms=(n:NetworkView):NetworkView=>n.z0.every(z=>z.re===1&&!z.im)?
 export const ohmNote=(...nets:readonly NetworkView[])=>nets.some(n=>inOhms(n)!==n)?'　檔案沒寫實際阻抗，當作 50 Ω':'';
 export const ghz=(hz:number|undefined)=>hz===undefined?'':show(hz/1e9)+' GHz';
 export const plain=(e:unknown,fallback:string)=>{const t=(e as Error).message;return /[\u4e00-\u9fff]/.test(t)?t:fallback};
-export const number=(t:string)=>{const v=t.trim().replace('−','-');return v===''?NaN:Number(v)};
+export const number=typedNumber;
 export abstract class ToolFrame implements RfTool{
  readonly root=el('div','b-cal-design b-rf');protected readonly head=el('div','b-result-head');protected readonly main=el('div','b-design-main');protected readonly form=el('div','b-form');protected readonly figure:FigureView;protected chosen='';
  /** Name of the tool, for the files and charts it makes. */

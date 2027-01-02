@@ -17,8 +17,8 @@ import public_data
 
 class RunnerTests(unittest.TestCase):
     def test_inventory(self):
-        self.assertEqual([len(runner.plan(g)) for g in ('pages', 'files')], [24, 10])
-        self.assertEqual(len(set(runner.plan("all"))), 34)
+        self.assertEqual([len(runner.plan(g)) for g in ('pages', 'files', 'analysis')], [25, 10, 17])
+        self.assertEqual(len(set(runner.plan("all"))), 52)
         # Every suite in the folder is registered, and every registered suite exists.
         helpers = {'product.cjs'}
         self.assertEqual({p.name for p in runner.HERE.glob('*.cjs')} - helpers, {name for name, _ in runner.plan('all')})
@@ -46,6 +46,13 @@ class RunnerTests(unittest.TestCase):
             path.touch()
             with patch.object(runner, 'HTML', path), patch.object(runner, 'HERE', path.parent), patch.object(runner.shutil, 'which', return_value=None):
                 self.assertEqual(runner.run_suite(path.name, {})[0], 'BLOCKED')
+
+    def test_calculations_run_on_their_own_file(self):
+        with patch.object(runner, 'run_suite', return_value=('PASS', '', '')) as run, contextlib.redirect_stdout(io.StringIO()):
+            runner.main([])
+        pages = {(call.args[0], call.args[2]) for call in run.call_args_list}
+        self.assertIn(('bench-rf-tools.cjs', runner.ANALYSIS), pages)
+        self.assertEqual({page for name, page in pages if name == 'bench.cjs'}, {runner.HTML, runner.ANALYSIS})
 
     def test_command_failure_and_timeout(self):
         with tempfile.TemporaryDirectory() as tmp:

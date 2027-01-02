@@ -2,17 +2,17 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const B='../../build/packages/',{parseTouchstone}=require(B+'parsers/touchstone');
 const {calibrateTrlSweep}=require(B+'calibration/trl-sweep'),{calibrateMultilineDutSweep}=require(B+'calibration/trl-multiline-sweep');
-const {characterizeLineSweep,MEASURED_LINE_TOLERANCE}=require(B+'analysis/line-sweep');
+const {characterizeLine}=require(B+'analysis/line-sweep');
 const root=path.join(__dirname,'../fixtures/measured');let id=0;
 const read=f=>parseTouchstone(path.basename(f),fs.readFileSync(path.join(root,f),'utf8'),f+'#'+(++id));
 const median=v=>[...v].sort((a,b)=>a-b)[v.length>>1],abs=z=>Math.hypot(z.re,z.im),ok=rows=>rows.filter(q=>q.status==='ok');
 const pcb=n=>read('pcb-sma-multiline/'+n),board=n=>read('pcb-15mm-trl/'+n);
 const planes={reflectPlane:'thru-midpoint',outputPlane:'thru-midpoint',isolation:'explicit-zero-assumption'};
-const report={kind:'measured-qr',standardTolerance:.1,excess:'report'};
+const report={kind:'measured-qr'};
 const pcbTrl=(dut,solver)=>{const reflect=pcb('short_0_0mm.s2p');return {...planes,thru:pcb('line_0_0mm.s2p'),line:pcb('line_2_5mm.s2p'),reflectInput:'paired-s2p',reflect1:reflect,reflect2:reflect,dut:pcb(dut),
- thruLengthM:0,lineLengthM:2.5e-3,phaseVelocityMin:1.4e8,phaseVelocityMax:1.8e8,expectedReflectPhaseRad:Math.PI,switchTerms:{kind:'measured',forward:pcb('Gamma_21.s1p'),reverse:pcb('Gamma_12.s1p')},solver};};
+ thruLengthM:0,lineLengthM:2.5e-3,phaseVelocity:1.6e8,expectedReflectPhaseRad:Math.PI,switchTerms:{kind:'measured',forward:pcb('Gamma_21.s1p'),reverse:pcb('Gamma_12.s1p')},solver};};
 const boardTrl=solver=>({...planes,thru:board('thru.s2p'),line:board('line_15mm.s2p'),reflectInput:'separate-s1p',reflect1:board('open_A.s1p'),reflect2:board('open_B.s1p'),dut:board('line_15mm.s2p'),
- thruLengthM:0,lineLengthM:15e-3,phaseVelocityMin:1.7e8,phaseVelocityMax:2e8,expectedReflectPhaseRad:0,switchTerms:{kind:'measured',forward:board('sw_forward.s1p'),reverse:board('sw_reverse.s1p')},solver});
+ thruLengthM:0,lineLengthM:15e-3,phaseVelocity:1.85e8,expectedReflectPhaseRad:0,switchTerms:{kind:'measured',forward:board('sw_forward.s1p'),reverse:board('sw_reverse.s1p')},solver});
 
 test('single-line TRL solves measured PCB standards where the ideal solver refuses every point',()=>{
  assert.equal(ok([...calibrateTrlSweep(pcbTrl('line_10_0mm.s2p',undefined))]).length,0);
@@ -30,27 +30,25 @@ test('single-line TRL on a second PCB with separate open standards',()=>{
  const rows=[...calibrateTrlSweep(boardTrl(report))];assert.equal(rows.length,696);assert.ok(ok(rows).length>=447,String(ok(rows).length));
 });
 test('a large standard residual is reported, not refused',()=>{
- const tight={...report,standardTolerance:1e-4},rows=[...calibrateTrlSweep(pcbTrl('step_line.s2p',tight))],loose=[...calibrateTrlSweep(pcbTrl('step_line.s2p',report))];
- assert.equal(ok(rows).length,ok(loose).length);assert.deepEqual(rows.map(q=>q.value?.calibrated),loose.map(q=>q.value?.calibrated));
+ const rows=[...calibrateTrlSweep(pcbTrl('step_line.s2p',report))];
  const over=ok(rows).filter(q=>q.value.standardFitResidual>1e-4);assert.ok(over.length>0);
  const refused=[...calibrateTrlSweep(pcbTrl('step_line.s2p',{kind:'measured-qr',standardTolerance:1e-4}))];
- assert.equal(ok(refused).length,ok(rows).length-over.length);
+ assert.equal(ok(refused).length,ok(rows).length-over.length);for(const q of ok(refused))assert.deepEqual(q.value.calibrated,rows[q.index].value.calibrated);
+ for(const bad of [0,1,-1,NaN])assert.throws(()=>[...calibrateTrlSweep(pcbTrl('step_line.s2p',{kind:'measured-qr',standardTolerance:bad}))],/tolerance/);
 });
 test('multiline TRL: held-out 50 mm PCB line is matched and nearly lossless in trend',()=>{
  const short=pcb('short_0_0mm.s2p'),one=(n,k)=>({...n,ports:1,sourceId:n.sourceId+'p'+k,z0:[n.z0[0]],mask:new Uint8Array(n.freqHz.length).fill(1),data:Float64Array.from({length:2*n.freqHz.length},(_,i)=>n.data[8*(i>>1)+6*k+i%2])});
  const lines=[['0_0',0],['2_5',2.5e-3],['10_0',10e-3],['15_0',15e-3]].map(([n,lengthM])=>({lengthM,network:pcb('line_'+n+'mm.s2p')}));
- const rows=[...calibrateMultilineDutSweep({lines,phaseVelocityMin:1.4e8,phaseVelocityMax:1.8e8,switchTerms:{kind:'measured',forward:pcb('Gamma_21.s1p'),reverse:pcb('Gamma_12.s1p')},isolation:'explicit-zero-assumption',reflect1:one(short,0),reflect2:one(short,1),dut:pcb('line_50_0mm.s2p'),reflectOffsetM:0,expectedReflectPhaseRad:Math.PI,outputPlane:'thru-midpoint'})],good=ok(rows);
+ const rows=[...calibrateMultilineDutSweep({lines,phaseVelocity:1.6e8,switchTerms:{kind:'measured',forward:pcb('Gamma_21.s1p'),reverse:pcb('Gamma_12.s1p')},isolation:'explicit-zero-assumption',reflect1:one(short,0),reflect2:one(short,1),dut:pcb('line_50_0mm.s2p'),reflectOffsetM:0,expectedReflectPhaseRad:Math.PI,outputPlane:'thru-midpoint'})],good=ok(rows);
  assert.ok(good.length>=.95*rows.length,String(good.length));
  const band=good.filter(q=>q.frequencyHz>=1e9&&q.frequencyHz<=15e9);assert.ok(median(band.map(q=>abs(q.calibrated[0][0])))<.08);
 });
-test('line characterization accepts measured lines and marks half-wave regions',()=>{
- const longer=read('wafer-lines/Cascade_line_1800u.s2p'),shorter={network:read('wafer-lines/Cascade_line_0450u.s2p'),lengthM:.45e-3};
- for(const pair of [undefined,shorter]){
-  const input={longer,lengthM:1.8e-3,...(pair?{shorter:pair}:{}),referencePlane:'calibrated-line-ends',phaseVelocityMin:1.15e8,phaseVelocityMax:1.5e8};
-  assert.equal(ok([...characterizeLineSweep(input)]).length,0);
-  const rows=[...characterizeLineSweep({...input,modelTolerance:MEASURED_LINE_TOLERANCE})],good=ok(rows);assert.ok(good.length>=.9*rows.length);
-  const clear=good.filter(q=>!q.value.nearHalfWave),near=good.filter(q=>q.value.nearHalfWave);
-  assert.ok(near.length>0);assert.ok(Math.abs(median(clear.map(q=>q.value.characteristicOhms.re))-50)<2);
+test('line characterization of measured lines on a wafer: 50 Ω from one line and from two',()=>{
+ const longer=read('wafer-lines/Cascade_line_1800u.s2p'),short=read('wafer-lines/Cascade_line_0450u.s2p');
+ for(const input of [{longer,lengthM:1.8e-3},{longer:short,lengthM:.45e-3},{longer,lengthM:1.8e-3,shorter:{network:short,lengthM:.45e-3}}]){
+  const {rows,law}=characterizeLine({...input,calibratedEnds:true}),good=ok(rows);assert.equal(good.length,rows.length);
+  const clear=good.filter(q=>!q.weak);assert.ok(Math.abs(median(clear.map(q=>q.line.ohms.re))-50)<1);assert.ok(law.rawLossTangent>0&&law.misfit<.05);
+  // Near a half wave one frequency alone is far off; the line through all of them is not.
+  assert.ok(Math.max(...clear.map(q=>Math.abs(q.line.ohms.re-50)))<3);const far=get=>Math.max(...good.filter(q=>q.weak!=='short').map(q=>Math.abs(get(q).re-50)));assert.ok(far(q=>q.line.ohms)<far(q=>q.seenOhms)/2,far(q=>q.line.ohms)+' '+far(q=>q.seenOhms));
  }
- for(const modelTolerance of [0,-1,1,NaN])assert.ok(ok([...characterizeLineSweep({longer,lengthM:1.8e-3,referencePlane:'calibrated-line-ends',phaseVelocityMin:1.15e8,phaseVelocityMax:1.5e8,modelTolerance})]).length===0);
 });

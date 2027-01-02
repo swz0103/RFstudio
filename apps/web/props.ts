@@ -1,3 +1,4 @@
+import {typedNumber} from '../../packages/model/typed-number';
 import type {DrawnKind,Plot} from '../../packages/model/plot';
 import {defaults,type Settings} from '../../packages/model/plot';
 import {TIDY_LINE} from '../../packages/chart/multi';
@@ -45,7 +46,7 @@ export class PropsPanel {
   const some=this.on.chosen.on(p),t=some.at(-1),also=some.map(q=>q.id).filter(id=>id!==t?.id);
   const settings=(change:(s:Settings)=>void)=>{const next=structuredClone(host.plots().find(q=>q.id===p.id)?.settings??defaults());change(next);if(!host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:next}}))this.render()};
   const trace=(patch:TracePatch)=>{if(t&&!host.dispatch({type:'trace-edit',plotId:p.id,traceId:t.id,also:patch.name===undefined?also:[],patch}))this.render()};
-  const number=(text:string)=>{const v=Number(text.replace('−','-').trim());if(!text.trim()||!Number.isFinite(v)){host.report('請輸入數字');this.render();return undefined}return v};
+  const number=(text:string)=>{const v=typedNumber(text);if(!Number.isFinite(v)){host.report('請輸入數字');this.render();return undefined}return v};
   const refuse=(why:string)=>{host.report(why);this.render()},tabs=TABS.map(([k,n])=>{const b=act(n,()=>{this.tab=k;this.render()},'b-tab');b.setAttribute('aria-pressed',String(this.tab===k));return b}),body=el('div','b-props-body',...(this.tab==='curves'?this.curves(p,some,trace,number,refuse):this.tab==='marks'?this.marks.render(p,settings,refuse):this.tab==='file'?this.file(p):this.look(p,settings,number,refuse)));
   const {page}=this.out;
   refill(this.root,el('div','b-props-head',...tabs,this.pin,iconAct('close','關閉曲線圖細節',this.close)),body,el('div','b-props-out',act('輸出',()=>void this.out.image(p),'b-primary'),act('預覽',()=>previewChart(host,this.out,p.id),'b-second'),choice('檔案格式',FIGURE_FILES,page.format,v=>{this.out.set({format:v});host.redraw()})));

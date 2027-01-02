@@ -1,6 +1,7 @@
 import {pictureSize,setPngDpi} from '../../../packages/chart/export';
 import {writePng} from '../../../packages/format/png-write';
 import {renderPlot,Plot,Curve} from '../../../packages/chart/multi';
+import {viewport} from '../../../packages/chart/viewport';
 import type {DisplaySize} from '../../../packages/model/plot-geometry';
 let latestDownloadUrl:string|undefined;
 // Chrome silently drops the eleventh download within a second, so a later one waits its turn. Holds when each was sent.
@@ -20,10 +21,12 @@ export function download(data:Blob,name:string){
  const send=()=>{const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';document.body.append(a);try{a.click();}finally{setTimeout(()=>a.remove(),0);}};
  if(wait>0)setTimeout(send,wait);else send();
 }
+/** Lines have no pixels: a file of lines is as fine as the finest picture. */
+const FINEST=1200;
 /** `size` redraws the chart for that box instead of the published 900-wide shape; `widthMm` sets the
- * physical width. An embedded font travels with the file, so it looks the same on another computer. */
-export function svgExport(p:Plot,curves:Curve[],size?:DisplaySize,widthMm?:number){
- let svg=renderPlot(p,curves,false,size??false);
+ * physical width and `dpi` how finely a long curve is drawn. An embedded font travels with the file, so it looks the same on another computer. */
+export function svgExport(p:Plot,curves:Curve[],size?:DisplaySize,widthMm?:number,dpi=FINEST){
+ const wide=size?.width??(p.kind==='xy'?viewport(p,curves).layout.width:900);let svg=renderPlot(p,curves,false,size??false,widthMm?widthMm/25.4*dpi/wide:1);
  const face=svg.includes('font-family="Inter')?document.getElementById('interFace')?.textContent:undefined;
  if(face)svg=svg.replace(/<svg [^>]*>/,open=>`${open}<style>${face}</style>`);
  return svg.replace(/viewBox="0 0 (\d+) (\d+)"/,(_,w,h)=>`viewBox="0 0 ${w} ${h}" `+(widthMm?`width="${widthMm}mm" height="${+(widthMm*h/w).toFixed(3)}mm"`:`width="${w}" height="${h}"`));

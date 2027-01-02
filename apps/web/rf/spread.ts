@@ -2,7 +2,7 @@ import {networkTrace} from '../../../packages/analysis/network-projection';
 import type {Curve} from '../../../packages/chart/multi';
 import {usable} from '../../../packages/model/network';
 import {isReflection,rfModeLabels,rfModeScale} from '../../../packages/model/projection-version';
-import {spread,type Spread} from '../../../packages/rf-tools/spread';
+import {apart,spread,withinEdges,type Spread} from '../../../packages/rf-tools/spread';
 import {dbFloor} from '../cal/figure-view';
 import {openPicker} from '../cal/picker';
 import {act,choice,el,refill} from '../dom';
@@ -18,9 +18,9 @@ function sameTurn(data:{hz:number[];y:number[]}[],r:Spread){
 export class SpreadTool extends ToolFrame{
  private ids:readonly string[]=[];private param='';private mode:Mode='db';private lit='';
  /** Values of one file; a point that must not be trusted, or a delay that rests on one, is left out. */
- private values(f:NetFile,i:number,j:number){
-  const n=f.net,ok=Array.from({length:n.freqHz.length},(_,k)=>usable(n,k,i,j)),scale=rfModeScale(this.mode),whole=(k:number)=>ok[k]&&(!neighbours(this.mode)||(ok[k-1]??true)&&(ok[k+1]??true));
-  return {hz:Array.from(n.freqHz),y:networkTrace(n,i,j,this.mode,1e9,'engineering-v2').map((p,k)=>whole(k)?p.y*scale:NaN)};
+ private values(f:NetFile,i:number,j:number,mode:Mode=this.mode){
+  const n=f.net,ok=Array.from({length:n.freqHz.length},(_,k)=>usable(n,k,i,j)),scale=rfModeScale(mode),whole=(k:number)=>ok[k]&&(!neighbours(mode)||(ok[k-1]??true)&&(ok[k+1]??true));
+  return {hz:Array.from(n.freqHz),y:networkTrace(n,i,j,mode,1e9,'engineering-v2').map((p,k)=>whole(k)?p.y*scale:NaN)};
  }
  protected use(id:string){this.ids=[...this.ids,id];this.render()}
  override showFiles(ids:readonly string[]){this.ids=[];super.showFiles(ids)}
@@ -53,7 +53,8 @@ export class SpreadTool extends ToolFrame{
   const at=files.findIndex(f=>f.source.id===this.lit),curves=[line('max','最大',DARK,k=>r.rows[k].max,{fill:{to:'min'},width:1.4}),line('median','中位數','#171c21',k=>r.rows[k].median,{width:2}),line('min','最小',DARK,k=>r.rows[k].min,{width:1.4}),...(at<0?[]:[line('own',names[at],ORANGE,k=>data[at].y[r.at[k][at]],{width:2})])];
   this.figure.reads={name:(id,k)=>{const q=r.rows[k];return !q?.count?'':id==='max'?names[q.top]:id==='min'?names[q.bottom]:''},pick:(id,k)=>{const q=r.rows[k],n=id==='max'?q?.top:id==='min'?q?.bottom:undefined;if(n!==undefined&&n>=0){this.lit=files[n].source.id;this.render()}}};
   this.draw(curves,[],this.mode==='db'?dbFloor(curves):[undefined,undefined]);
-  const edge=(n:number,k:'top'|'bottom')=>r.rows.filter(q=>q[k]===n).length;
-  refill(this.form,...form,el('p','b-opt-head','在邊界上的點數'),el('div','b-judged',...files.map((f,n)=>{const b=act('',()=>{this.lit=n===at?'':f.source.id;this.render()},'b-tab'),t=edge(n,'top'),l=edge(n,'bottom');b.append(el('span','',names[n]),el('b','',t||l?[t?`最高 ${t}`:'',l?`最低 ${l}`:''].filter(Boolean).join('　'):'都在中間'));b.title=names[n];b.setAttribute('aria-pressed',String(n===at));return b})),el('p','b-note','點檔名或圖上的邊界，會把那個檔案畫出來'));
+  const edge=(n:number,k:'top'|'bottom')=>r.rows.filter(q=>q[k]===n).length,far=apart(files.map(f=>this.values(f,i,j,'mag')),r),order=files.map((_,n)=>n);if(far)order.sort((a,b)=>far[b].score-far[a].score);
+  const say=(n:number)=>{if(far)return `${far[n].standsOut?'特別不一樣　':''}${far[n].mean.toFixed(1)} 倍`;const t=edge(n,'top'),l=edge(n,'bottom');return t||l?[t?`最高 ${t}`:'',l?`最低 ${l}`:''].filter(Boolean).join('　'):'都在中間'};
+  refill(this.form,...form,el('p','b-opt-head',far?'離中間多遠':'在邊界上的點數'),el('div','b-judged',...order.map(n=>{const f=files[n],b=act('',()=>{this.lit=n===at?'':f.source.id;this.render()},'b-tab');b.append(el('span','',names[n]),el('b','',say(n)));b.title=names[n];b.setAttribute('aria-pressed',String(n===at));return b})),el('p','b-note','點檔名或圖上的邊界，會把那個檔案畫出來'),...(far?[el('p','b-note',`用 |${name}| 比，1 倍是這些檔案在同一頻率的一般距離。「特別不一樣」只是提醒，沒問題的檔案偶爾也會被標出`)]:[]),el('p','b-note',`同一種東西再量一個，單一頻率落在最大和最小之間的機會約 ${Math.round(100*withinEdges(files.length))}%，整條都落在裡面的機會很小`));
  }
 }

@@ -26,11 +26,11 @@ test('ticks follow the wanted step; an absurd one falls back to a round step',()
  a.deepEqual(ticksOf([1,10],{scale:'linear',step:4},1).major,[4,8]);
  a.ok(ticksOf([0,10],{scale:'linear',step:1e-5},0).major.length<20);
  const t=ticksOf([0,100],{scale:'linear',step:10,break:{from:25,to:75}},0);a.deepEqual(t.major,[0,10,20,80,90,100]);
- a.deepEqual(ticksOf([0,3],{scale:'log',step:undefined},0).labels,['1','10','100','1000'],'nothing set: as before');
+ a.deepEqual(ticksOf([0,3],{scale:'log',step:undefined},0).labels,['1','3','10','30','100','300','10^3'],'nothing set: nearest to six labels');
 });
 test('numbers in a fixed or scientific form',()=>{
  a.equal(writeTick(2.5,{style:'fixed',digits:2}),'2.50');a.equal(writeTick(-1e-9,{style:'fixed',digits:1}),'0.0');a.equal(writeTick(-12000,{style:'sci',digits:1}),'-1.2×10^4');a.equal(writeTick(0,{style:'sci',digits:1}),'0');
- a.deepEqual(ticksOf([3,5],{scale:'log',format:{style:'sci',digits:0}},0).labels,['1×10^3','1×10^4','1×10^5']);
+ a.deepEqual(ticksOf([3,5],{scale:'log',format:{style:'sci',digits:0}},0).labels,['1×10^3','3×10^3','1×10^4','3×10^4','1×10^5']);
  const svg=renderPlot(chart({x:{scale:'linear',format:{style:'sci',digits:0},min:0,max:4000,step:1000}}),[curve(line)]);a.match(svg,/>1×10<tspan[^>]*>3<\/tspan>/);
 });
 test('settings are checked',()=>{

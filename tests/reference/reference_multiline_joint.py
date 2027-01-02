@@ -8,69 +8,91 @@ from product import PAGE, Calibration, bring
 from pathlib import Path
 import numpy as np
 from skrf.calibration import NISTMultilineTRL,unterminate
-from reference_published_tug import published_tug
+from reference_published_tug import level,published_tug,shown_lengths
 ROOT=Path(__file__).resolve().parents[2]
-TUG_LIMIT,NIST_LIMIT=1e-9,.006
-def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms=None,velocity=(1e8,2e8),er_est=5+0j,browser_check=False):
+# The product takes one round from the delays to the lengths. Another round, which is what the check does, may still move them
+# a little: 5 µm is the way of light in 17 fs.
+TUG_LIMIT,NIST_LIMIT,LENGTH_LIMIT=1e-9,.006,5e-6
+SOLVE="""const fs=require('node:fs'),B='./build/packages/',{prepareMultilineTrl}=require(B+'calibration/trl-multiline'),{shownLengths}=require(B+'calibration/line-lengths'),{expectation}=require(B+'rf-core/propagation');
+const cases=JSON.parse(fs.readFileSync(0,'utf8')),alike=process.argv[3]==='alike',solve=(k,lengths,expectedPerM)=>prepareMultilineTrl({...cases[k],...(alike?{weights:lengths.map(()=>1)}:{}),lines:lengths.map((lengthM,i)=>({lengthM,measured:cases[k].measured[i]})),expectedPerM});
+const {lengths,speed}=shownLengths({hz:cases.map(q=>q.frequencyHz),lengths:JSON.parse(process.argv[2]),speed:Number(process.argv[1]),line:(i,k)=>cases[k].measured[i],solve:(k,l,e)=>solve(k,l,e).diagnostics}),e=expectation(speed);
+const rows=cases.map((q,k)=>{try{const p=solve(k,lengths,e.at(q.frequencyHz));e.learn(q.frequencyHz,p.diagnostics.gammaPerM,lengths);return {status:'estimated',calibrated:p.apply(q.dut),diagnostics:p.diagnostics}}catch(x){return {status:'refused',reason:x.message}}});
+process.stdout.write(JSON.stringify({lengths,rows}));"""
+def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms=None,er_est=5+0j,browser_check=False):
     """The product's multiline solver against the authors' program for the same method and scikit-rf's NIST one.
-    Both limits are asserted, so a solver that gets worse fails here."""
-    ref=NISTMultilineTRL(measured=[lines[0],reflect,*lines[1:]],Grefls=[-1],
-                         l=list(absolute_lengths),refl_offset=[reflect_offset],
-                         ref_plane=0,er_est=er_est,switch_terms=switch_terms)
-    ref.run()
-    expected=ref.apply_cal(dut).s
+    Both limits are asserted, so a solver that gets worse fails here. Both programs take the transmission from the first
+    line; the product sets it by all lines, and so do the references here, by a calculation of their own (`level`). The
+    lengths are those that the lines themselves show; the product finds them and `shown_lengths` has to find them as well.
+    In both programs all lines count the same, so they do here, too. What it is worth that the product lets a line with a bad
+    contact count less, and that it does that right, is in reference_multiline_robust.py. The check of the page has it."""
     def resolved(n):return unterminate(n,*switch_terms) if switch_terms is not None else n.copy()
-    lc=[resolved(n) for n in lines];rc=resolved(reflect);dc=resolved(dut)
-    # The product takes the two reflections alone, as single-port files give them. What leaks between the
-    # ports of the reflect enters the authors' program, so it is left out there too; its effect is reported.
-    leak=float(np.max(np.abs(rc.s[:,[0,1],[1,0]])));bare=rc.copy();bare.s[:,0,1]=0;bare.s[:,1,0]=0
-    full,_,_=published_tug(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms,er_est)
-    tug,tug_gamma,tug_meta=published_tug(lc,bare,dc,absolute_lengths,reflect_offset,None,er_est)
+    lc=[resolved(n) for n in lines];rc=resolved(reflect);dc=resolved(dut);typed=list(absolute_lengths)
     def c(v):return dict(re=float(v.real),im=float(v.imag))
     def matrix(v):return [[c(x) for x in row] for row in v]
     def array(m):return np.array([[complex(v['re'],v['im']) for v in r] for r in m])
-    cases=[dict(lines=[dict(lengthM=l,measured=matrix(n.s[i])) for l,n in zip(absolute_lengths,lc)],
-                referenceOhms=float(lines[0].z0[i,0].real),frequencyHz=float(f),
-                phaseVelocityMin=velocity[0],phaseVelocityMax=velocity[1],
+    cases=[dict(measured=[matrix(n.s[i]) for n in lc],frequencyHz=float(f),
                 measurementState='common-error-boxes-switch-terms-resolved',
                 isolation='explicit-zero-assumption',measuredPort1Reflect=c(rc.s[i,0,0]),
                 measuredPort2Reflect=c(rc.s[i,1,1]),reflectOffsetM=reflect_offset,
                 expectedReflectPhaseRad=float(np.pi),outputPlane='thru-ends',dut=matrix(dc.s[i]))
            for i,f in enumerate(dut.f)]
-    js="""const fs=require('node:fs'),{prepareMultilineTrl}=require('./build/packages/calibration/trl-multiline');process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{const p=prepareMultilineTrl(q);return {status:'estimated',diagnostics:p.diagnostics,calibrated:p.apply(q.dut)}}catch(e){return {status:'refused',diagnostic:e.message}}})));"""
-    run=lambda inputs:json.loads(subprocess.run(['node','-e',js],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
-    actual=run(cases);assert len(actual)==len(dut)
-    rows=[];tug_errors=[];errors=[];gamma=[];tug_gamma_errors=[];db=[]
+    # The product follows the propagation from point to point, as its own sweep does; the speed starts it.
+    speed=299792458/np.sqrt(float(np.real(er_est)))
+    run=lambda inputs,shares='alike':json.loads(subprocess.run(['node','-e',SOLVE,str(speed),json.dumps(typed),shares],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
+    solution=run(cases);actual=solution['rows'];absolute_lengths=solution['lengths'];assert len(actual)==len(dut)
+    ref=NISTMultilineTRL(measured=[lines[0],reflect,*lines[1:]],Grefls=[-1],
+                         l=list(absolute_lengths),refl_offset=[reflect_offset],
+                         ref_plane=0,er_est=er_est,switch_terms=switch_terms)
+    ref.run()
+    expected=level(ref.apply_cal(dut).s,[ref.apply_cal(n).s for n in lines],absolute_lengths,ref.gamma)
+    # The product takes the two reflections alone, as single-port files give them. What leaks between the
+    # ports of the reflect enters the authors' program, so it is left out there too; its effect is reported.
+    leak=float(np.max(np.abs(rc.s[:,[0,1],[1,0]])));bare=rc.copy();bare.s[:,0,1]=0;bare.s[:,1,0]=0
+    full,full_lines,full_gamma,_=published_tug(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms,er_est)
+    full=level(full,full_lines,absolute_lengths,full_gamma)
+    tug,tug_lines,tug_gamma,tug_meta=published_tug(lc,bare,dc,absolute_lengths,reflect_offset,None,er_est)
+    again=shown_lengths(dut.f,tug_lines,absolute_lengths,tug_gamma);length_gap=float(max(abs(again-absolute_lengths)));assert length_gap<LENGTH_LIMIT,length_gap
+    tug=level(tug,tug_lines,absolute_lengths,tug_gamma)
+    # What the product makes of the first line, as a part of what that line must be: one, in programs that start from it.
+    first=run([dict(q,dut=q['measured'][0]) for q in cases])['rows'];start=[float(abs(array(q['calibrated'])[1,0]*np.exp(complex(*(q['diagnostics']['gammaPerM'][k] for k in ('re','im')))*absolute_lengths[0]))) for q in first]
+    toss=[];rows=[];tug_errors=[];errors=[];gamma=[];tug_gamma_errors=[];db=[]
     for i,(f,q) in enumerate(zip(dut.f,actual)):
         row=dict(frequency_Hz=float(f),result=q,tug_s=matrix(tug[i]),natural_reference_s=matrix(expected[i]))
         if q['status']=='estimated':
             s=array(q['calibrated']);assert np.isfinite(s).all()
+            g=complex(*(q['diagnostics']['gammaPerM'][k] for k in ('re','im')));seen=complex(*(q['diagnostics']['solvedReflect'][k] for k in ('re','im')))
+            # The reflect settles nothing but a sign. Where it is a quarter turn from the phase that was given for it, no program can
+            # tell the sign, and each takes its own. How the transmission is set turns the reflect by up to 1.7 degrees, so that far
+            # from a quarter turn the other sign is as good.
+            other=s*np.array([[-1,1],[1,-1]])
+            if abs(np.cos(np.angle(seen)-np.pi+2*g.imag*(reflect_offset-absolute_lengths[0]/2)))<.03 and np.max(np.abs(other-tug[i]))<np.max(np.abs(s-tug[i])):
+                toss.append(float(f));s=other
             err=float(np.max(np.abs(s-expected[i])));errors.append(err)
             t_err=float(np.max(np.abs(s-tug[i])));tug_errors.append(t_err)
-            g=complex(*(q['diagnostics']['gammaPerM'][k] for k in ('re','im')));ge=float(abs(g-ref.gamma[i]));gamma.append(ge)
+            ge=float(abs(g-ref.gamma[i]));gamma.append(ge)
             tug_gamma_errors.append(float(abs(g-tug_gamma[i])))
             e=float(20*np.log10(abs(s[1,0])/abs(expected[i,1,0])));db.append(abs(e))
             row.update(max_complex_s_error=err,max_tug_complex_s_error=t_err,gamma_abs_error_per_m=ge,s21_delta_db=e)
         rows.append(row)
     assert len(errors)==len(dut),(len(errors),len(dut))
     assert max(tug_errors)<TUG_LIMIT,max(tug_errors)
+    assert len(toss)<=.02*len(dut),toss
     # At a few points of one set scikit-rf's own answer jumps away from both programs; there it settles nothing.
     split=np.max(np.abs(full-expected),axis=(1,2))>NIST_LIMIT;clear=np.array(errors)[~split]
     assert split.mean()<.01 and max(clear)<NIST_LIMIT,(int(split.sum()),max(clear))
     browser=None
     if browser_check:
-        # What the page assumes: the reflect at the middle of the thru, and a speed within 12 % of the one entered.
-        er=float(np.real(er_est));v=299792458/np.sqrt(er)
-        page=run([dict(q,reflectOffsetM=absolute_lengths[0]/2,phaseVelocityMin=v*(1-.12),phaseVelocityMax=v*(1+.12)) for q in cases])
-        browser=browser_measured_sweep(lc,rc,dc,absolute_lengths,er,page)
+        # What the page assumes: the reflect at the middle of the thru.
+        er=float(np.real(er_est));page=run([dict(q,reflectOffsetM=typed[0]/2) for q in cases],'as the page')['rows']
+        browser=browser_measured_sweep(lc,rc,dc,typed,er,page)
         print(json.dumps(dict(dataset='measured MPI multiline Web sweep',**browser)),flush=True)
-    return dict(browser_sweep=browser,published_tug=tug_meta,scope='external physical holdout; natural line impedance; zero isolation assumption; not formal qualification',
-                absolute_lengths_m=list(absolute_lengths),reflect_offset_m=reflect_offset,
+    return dict(first_line_transmission=start,browser_sweep=browser,published_tug=tug_meta,scope='external physical holdout; natural line impedance; zero isolation assumption; not formal qualification',
+                typed_lengths_m=typed,absolute_lengths_m=list(absolute_lengths),length_difference_m=length_gap,reflect_offset_m=reflect_offset,
                 points=len(dut),estimated=len(errors),refused=len(dut)-len(errors),
                 tug_max_complex_s_error=max(tug_errors),tug_median_complex_s_error=float(np.median(tug_errors)),tug_max_gamma_error_per_m=max(tug_gamma_errors),
                 tug_vs_nist_max_complex_s_error=float(np.max(np.abs(full-expected))),
                 reflect_leak_max=leak,reflect_leak_effect=float(np.max(np.abs(full-tug))),
-                references_disagree_hz=[float(f) for f in dut.f[split]],max_complex_s_error=float(max(clear)),median_complex_s_error=float(np.median(errors)),
+                reflect_tells_no_sign_hz=toss,references_disagree_hz=[float(f) for f in dut.f[split]],max_complex_s_error=float(max(clear)),median_complex_s_error=float(np.median(errors)),
                 max_gamma_error_per_m=max(gamma),median_gamma_error_per_m=float(np.median(gamma)),
                 max_s21_delta_db=max(db),median_s21_delta_db=float(np.median(db)),rows=rows)
 

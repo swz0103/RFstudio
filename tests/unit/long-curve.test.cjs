@@ -26,6 +26,10 @@ test('a part of a long curve shows each of its own points',()=>{
  const points=shapes.wave(100000).map(p=>({x:1+p.x*1e-4,y:p.y})),plot={id:'p',title:'',kind:'xy',grid:'z',traces:[],markers:[],settings:{...defaults(),x:{scale:'linear',min:5,max:5.05}}},curve={id:'c',name:'c',color:'#112233',points},svg=renderPlot(plot,[curve]);
  const xs=[...svg.match(/<path d="(M[^"]*)" stroke="#112233"/)[1].matchAll(/[ML](-?[\d.]+) /g)].map(m=>+m[1]),{left,right,width}=viewport(plot,[curve]).layout;assert.ok(xs.filter(x=>x>=left-.01&&x<=width-right+.01).length>=500);
 });
+test('a long curve keeps what every pixel of the screen or the file can show, in a magnified part too',()=>{
+ const points=shapes.wave(240000),plot={id:'p',title:'',kind:'xy',grid:'z',traces:[],markers:[],settings:defaults(),inset:{min:0,max:120000,position:'top-right'}},curve={id:'c',name:'c',color:'#112233',points},at=pixels=>[...renderPlot(plot,[curve],false,false,pixels).matchAll(/<path d="(M[^"]*)" stroke="#112233"/g)].map(m=>m[1].split(/[ML]/).length-1).filter(n=>n>100);
+ const one=at(1),six=at(6);assert.equal(one.length,2);for(let i=0;i<2;i++)assert.ok(six[i]>4*one[i]&&six[i]<=6.1*one[i],`${one[i]} ${six[i]}`);assert.deepEqual(at(undefined),one);
+});
 test('short curves are untouched, a long hole breaks the line once',()=>{
  const short=shapes.wave(3200);assert.equal(thin(short,x=>x,p=>true,0,800),short);
  const long=Array.from({length:10000},(_,x)=>({x,y:x>100&&x<9000?NaN:x===9500?100:0})),few=thin(long,x=>x*.08,p=>Number.isFinite(p.y),0,800);assert.equal(few.filter(p=>!Number.isFinite(p.y)).length,1);assert.ok(few.some(p=>p.y===100));

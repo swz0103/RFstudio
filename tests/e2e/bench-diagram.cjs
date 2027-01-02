@@ -6,7 +6,7 @@ const { pathToFileURL } = require('node:url');
 const { engine, kind } = require('../support/browser.cjs');
 const { more } = require('../support/ribbon.cjs');
 
-const { choose: pickOne, reach, styled } = require('./product.cjs');
+const { TOOLS, choose: pickOne, reach, styled } = require('./product.cjs');
 const root = path.resolve(__dirname, '../..');
 const url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
 const { vsdx } = require('../fixtures/visio/sample.cjs');
@@ -75,8 +75,11 @@ const pass = n => console.log('PASS', n);
   await set('輸入功率', '-40'); await (await reach(p, '標在線上')).click(); await settle();
   for (const v of ['−22.0 dBm', '−24.5 dBm', '−31.5 dBm', '−6.5 dBm']) assert.ok((await words()).includes(v), v + ' stands on its wire');
   await shot('d_chain');
+  assert.equal(await (await reach(p, '打開系統增益與雜訊')).count(), TOOLS ? 1 : 0);
+  if (TOOLS) {
   await (await reach(p, '打開系統增益與雜訊')).click(); await settle(); assert.match(await p.locator('.b-rf h1').innerText(), new RegExp(`總增益 ${(10 * Math.log10(gain)).toFixed(1)} dB，雜訊 ${(10 * Math.log10(f)).toFixed(2)} dB`));
   assert.equal(await p.getByLabel('第 1 級', { exact: true }).inputValue(), '低雜訊放大器'); await go('方塊圖');
+  }
   pass('parts carry numbers; the drawing gives total gain, noise and the level on every wire');
 
   // A second row that crosses the first: the crossing must be drawn as a bridge.

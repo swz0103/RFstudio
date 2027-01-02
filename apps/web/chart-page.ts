@@ -1,3 +1,4 @@
+import {typedNumber} from '../../packages/model/typed-number';
 import type {Source} from '../../packages/model/source';
 import type {TracePatch} from '../../packages/app/plot-commands';
 import {defaults,type Plot,type Settings} from '../../packages/model/plot';
@@ -35,13 +36,13 @@ export class ChartPage {
  private readonly left=el('aside','b-drawer left');private readonly right=el('aside','b-drawer right');private readonly tabs=el('div','b-tabs');private readonly facts=el('div','w-facts-box');private readonly arranged=el('div','w-arr');private readonly nothing=el('div','b-none');
  private readonly files:FileList;private readonly props:PropsPanel;private readonly windows:Windows;private readonly charts=new Map<string,ChartView>();private readonly tables=new Map<string,TableView>();
  private open=new Set<Side>(innerWidth>900?['data']:[]);private boxing=false;private paper=false;private view:string|undefined;private project='';private quiet=false;private readonly chosen=new Chosen();private drawing:Pen|undefined;
- constructor(private readonly host:BenchHost,private readonly out:FigureOutput,private readonly on:{/** What the ribbon and the status row say may have changed. */changed():void;curve(file:string):void}){
+ constructor(private readonly host:BenchHost,private readonly out:FigureOutput,private readonly on:{/** What the ribbon and the status row say may have changed. */changed():void;/** Opens the tool for curves, when the program has it. */curve?(file:string):void}){
   const chart:ChartOwner={boxing:()=>this.boxing,box:v=>this.box(v),chosen:this.chosen,drawing:()=>this.drawing,draw:k=>this.pen(k),paper:()=>this.paper,details:(tab,label,trace)=>{this.toggle('style',true);if(trace&&!this.chosen.has(trace))this.chosen.pick(trace);if(trace)this.props.select();else this.props.open(tab,label)},
    wait:()=>clearTimeout(this.later),follow:t=>{
     if(t.kind==='curve')on.changed();clearTimeout(this.later);if(t.kind==='note')return;if(this.open.has('style')){this.turn(t);return}if(t.kind==='plane')return;
     // The chart makes room for its settings, so that waits until it is sure that no second press comes.
     this.later=window.setTimeout(()=>{this.toggle('style',true);this.turn(t);this.right.style.pointerEvents='none';setTimeout(()=>{this.right.style.pointerEvents=''},350)},260)},table:(id,at)=>this.reveal(id,at),values:v=>this.props.showValues(v)};
-  const table:TableOwner={changed:()=>on.changed(),open:id=>this.table(id),plotted:()=>{/* the new chart opens by itself */},curve:id=>on.curve(id),mark:(id,at)=>this.locate(id,at),lift:(e,label,make,own)=>this.lift(e,label,make,own)};
+  const table:TableOwner={changed:()=>on.changed(),open:id=>this.table(id),plotted:()=>{/* the new chart opens by itself */},...(on.curve?{curve:on.curve}:{}),mark:(id,at)=>this.locate(id,at),lift:(e,label,make,own)=>this.lift(e,label,make,own)};
   this.windows=new Windows({pane:k=>this.pane(k,chart,table),active:k=>this.activate(k),changed:()=>this.sync()});
   this.files=new FileList(host,id=>{if(this.windows.visible.some(k=>k[0]==='t')&&this.windows.active!=='t:'+id)this.windows.open('t:'+id,this.windows.active[0]==='t')},list=>parameterGrid(host,list,()=>this.current(),(e,label,build)=>this.lift(e,label+'　'+called(list),build)),id=>this.table(id),(e,list)=>this.lift(e,called(list),p=>{const q=structuredClone(p);return list.flatMap(s=>{const add=joining(host,q,s);q.traces.push(...add);return add})}));
   // Files dropped from the desktop on a chart belong to that chart.
@@ -159,7 +160,7 @@ export class ChartPage {
   const r=from.getBoundingClientRect(),a:Appearance=p.settings?.appearance??appearancePreset('standard'),one=(label:string,k:'x'|'left',level:'major'|'minor'):MenuItem=>{const g=gridOf(a,k,level);return {label,checked:g.on,run:()=>this.settings(p,s=>{s.appearance={...a,frame:a.frame??!a.open,axes:{...a.axes,[k]:{...a.axes?.[k],[level==='major'?'grid':'minorGrid']:{...g,on:!g.on}}}}})}};
   openContextMenu([one('主要水平格線','left','major'),one('主要垂直格線','x','major'),one('次要水平格線','left','minor'),one('次要垂直格線','x','minor'),'-',{label:'顏色、粗細與線型…',run:()=>{this.style('look','X 軸主格線')}}],r.left,r.bottom+4,'格線');
  }
- private number(text:string):number|undefined{const v=Number(text.replace('−','-').trim());if(text.trim()&&Number.isFinite(v))return v;this.host.report('請輸入數字');return undefined}
+ private number(text:string):number|undefined{const v=typedNumber(text);if(Number.isFinite(v))return v;this.host.report('請輸入數字');return undefined}
  ribbon():Group[]{
   const h=this.host,p=this.current(),none=!p?.traces.length&&'先畫一條曲線',data:Tool={icon:'list',text:'檔案清單',small:true,on:this.open.has('data'),run:()=>this.toggle('data')},files:Tool={icon:'imp',text:'匯入',run:()=>press('file')},t=this.tableNow;
   if(t)return [{name:'檔案',tools:[files,data]},...t.tools()];

@@ -34,10 +34,16 @@ test('matrix solve pivots, preserves inputs, and checks known complex solution w
 });
 test('singular and ill-conditioned matrix diagnostics never silently regularize',()=>{
  assert.throws(()=>solveComplexMatrix([[z(1),z(2)],[z(2),z(4)]],identity(2)),e=>e instanceof MatrixSolveError&&e.reason==='singular');
- assert.throws(()=>solveComplexMatrix([[z(1),z(0)],[z(0),z(1e-14)]],identity(2)),e=>e.reason==='ill-conditioned'&&e.reciprocalCondition<1e-12);
- const r=solveComplexMatrix([[z(1),z(0)],[z(0),z(1e-14)]],identity(2),{minReciprocalCondition:1e-15});
- near(r.reciprocalCondition,1e-14);near(r.value[1][1].re,1e14);
- assert.throws(()=>solveComplexMatrix([[z(1)]],[[z(2)]],{minReciprocalCondition:0}));
+ const close=d=>[[z(1),z(1)],[z(1),z(1+d)]];
+ assert.throws(()=>solveComplexMatrix(close(1e-11),identity(2)),e=>e.reason==='ill-conditioned'&&/會少掉 12 位數/.test(e.message));
+ assert.ok(solveComplexMatrix(close(1e-8),identity(2)).reciprocalCondition>0);assert.ok(solveComplexMatrix(close(1e-11),identity(2),{maxLoss:1e12}).value);
+ assert.throws(()=>solveComplexMatrix([[z(1)]],[[z(2)]],{maxLoss:0}));
+});
+test('an equation in another unit is the same equation (Skeel 1979)',()=>{
+ const A=[[z(.3,.1),z(-.2,.5)],[z(.7),z(.1,-.4)]],B=[[z(1)],[z(0,1)]],want=solveComplexMatrix(A,B).value;
+ for(const s of [1e-14,1e-9,1e9,1e14]){const row=r=>r.map(v=>z(v.re*s,v.im*s)),got=solveComplexMatrix([A[0],row(A[1])],[B[0],row(B[1])]).value;got.forEach((r,i)=>assert.ok(Math.hypot(r[0].re-want[i][0].re,r[0].im-want[i][0].im)<1e-15*8));}
+ // Nearly dependent rows lose the same digits however they are written.
+ for(const s of [1,1e-9,1e9])assert.throws(()=>solveComplexMatrix([[z(1),z(1)],[z(s),z(s*(1+1e-11))]],identity(2)),e=>e.reason==='ill-conditioned');
 });
 test('one-port S-to-Z/Y matches independent scalar formula with 75 ohm reference',()=>{
  const n=parseTouchstone('a.s1p','# Hz S RI R 75\n1 .2 .3\n2 1 0\n3 -1 0');

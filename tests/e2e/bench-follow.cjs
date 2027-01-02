@@ -1,5 +1,6 @@
 // Results that follow their data, and a range chosen on the picture, on the delivered product file.
 // Run after `npm run build`: node tests/e2e/bench-follow.cjs
+process.env.RF_BENCH_HTML ??= require('node:path').resolve(__dirname, '../../build/RF_Studio_analysis.html'); // The tools are not in the delivered file.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

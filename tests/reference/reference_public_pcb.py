@@ -26,14 +26,14 @@ def ref_model(q,freq):
     if q['kind']=='thru':return line
     p=q['parametersSI'];kind=q['kind']
     if kind=='load':
-        z=complex(p['loadRealOhm'],p['loadImagOhm']);g=np.full(len(f),(z-zr)/(z+zr))
+        z=p['loadRealOhm']+1j*(p['loadImagOhm']+2*np.pi*f*p.get('loadHenries',0));g=(z-zr)/(z+zr)
     else:
         prefix='C' if kind=='open' else 'L';v=np.polynomial.polynomial.polyval(f,[p[prefix+str(i)] for i in range(4)])
         u=1j*2*np.pi*f*v*(zr if kind=='open' else 1/zr)
         g=(1-u)/(1+u) if kind=='open' else (u-1)/(u+1)
     return line**rf.Network(frequency=freq,s=g[:,None,None],z0=zr)
 with tempfile.TemporaryDirectory() as tmp:
-    tmp=Path(tmp);files={};nets={};hashes={};offsets={}
+    tmp=Path(tmp);files={};nets={};hashes={}
     for entry in manifest['files']:
         role=entry['role'];url='https://raw.githubusercontent.com/'+manifest['repository']+'/'+manifest['revision']+'/'+urllib.parse.quote(manifest['basePath']+entry['name'])
         with urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
@@ -45,15 +45,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert n.nports==entry['ports'] and len(n)==10000
         np.testing.assert_allclose(n.f,np.arange(1,10001)*1e6,rtol=1e-15,atol=1e-5)
         assert np.all(n.z0==50)
-    # Trial physical delay estimate from a low-frequency phase slope, not a
-    # manufacturer's known offset. Load phase is noisy near match: fixed zero.
-    for role in ('open1','short','load','thru'):
-        n=nets[role];v=n.s[:,1,0] if role=='thru' else n.s[:,0,0];sel=(n.f>=1e8)&(n.f<=5e8)
-        slope=np.polyfit(n.f[sel],np.unwrap(np.angle(v[sel])),1)[0]
-        delay=max(0.,-slope/(2*np.pi*(1 if role=='thru' else 2))*1e12) if role!='load' else 0.
-        offsets[role]={'delayPs':float(delay),'lossGohmPerS':0.,'offsetZ0':50.}
-    results=json.loads(subprocess.check_output(['node',str(ROOT/'tests/reference/reference_public_pcb_cli.cjs')],cwd=ROOT,input=json.dumps({'files':files,'out':str(tmp),'offsets':offsets}).encode()))
-    report={'source':manifest,'reference':rf.__version__,'files':results,'sha256':hashes,'offsetTrialSeeds':offsets,'scope':'model fit residual, not instrument calibration accuracy'}
+    results=json.loads(subprocess.check_output(['node',str(ROOT/'tests/reference/reference_public_pcb_cli.cjs')],cwd=ROOT,input=json.dumps({'files':files,'out':str(tmp)}).encode()))
+    report={'source':manifest,'reference':rf.__version__,'files':results,'sha256':hashes,'scope':'model fit residual, not instrument calibration accuracy'}
     for role,n in nets.items():
         back=rf.Network(str(tmp/(role+'-roundtrip.s'+str(n.nports)+'p')))
         np.testing.assert_array_equal(back.f,n.f);np.testing.assert_array_equal(back.s,n.s)

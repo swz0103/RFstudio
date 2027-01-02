@@ -68,3 +68,41 @@ export function compileExpression(n:Node,slot:(name:string)=>number):(v:ArrayLik
  const a=compileExpression(n.a,slot),b=compileExpression(n.b,slot);
  switch(n.op){case '+':return v=>a(v)+b(v);case '-':return v=>a(v)-b(v);case '*':return v=>a(v)*b(v);case '/':return v=>a(v)/b(v);case '^':return v=>a(v)**b(v)}
 }
+/** Slope of a function with one value, from that value and the result. A function that is flat between its steps has none. */
+const SLOPES:Record<string,(a:number,f:number)=>number>={
+ sin:a=>Math.cos(a),cos:a=>-Math.sin(a),tan:(_,f)=>1+f*f,asin:a=>1/Math.sqrt(1-a*a),acos:a=>-1/Math.sqrt(1-a*a),atan:a=>1/(1+a*a),sinh:a=>Math.cosh(a),cosh:a=>Math.sinh(a),tanh:(_,f)=>1-f*f,
+ exp:(_,f)=>f,ln:a=>1/a,log:a=>Math.LOG10E/a,log10:a=>Math.LOG10E/a,log2:a=>Math.LOG2E/a,sqrt:(_,f)=>.5/f,abs:a=>Math.sign(a),sign:()=>0,round:()=>0,floor:()=>0,ceil:()=>0};
+/** Value of a formula, and its derivative by every name at once, left in `out`: the chain rule from the result back to the
+ * names (A. Griewank, A. Walther, Evaluating Derivatives, 2nd ed., SIAM 2008, 10.1137/1.9780898717761, chapter 3). */
+export function compileSlopes(tree:Node,slot:(name:string)=>number):(v:ArrayLike<number>,out:Float64Array)=>number{
+ type Line={readonly n:Exclude<Node,{t:'r'|'g'}>;readonly a:number;readonly b:number;readonly k:number};const lines:Line[]=[];
+ const add=(n:Node):number=>{
+  if(n.t==='r'||n.t==='g')throw Error('整欄的公式不能用範圍');
+  const [a,b]=n.t==='u'?[add(n.a),-1]:n.t==='b'?[add(n.a),add(n.b)]:n.t==='f'?[add(n.args[0]),n.args[1]?add(n.args[1]):-1]:[-1,-1];lines.push({n,a,b,k:n.t==='v'?slot(n.name):-1});return lines.length-1;
+ };
+ add(tree);const value=new Float64Array(lines.length),part=new Float64Array(lines.length);
+ const run=({n,a,b,k}:Line,v:ArrayLike<number>)=>{
+  const x=value[a],y=value[b];switch(n.t){case 'n':return n.v;case 'v':return v[k];case 'u':return -x;case 'f':return b<0?applyFunction(n.name,[x]):applyFunction(n.name,[x,y])}
+  switch(n.op){case '+':return x+y;case '-':return x-y;case '*':return x*y;case '/':return x/y;case '^':return x**y}
+ };
+ /** What one line hands back to the two it was made of. */
+ const back=({n,a,b,k}:Line,f:number,d:number,out:Float64Array)=>{
+  if(n.t==='n')return;if(n.t==='v'){out[k]+=d;return}if(n.t==='u'){part[a]-=d;return}const x=value[a],y=value[b];
+  const both=(p:number,q:number)=>{part[a]+=d*p;part[b]+=d*q},op=n.t==='b'?n.op:n.name;
+  switch(op){
+   case '+':return both(1,1);case '-':return both(1,-1);case '*':return both(y,x);case '/':return both(1/y,-f/y);
+   case '^':case 'pow':part[a]+=y?d*y*x**(y-1):0;if(lines[b].n.t!=='n')part[b]+=f?d*f*Math.log(x):0;return;
+   case 'atan2':{const s=x*x+y*y;return both(y/s,-x/s)}
+   case 'min':return x<=y?both(1,0):both(0,1);case 'max':return x>=y?both(1,0):both(0,1);
+   default:part[a]+=d*SLOPES[op](x,f);
+  }
+ };
+ return (v,out)=>{const end=lines.length-1;for(let i=0;i<=end;i++)value[i]=run(lines[i],v);out.fill(0);part.fill(0);part[end]=1;for(let i=end;i>=0;i--)if(part[i])back(lines[i],value[i],part[i],out);return value[end]};
+}
+/** Whether a formula is a sum of terms with at most one of the names as a plain factor, so that they can be solved for directly. */
+export function linearIn(n:Node,names:readonly string[]):boolean{
+ const order=(q:Node):number=>{
+  if(q.t==='n')return 0;if(q.t==='v')return names.includes(q.name)?1:0;if(q.t==='u')return order(q.a);if(q.t==='r'||q.t==='g')return 2;if(q.t==='f')return q.args.some(order)?2:0;
+  const a=order(q.a),b=order(q.b);return q.op==='+'||q.op==='-'?Math.max(a,b):q.op==='*'?a+b:q.op==='/'?b?2:a:a||b?2:0;
+ };return order(n)<2;
+}

@@ -37,14 +37,14 @@ export class DiagramPage{
  readonly root=el('section','b-page b-diagram');readonly status=el('div','w-for');private readonly store:DiagramStore;private readonly canvas:DiagramCanvas;private readonly library:PartLibrary;private readonly props:DiagramProps;private readonly out:DiagramOutput;private readonly find:FindBar;
  private readonly left=el('aside','b-drawer left bd-left');private readonly right=el('aside','b-drawer right');private readonly tabs=el('div','b-tabs');private readonly quick:QuickStrip;private readonly hint=el('div','bd-hint');private readonly crumb=el('div','bd-crumb');private readonly scale=entry('畫面比例','100%',v=>{const n=Number(v.trim().replace(/[%％]$/,''));if(v.trim()&&n>=LEAST*100&&n<=MOST*100)this.canvas.zoom(n/100);else{this.host.report(`畫面比例要在 ${LEAST*100} 到 ${MOST*100}% 之間`);this.percent()}},true);
  private open=new Set<Side>(innerWidth>900?['library']:[]);private clip:Drawing|undefined;private naming='';private menuAt=[0,0];
- constructor(private readonly host:BenchHost,private readonly go:{chart(id:string):void;budget(r:ChainResult):void;/** What the ribbon says may have changed. */changed():void}){
+ constructor(private readonly host:BenchHost,private readonly go:{chart(id:string):void;/** Opens the budget tool, when the program has it. */budget?(r:ChainResult):void;/** What the ribbon says may have changed. */changed():void}){
   let ready=false;const report=(t:string)=>host.report(t);
   this.store=new DiagramStore(host,()=>{if(ready)this.render()});
   this.canvas=new DiagramCanvas(this.store,{menu:(e,at,hit)=>{this.menuAt=[e.clientX,e.clientY];openContextMenu(this.menu(at,hit),e.clientX,e.clientY,'方塊圖')},mode:()=>{this.library?.showTool();go.changed()},inside:on=>{this.crumb.hidden=!on},more:()=>this.toggle('library',true),report,quiet:t=>{if(document.querySelector('.b-toast')?.textContent===t)report('')},view:()=>this.percent()});
   this.scale.classList.add('bd-scale');this.scale.onfocus=()=>this.scale.select();
   this.out=new DiagramOutput(host,()=>({all:this.store.pages,now:this.store.page,chosen:this.store.ids}));
   this.library=new PartLibrary(this.store,this.canvas,()=>this.toggle('library',false),report);
-  this.props=new DiagramProps(host,this.store,this.canvas,this.out,{close:()=>this.toggle('style',false),chart:go.chart,budget:go.budget,edit:()=>this.edit(),operate:w=>this.operate(w),changed:()=>this.render(),importFile:()=>this.pickFile('.vsdx,.rfbook,.rfdiagram,.json',f=>this.drawing(f))});
+  this.props=new DiagramProps(host,this.store,this.canvas,this.out,{close:()=>this.toggle('style',false),chart:go.chart,...(go.budget?{budget:go.budget}:{}),edit:()=>this.edit(),operate:w=>this.operate(w),changed:()=>this.render(),importFile:()=>this.pickFile('.vsdx,.rfbook,.rfdiagram,.json',f=>this.drawing(f))});
   this.find=new FindBar(this.store,this.canvas,report);
   const c=this.canvas;
   this.left.setAttribute('aria-label','元件庫');this.right.setAttribute('aria-label','樣式');this.left.append(this.library.root);this.right.append(this.props.root);

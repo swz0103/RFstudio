@@ -24,14 +24,16 @@ export function transducerGain(s:ComplexMatrix,source:Complex,load:Complex):numb
  if(!Number.isFinite(value)||(magnitude(c)!==0&&value===0))throw Error('增益超出可表示範圍');
  return value;
 }
+/** Maximum available gain MSG/(K+√(K²-1)) and maximum stable gain |S21/S12| (Rollett 1962, DOI 10.1109/TCT.1962.1086854).
+ * Without reverse transmission the first becomes |S21|²/((1-|S11|²)(1-|S22|²)) and the second has no limit. */
 export function twoPortGain(s:ComplexMatrix):{matched:number;mag:number|null;msg:number|null}{
  check(s);const q=twoPortStability(s),f=magnitude(s[1][0]),r=magnitude(s[0][1]),matched=power(s[1][0]);
  // MSG ratio is explicitly not a claim that the gain is achievable.
  const ratio=r>0?f/r:NaN,msg=Number.isFinite(ratio)&&ratio>0?ratio:null;
  let mag:number|null=null;
- if(q.verdict==='criteria-met'&&q.k!==null&&msg!==null){
-  // K-sqrt(K²-1) = 1/(K+sqrt(K²-1)); stable for large K.
-  const k=q.k,v=(msg/k)/(1+Math.sqrt(1-1/k)*Math.sqrt(1+1/k));
+ if(q.verdict==='criteria-met'&&matched>0){
+  // K-sqrt(K²-1) = 1/(K+sqrt(K²-1)) keeps its digits for large K. Rounding can put K just below 1 at the border.
+  const k=Math.max(1,q.k??1),v=msg===null||k===Infinity?matched/((1-power(s[0][0]))*(1-power(s[1][1]))):(msg/k)/(1+Math.sqrt(1-1/k)*Math.sqrt(1+1/k));
   if(Number.isFinite(v)&&v>0)mag=v;
  }
  return {matched,mag,msg};

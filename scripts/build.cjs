@@ -1,8 +1,9 @@
 // Puts the compiled modules, styles, fonts and pictures into one file that opens without a server.
-// node scripts/build.cjs [compiled folder] [output file]
+// node scripts/build.cjs [compiled folder] [output file] [entry]
+// The delivered file starts at main.js. main-analysis.js is the same program with 「計算」 in it, for the tests of those tools.
 const fs=require('node:fs'),path=require('node:path'),ts=require('typescript'),{createHash}=require('node:crypto'),{execFileSync}=require('node:child_process');
 const root=path.join(__dirname,'..'),web=path.join(root,'apps/web');
-const buildDir=path.resolve(root,process.argv[2]??'build'),output=path.resolve(root,process.argv[3]??'release/RF_Studio.html');
+const buildDir=path.resolve(root,process.argv[2]??'build'),output=path.resolve(root,process.argv[3]??'release/RF_Studio.html'),start=process.argv[4]??'apps/web/main.js';
 const read=file=>fs.readFileSync(file,'utf8');
 
 const modules=new Map();
@@ -52,7 +53,7 @@ const asset=(name,type)=>'data:'+type+';base64,'+fs.readFileSync(path.join(web,'
 const boards=fs.readdirSync(path.join(web,'assets/boards')).sort().map(f=>'.b-img-'+f.replace('.svg','')+'{background-image:url('+asset('boards/'+f,'image/svg+xml')+')}');
 /** The scripts of the page, and nothing else: whatever a file brings along is refused by the browser, and so is every connection.
  * The browser reads line ends as one character, so they are written that way before the fingerprint is taken. */
-const scripts=['window.rfParserWorker='+JSON.stringify(bundle('apps/web/browser/parser-worker.js')).replace(/</g,'\\u003c')+';','window.rfFormulas='+formulaText.replace(/<\//g,'<\\/').replace(/<!/g,'\\u003c!')+';',bundle('apps/web/main.js')].map(t=>t.replace(/\r\n?/g,'\n'));
+const scripts=['window.rfParserWorker='+JSON.stringify(bundle('apps/web/browser/parser-worker.js')).replace(/</g,'\\u003c')+';','window.rfFormulas='+formulaText.replace(/<\//g,'<\\/').replace(/<!/g,'\\u003c!')+';',bundle(start)].map(t=>t.replace(/\r\n?/g,'\n'));
 const mark=text=>"'sha256-"+createHash('sha256').update(text).digest('base64')+"'";
 const policy=["default-src 'none'",'script-src '+scripts.map(mark).join(' '),"style-src 'unsafe-inline'",'img-src data: blob:','font-src data:','worker-src blob:',"connect-src 'none'","base-uri 'none'","form-action 'none'"].join('; ');
 /** Version, commit and its date, the same for every build of one commit; "+" says that the files were changed since. */

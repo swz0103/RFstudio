@@ -23,7 +23,7 @@ export function networkTrace(n:NetworkView,i:number,j:number,mode:RfMode,xScale=
  if(isStabilityMode(mode)){
   if(policy!=='engineering-v2'||n.ports!==2||i!==0||j!==0)throw Error('穩定度需要工程 V2 與完整二埠資料');
   const key=mode==='stability-k'?'k':mode==='stability-delta'?'absDelta':mode==='stability-mu'?'mu':'muPrime';
-  return Array.from(networkSweep(n,'stability'),q=>({x:q.frequencyHz/xScale,y:q.status==='ok'?(q.stability?.[key]??NaN):NaN}));
+  return Array.from(networkSweep(n,'stability'),q=>{const v=q.status==='ok'?q.stability?.[key]??NaN:NaN;return {x:q.frequencyHz/xScale,y:Number.isFinite(v)?v:NaN}});
  }
  if(isAdvancedPhaseMode(mode)){
   if(policy!=='engineering-v2')throw Error('展相與群延遲需要工程 V2');

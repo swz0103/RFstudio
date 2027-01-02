@@ -1,3 +1,4 @@
+import {typedNumber} from '../../../packages/model/typed-number';
 import type {Curve} from '../../../packages/model/curve';
 import type {Settings} from '../../../packages/model/plot';
 import {act,el} from '../dom';
@@ -33,7 +34,7 @@ export interface RangeOf{
 }
 /** Both ranges of a picture behind one button. */
 export function rangeButton(w:RangeOf):HTMLButtonElement{
- const number=(t:string)=>{const v=Number(t.trim().replace('−','-'));if(Number.isFinite(v))return v;w.say('請輸入數字');return undefined},short=(v:number)=>String(Number(v.toPrecision(4)));
+ const number=(t:string)=>{const v=typedNumber(t);if(Number.isFinite(v))return v;w.say('請輸入數字');return undefined},short=(v:number)=>String(Number(v.toPrecision(4)));
  const b=styleButton('圖的範圍',()=>[document.createTextNode('範圍')],now=>{
   // The field that comes next has the caret before the fields are made anew.
   const again=()=>{setTimeout(now)},chosen=(s:Side)=>w.now(s).min!==undefined||w.now(s).max!==undefined;

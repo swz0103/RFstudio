@@ -13,9 +13,9 @@ REV='1cf410350d1c57b4a785bbcade99bc0e51e074a6'
 NAME='TEC_Whisper27in_THRU_G14G15_07202016.s4p'
 BLOB='ee8327b857fae150a91c11d6045de20b6c8d7348'
 URL=f'https://raw.githubusercontent.com/savob/statopt-python/{REV}/channels/{NAME}'
-JS="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{sampleScattering,scatteringToTransfer4,cascadeFourPort,mixedModeFourPort,reorderFourPort}=require('./build/packages/rf-core/network-matrix');
+JS="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{sampleScattering,removeFixtures,cascadeFourPort,mixedModeFourPort,reorderFourPort}=require('./build/packages/rf-core/network-matrix');
 const path=process.argv[1],n=parseTouchstone(path,fs.readFileSync(path,'utf8')),p=[0,2,1,3],out=[];
-for(let i=0;i<n.freqHz.length;i++){const raw=sampleScattering(n,i).value,s=reorderFourPort(raw,p),r={frequencyHz:n.freqHz.at(i),s,mixed:mixedModeFourPort(raw,50,p).value};try{r.transfer=scatteringToTransfer4(s).value;}catch(e){r.transferRefusal=String(e);}try{r.cascade=cascadeFourPort(s,s).value;}catch(e){r.cascadeRefusal=String(e);}out.push(r);}
+for(let i=0;i<n.freqHz.length;i++){const raw=sampleScattering(n,i).value,s=reorderFourPort(raw,p),r={frequencyHz:n.freqHz.at(i),s,mixed:mixedModeFourPort(raw,50,p).value};try{r.removed=removeFixtures(cascadeFourPort(cascadeFourPort(s,s).value,s).value,s,s).value;}catch(e){r.removedRefusal=String(e);}try{r.cascade=cascadeFourPort(s,s).value;}catch(e){r.cascadeRefusal=String(e);}out.push(r);}
 process.stdout.write(JSON.stringify(out));"""
 def connected(a,b):
     # Full internal wave system, independent of production's reduced 2x2 solve.
@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(rows)==len(n)
     modal=n.copy();modal.renumber([0,1,2,3],[0,2,1,3]);modal.se2gmm(p=2)
     assert np.allclose(modal.z0,[100,100,25,25])
-    diagnostics=[];mismatches=[];legacy_mismatches=[];counts={'transfer':0,'cascade':0,'mixed':0}
+    diagnostics=[];mismatches=[];legacy_mismatches=[];counts={'removed':0,'cascade':0,'mixed':0}
     for i,r in enumerate(rows):
         assert r['frequencyHz']==n.f[i]
         np.testing.assert_allclose(matrix(r['s']),s[i],rtol=1e-8,atol=1e-10)
@@ -90,7 +90,10 @@ with tempfile.TemporaryDirectory() as tmp:
         for key in counts:
             if key not in r:
                 d[key+'_refusal']=r[key+'Refusal'];continue
-            if key=='transfer':expected=rf.s2t(s[i:i+1])[0]
+            if key=='removed':
+                # The middle one of three in a row comes back; the same with scikit-rf's chain matrices, for the size of the rounding.
+                expected=s[i];t=rf.s2t(s[i:i+1]);back=np.linalg.inv(t);three=rf.s2t(connected(connected(s[i],s[i]),s[i])[None])
+                d['chain_matrix_removal_error']=float(np.max(abs(rf.t2s(back@three@back)[0]-expected)))
             elif key=='mixed':expected=modal.s[i]
             else:
                 expected=connected(s[i],s[i]);legacy=rf.t2s(rf.s2t(s[i:i+1])@rf.s2t(s[i:i+1]))[0]
@@ -102,9 +105,12 @@ with tempfile.TemporaryDirectory() as tmp:
                 if not np.allclose(expected,direct,rtol=1e-8,atol=1e-10):mismatches.append(dict(index=i,operation='independent_direct_connect',error=d['direct_connect_error']))
             actual=matrix(r[key]);err=float(np.max(abs(actual-expected)))
             d[key+'_max_error']=err;counts[key]+=1
-            if not np.allclose(actual,expected,rtol=1e-8,atol=1e-10):mismatches.append(dict(index=i,operation=key,error=err))
+            # Taking off what lets little through lifts the last digit of the input by one over what it lets through, both ways.
+            atol=1e-10 if key!='removed' else 1e-10+8*np.finfo(float).eps/(np.linalg.svd(s[i][2:,:2],compute_uv=False)[-1]*np.linalg.svd(s[i][:2,2:],compute_uv=False)[-1])
+            if key=='removed':d['removed_error_in_last_digits']=err*atol**-1
+            if not np.allclose(actual,expected,rtol=1e-8,atol=atol):mismatches.append(dict(index=i,operation=key,error=err))
         diagnostics.append(d)
-    report=dict(scope='measured input numerical agreement; repeated measured operand cascade is a calculation, not measured assembled network; no physical deembedding claim',url=URL,git_blob=BLOB,sha256=hashlib.sha256(data).hexdigest(),port_order=[1,3,2,4],points=len(rows),accepted=counts,max_errors={k:max((r[k+'_max_error'] for r in diagnostics if k+'_max_error' in r),default=None) for k in counts},mismatches=mismatches,legacy_chain_mismatches=legacy_mismatches,rows=diagnostics)
+    report=dict(scope='measured input numerical agreement; repeated measured operand cascade is a calculation, not measured assembled network; no physical deembedding claim',url=URL,git_blob=BLOB,sha256=hashlib.sha256(data).hexdigest(),port_order=[1,3,2,4],points=len(rows),accepted=counts,largest_error_of_removal_with_chain_matrices=max(r['chain_matrix_removal_error'] for r in diagnostics),max_errors={k:max((r[k+'_max_error'] for r in diagnostics if k+'_max_error' in r),default=None) for k in counts},mismatches=mismatches,legacy_chain_mismatches=legacy_mismatches,rows=diagnostics)
     out=ROOT/'release/public-solt';out.mkdir(parents=True,exist_ok=True)
     (out/'measured-four-port.json').write_text(json.dumps(report,indent=2,allow_nan=False))
     print(json.dumps({k:v for k,v in report.items() if k!='rows'}),flush=True)

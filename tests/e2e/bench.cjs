@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { choose, details, tool, section, styled } = require('./product.cjs');
+const { TOOLS, choose, details, tool, section, styled } = require('./product.cjs');
 const { engine, kind } = require('../support/browser.cjs');
 const { more } = require('../support/ribbon.cjs');
 
@@ -25,7 +25,7 @@ const pass = n => console.log('PASS', n);
   await p.goto(url); await p.locator('#bench').waitFor();
   assert.equal(await p.locator('.b-saved').textContent(), '', 'nothing to save yet');
   assert.ok(await button('匯入檔案').isVisible());
-  assert.deepEqual(await p.locator('.w-do').allTextContents(), ['開啟專案', '匯入檔案', '儲存', '另存新檔', '關於']); assert.deepEqual(await p.locator('.w-start').allTextContents(), ['方塊圖', '直角座標', '史密斯圖', '空白表格', '校正', '示範資料']); assert.equal(await p.locator('.w-tool').count(), 18); assert.deepEqual(await p.locator('.b-nav button').allTextContents(), ['首頁', '方塊圖', '曲線圖', '計算', '校正', '原理']);
+  assert.deepEqual(await p.locator('.w-do').allTextContents(), ['開啟專案', '匯入檔案', '儲存', '另存新檔', '關於']); assert.deepEqual(await p.locator('.w-start').allTextContents(), ['方塊圖', '直角座標', '史密斯圖', '空白表格', '校正', '示範資料']); assert.equal(await p.locator('.w-tool').count(), TOOLS ? 18 : 0); assert.deepEqual(await p.locator('.b-nav button').allTextContents(), ['首頁', '方塊圖', '曲線圖', ...(TOOLS ? ['計算'] : []), '校正', '原理']); assert.equal(await p.getByText('計算工具', { exact: true }).count(), TOOLS ? 1 : 0);
   pass('the file page offers what can be started');
 
   await p.locator('#file').setInputFiles(files);
@@ -41,7 +41,7 @@ const pass = n => console.log('PASS', n);
   // Work area: with the tools folded away nine tenths of the window, with them open what the user agreed to.
   for (const [w, h, open] of [[1440, 900, .83], [1920, 1080, .86], [1366, 768, .80], [1280, 720, .79]]) {
     await p.setViewportSize({ width: w, height: h }); await settle();
-    for (const page of ['曲線圖', '校正', '計算', '方塊圖']) {
+    for (const page of ['曲線圖', '校正', ...(TOOLS ? ['計算'] : []), '方塊圖']) {
       await go(page); await settle(); const share = () => p.evaluate(() => { const r = document.querySelector('.b-sheet').getBoundingClientRect(); return r.width * r.height / innerWidth / innerHeight; });
       const a = await share(); assert.ok(a >= open, `${page} ${w}x${h}: work area ${(a * 100).toFixed(1)} %`);
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight), `${page} ${w}x${h} overflows`);
@@ -49,7 +49,7 @@ const pass = n => console.log('PASS', n);
     }
   }
   // A laptop at 125 % scaling: every analysis is in the row, and the list of files leaves the room to the work.
-  await p.setViewportSize({ width: 1536, height: 730 }); await go('計算'); await settle(); assert.ok(await p.locator('.w-rib').evaluate(e => e.scrollWidth <= e.clientWidth), 'all analyses are in view');
+  await p.setViewportSize({ width: 1536, height: 730 }); if (TOOLS) { await go('計算'); await settle(); assert.ok(await p.locator('.w-rib').evaluate(e => e.scrollWidth <= e.clientWidth), 'all analyses are in view'); }
   await go('曲線圖'); assert.equal(await p.locator('#bench').evaluate(e => getComputedStyle(e).fontSize), '13px'); const list = await p.locator('.b-chart .b-drawer.left').evaluate(e => e.getBoundingClientRect().width); assert.ok(list > 120 && list < 1536 / 5, 'side list ' + list);
   await p.setViewportSize({ width: 1440, height: 900 });
   pass('work area at four screen sizes, with the tools open and folded');
@@ -90,7 +90,7 @@ const pass = n => console.log('PASS', n);
   for (let i = 0; i < 12 && !await button('重做').isDisabled(); i++) await button('重做').click();
   assert.equal(await lines(), 3); pass('history goes back to a named step and forward again');
 
-  for (const page of ['首頁', '校正', '計算', '方塊圖', '原理', '曲線圖']) { await go(page); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), page); }
+  for (const page of ['首頁', '校正', ...(TOOLS ? ['計算'] : []), '方塊圖', '原理', '曲線圖']) { await go(page); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), page); }
   await button('新增曲線圖或表格').click(); await p.getByRole('menuitem', { name: '新增史密斯圖' }).click(); await button('S11', p.locator('.b-params')).click(); await settle();
   assert.equal(await p.locator('.w-stat .b-tab[data-k^="p:"]').count(), 2); await p.locator('.w-stat .b-tab[data-k^="p:"]').first().click(); assert.equal(await tool(p, '直角座標').getAttribute('aria-pressed'), 'true');
   pass('every page opens; a second chart gets a tab');
@@ -144,6 +144,7 @@ const pass = n => console.log('PASS', n);
   await tab('曲線'); await styled(p, '線條', (_, put) => put('線寬', '3')); await settle(); assert.match(await drawn(), /stroke-width="3"/); await button('關閉曲線圖細節').click(); await more(p, '輸出版面');
   pass('figures come out at the chosen width, resolution and text size');
 
+  if (TOOLS) {
   await p.keyboard.press('Control+k'); await p.keyboard.type('穩定'); await p.keyboard.press('Enter');
   assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '計算'); assert.equal(await p.locator('.w-rib [aria-pressed=true]').innerText(), '穩定度');
   assert.match(await p.locator('.b-tool-own h1').innerText(), /穩定|振盪/);
@@ -155,13 +156,14 @@ const pass = n => console.log('PASS', n);
     assert.ok((await p.locator('.b-tools-page > :is(.b-tool-body, .b-tool-own):visible').innerText()).trim().length > 10, t + ' is empty');
   }
   pass('search finds a tool; every analysis opens');
+  }
 
   await go('方塊圖'); await p.locator('.bd-library [data-kind="amplifier"]').click(); await settle();
   assert.equal(await p.locator('.bd-art [data-shape]').count(), 1);
   pass('a part from the library goes on the diagram');
 
   await p.setViewportSize({ width: 390, height: 844 });
-  for (const page of ['首頁', '曲線圖', '校正', '計算', '方塊圖']) { await go(page); await settle(); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), page + ' overflows on a phone'); }
+  for (const page of ['首頁', '曲線圖', '校正', ...(TOOLS ? ['計算'] : []), '方塊圖']) { await go(page); await settle(); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), page + ' overflows on a phone'); }
   pass('phone width has no sideways scrolling');
 
   assert.deepEqual(errors, []); await b.close(); console.log('PASS bench');
