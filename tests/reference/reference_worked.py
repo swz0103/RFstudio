@@ -312,11 +312,26 @@ def search(f, seen, line):
 
 
 def multiline(t, n_, m, lengths, expected, kind, mid):
+    """The same with the share of every line, mtrl (8), worked out again until no share changes by .001. Three lines count the same."""
+    h = np.ones(len(t))
+    for _ in range(30):
+        a = equal_or_not(t, n_, m, lengths, expected, kind, h)
+        r = np.array([np.linalg.norm(x) for x in a['left']])
+        following = np.minimum(1, (8 ** .5 + 2 ** .5) / 2.710 * np.median(r) / r)  # 1.566 to four digits
+        if len(t) < 4 or max(abs(following - h)) < 1e-3:
+            break
+        h = following
+    assert max(h * a['misses']) < .2, 'here one line in turn has to be left out'
+    return a | dict(h=h)
+
+
+def equal_or_not(t, n_, m, lengths, expected, kind, h):
     """Multiline TRL after Hatab 2022 at one frequency, with the 4x4 eigenvalue problem itself. `t`: the lines as S, `m`, `n_`: the reflect."""
     T, l = waves(t), lengths - lengths[0]
     V, D = T.transpose(0, 2, 1).reshape(-1, 4).T, det(T)  # columns: the lines, entries 11, 21, 12, 22
     PQ = np.array([[0, 0, 0, 1], [0, 0, -1, 0], [0, -1, 0, 0], [1, 0, 0, 0]])
-    K = V.T @ PQ @ V / D[:, None]  # mtrl (2)
+    M = V * np.sqrt(h)
+    K = M.T @ PQ @ M / D[:, None]  # mtrl (2)
     a, b = np.linalg.svd(K)[0][:, :2].T.conj()  # weights that span what the lines have in common
     flat = lambda x: x.reshape(2, 2).T  # a vector as a matrix
 
@@ -324,13 +339,13 @@ def multiline(t, n_, m, lengths, expected, kind, mid):
         P, R = flat(p), flat(q)
         x = np.roots([det(R), det(P + R) - det(P) - det(R), det(P)])
         return [p + s * q for s in x]
-    same = flat_ones(V @ a, V @ b)
+    same = flat_ones(M @ a, M @ b)
     e = np.exp(-np.outer([1, -1], l) * expected)
     # The first one is left where the lines fall with length.
-    weight = lambda x, s: abs((e[s].conj() * (V.T @ PQ @ x)).sum())
+    weight = lambda x, s: abs((np.sqrt(h) * e[s].conj() * (M.T @ PQ @ x)).sum())
     fall = [weight(x, 1) / weight(x, 0) for x in same]
     x1, x4 = (same[0], same[1]) if fall[0] > fall[1] else (same[1], same[0])
-    null = np.linalg.svd(np.stack([(V / D) @ a, (V / D) @ b]) @ PQ)[2][2:].conj()
+    null = np.linalg.svd(np.stack([(M / D) @ a, (M / D) @ b]) @ PQ)[2][2:].conj()
     other = flat_ones(*null)
     along = flat(x1)[1, 0] / flat(x1)[0, 0]
     miss = [abs(along * flat(x)[0] - flat(x)[1]).sum() / np.linalg.norm(x) for x in other]
@@ -340,17 +355,18 @@ def multiline(t, n_, m, lengths, expected, kind, mid):
     a12, b21 = (X4[0, 1] / X4[1, 1] + X3[0, 0] / X3[1, 0]) / 2, (X4[1, 0] / X4[1, 1] + X2[0, 0] / X2[0, 1]) / 2
     L, R = np.array([[1, a12], [a21, 1]]), np.array([[1, b12], [b21, 1]])
     plain = np.array([scattering(inv(L) @ x @ inv(R)) for x in T])
-    u = np.linalg.svd(plain[:, [1, 0], [0, 1]])[0][:, 0]  # what both directions of all lines have in common
+    both_ways = plain[:, [1, 0], [0, 1]]
+    u = both_ways @ np.linalg.svd(np.sqrt(h)[:, None] * both_ways)[2][0].conj()  # what both directions of all lines have in common
     far_ = abs(l[:, None] - l).max(1)
     r = np.argmin(far_)
     y = np.log(u / u[r])
     y = y.real + 1j * (y.imag - TAU * np.round((y.imag + expected.imag * (l - l[r])) / TAU))
-    gamma = -np.polyfit(l, y, 1)[0]  # mtrl (5)
+    gamma = -(lambda x: (h * x * y).sum() / (h * x * x).sum())(l - (h * l).sum() / h.sum())  # mtrl (5)
     gamma = gamma.real + 1j * abs(gamma.imag)
     turned = -np.angle(u / u[0])
     turned += TAU * np.round((gamma.imag * l - turned) / TAU)
     ideal = np.exp(-gamma * l)
-    k21, k12 = ((abs(ideal) ** 2).sum() / (ideal.conj() * plain[:, i, q]).sum() for i, q in ((1, 0), (0, 1)))  # mtrl (7)
+    k21, k12 = ((h * abs(ideal) ** 2).sum() / (h * ideal.conj() * plain[:, i, q]).sum() for i, q in ((1, 0), (0, 1)))  # mtrl (7)
     s1, s2 = (m - a12) / (1 - a21 * m), (b21 + n_) / (1 + b12 * n_)
     pq = 1 / (k12 * k21)
     p = np.sqrt(s1 / s2 * pq)
@@ -358,7 +374,8 @@ def multiline(t, n_, m, lengths, expected, kind, mid):
     if g.real * (-1 if kind == 'short' else 1) < 0:
         g, p = -g, -p
     fix = lambda s: (lambda z: np.array([[z[0, 0] / p, z[0, 1] * k12], [z[1, 0] * k21, z[1, 1] * p / pq]]))(scattering(inv(L) @ waves(s) @ inv(R)))
-    return dict(gamma=gamma, turned=turned, reflect=g, fix=fix, misses=[max(abs(z[0, 0]), abs(z[1, 1]), abs(z[0, 1] - i), abs(z[1, 0] - i)) for z, i in ((fix(s), i) for s, i in zip(t, ideal))])
+    left = [[z[0, 0], z[1, 1], z[0, 1] - i, z[1, 0] - i] for z, i in ((fix(s), i) for s, i in zip(t, ideal))]
+    return dict(gamma=gamma, turned=turned, reflect=g, fix=fix, left=left, misses=np.array([max(map(abs, x)) for x in left]))
 
 
 def many(f, d, j):
@@ -673,11 +690,11 @@ for q in got['shown']:
             a, longer = all_[k], lengths[-1] - lengths[0]
             gamma, s = a['gamma'], a['fix'](raw)
             close(who, n['lengths'], lengths)
-            for i, (length, miss) in enumerate(zip(lengths, a['misses'])):
+            for i, (length, miss, share) in enumerate(zip(lengths, a['misses'], a['h'])):
                 name = f'線 {i}' if i else '直通'
-                assert q['rows']['lengths'][i][0] == q['rows']['misses'][i][0] == name
-                same(f'{who} length {i}', q['rows']['lengths'][i][1], round(length * 1e3, 9), 'sig', 5, ' mm'), same(f'{who} miss {i}', q['rows']['misses'][i][1], miss, 'sig', 2, '')
-            used.update(('lengths', 'misses'))
+                assert q['rows']['lengths'][i][0] == q['rows']['misses'][i][0] == q['rows']['shares'][i][0] == name
+                same(f'{who} length {i}', q['rows']['lengths'][i][1], round(length * 1e3, 9), 'sig', 5, ' mm'), same(f'{who} miss {i}', q['rows']['misses'][i][1], miss, 'sig', 2, ''), same(f'{who} share {i}', q['rows']['shares'][i][1], share, 'fixed', 2, '')
+            used.update(('lengths', 'misses', 'shares'))
             show('trace', np.trace(inv(waves(lines[k, -1])) @ waves(lines[k, 0])), 'rect', 3, 1, ''), show('expected', 2 * np.cosh(gamma * longer), 'rect', 3, 1, '')
         close(who, n['gamma'], gamma, 1e-7), close(who, n['reflect'], a['reflect'], 1e-7), corrected(raw, s, 1e-7)
         show('longer', longer * 1e3, 'sig', 5, ' mm'), show('alpha', gamma.real * 20 / np.log(10), 'sig', 3, ' dB/m'), show('beta', gamma.imag, 'sig', 4, ' rad/m'), show('eps', (C0 * gamma.imag / TAU / hz) ** 2, 'fixed', 2, '')
