@@ -192,18 +192,20 @@
       "family": "kit",
       "paths": [
         "packages/calibration/kit-fit.ts",
-        "packages/calibration/offset-search.ts",
         "packages/calibration/known-standard-grid.ts",
-        "packages/calibration/automatic-kit-fit.ts"
+        "packages/calibration/kit-closest.ts"
       ],
       "basis": [
         "Keysight https://helpfiles.keysight.com/csg/m9485a/s3_cals/calibration_standards.htm",
-        "Marks/Williams DOI 10.6028/jres.097.024"
+        "Marks/Williams DOI 10.6028/jres.097.024",
+        "Agilent AN 1287-11 (5989-4840EN): offset line, polynomials, load as R + jX",
+        "Load with an inductance behind a line: Kirby, Dunleavy and Weller DOI 10.1109/ARFTG.2000.327432; Kanitkar et al. DOI 10.23919/EuMC69230.2026.11748105",
+        "Least squares: Moré DOI 10.1007/BFb0067700"
       ],
       "evidence": [
+        "kit-closest-reference.json",
         "kit-broadband-holdout.json",
-        "coax-raw-solt-reference.json",
-        "kit-broadband-auto-holdout.json"
+        "coax-raw-solt-reference.json"
       ],
       "status": "model candidates, measured holdout and source assignment only",
       "gap": "Model failures, parameter identifiability and native vendor format; portable JSON is software contract."
@@ -530,19 +532,19 @@
     {
       "family": "kit-extraction",
       "paths": [
-        "packages/calibration/kit-extract.ts",
-        "packages/calibration/kit-identifiability.ts"
+        "packages/calibration/kit-extract.ts"
       ],
       "basis": [
         "Keysight https://helpfiles.keysight.com/csg/m9485a/s3_cals/calibration_standards.htm",
-        "linearized least-squares parameter covariance"
+        "Number of coefficients: Akaike DOI 10.1109/TAC.1974.1100705 with the correction of Hurvich and Tsai DOI 10.1093/biomet/76.2.297",
+        "Effect of a wrong standard on a result: Stumper DOI 10.5194/ars-1-1-2003, eqs. 18 and 20"
       ],
       "evidence": [
         "tests/unit/kit-extract.test.cjs",
-        "tests/unit/kit-identifiability.test.cjs"
+        "kit-closest-reference.json"
       ],
-      "status": "recovery of known synthetic coefficients only; unqualified",
-      "gap": "The assumed -60 dB repeatability is a chosen value, not measured; no independently characterized physical standard."
+      "status": "closest numbers equal to SciPy's on characterized coaxial standards; used on a measured board they give a result near multiline TRL",
+      "gap": "Delay, line impedance and first coefficient are not separate physical values. The limit of 0.01 and the size below which a closer model is no gain are own choices. One board, its two loads, to three frequencies."
     },
     {
       "family": "formula-fit",

@@ -23,14 +23,14 @@
 | [series-part-pads](series-part-pads.jsonl) | 314 | 13 | 297 | 4 | 3 | 13 |
 | [analyzer-forgotten-adapter](analyzer-forgotten-adapter.jsonl) | 150 | 11 | 135 | 4 | 6 | 4 |
 | [chart-and-curve](chart-and-curve.jsonl) | 206 | 11 | 176 | 19 | 11 | 9 |
-| [time-domain](time-domain.jsonl) | 195 | 10 | 168 | 17 | 12 | 22 |
-| [fixture-split](fixture-split.jsonl) | 238 | 10 | 222 | 6 | 10 | 8 |
+| [time-domain](time-domain.jsonl) | 195 | 10 | 168 | 17 | 11 | 22 |
+| [fixture-split](fixture-split.jsonl) | 238 | 10 | 222 | 6 | 10 | 9 |
 | [error-range](error-range.jsonl) | 203 | 10 | 188 | 5 | 15 | 7 |
 | [l-match](l-match.jsonl) | 173 | 10 | 161 | 2 | 16 | 0 |
 | [worksheet-spectrum](worksheet-spectrum.jsonl) | 183 | 12 | 145 | 26 | 22 | 44 |
 | [calibration-workflow](calibration-workflow.jsonl) | 260 | 10 | 250 | 0 | 19 | 6 |
 | [calibration-worked-out](calibration-worked-out.jsonl) | 135 | 13 | 118 | 4 | 9 | 0 |
-| [kit-extraction](kit-extraction.jsonl) | 110 | 10 | 94 | 6 | 6 | 12 |
+| [kit-extraction](kit-extraction.jsonl) | 110 | 10 | 94 | 6 | 5 | 12 |
 | [formula-fit](formula-fit.jsonl) | 268 | 11 | 219 | 38 | 32 | 9 |
 | [line-dimensions](line-dimensions.jsonl) | 238 | 13 | 220 | 5 | 11 | 22 |
 | [amplifier-circles-and-budget](amplifier-circles-and-budget.jsonl) | 175 | 12 | 155 | 8 | 24 | 3 |

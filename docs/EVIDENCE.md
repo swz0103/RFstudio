@@ -114,9 +114,23 @@ LRRM 用短路、開路、匹配三對讀值一起求解。只用短路和開路
 
 | 資料 | 結果 |
 |---|---|
-| 有製造商表徵的同軸 open、short、load、thru，0.1–6 GHz | 在產品裡都能擬合，最大殘差 0.0011–0.0045 |
-| 同一批資料，60 種頻帶與階數，0.1–40 GHz | 固定起始值時 21 種殘差在 0.01 以內；自動找起始值時 42 種，其餘拒絕。重建的模型與獨立計算差 2.0e-9 以內 |
-| PCB 微帶與 CPWG 的 thru，5901 點 | 殘差 0.13–0.27，全部拒絕：單一均勻線模型描述不了這些接頭 |
+| 有製造商表徵的同軸 open、short、load、thru，0.1–6 GHz | 最多差 0.0011–0.0045，全部合格（合格線 0.01） |
+| 6 件同軸標準件，到 6、18、40 GHz（`reference_kit_closest.py`） | 18 組都和 SciPy 從 20 個隨機起點找到的最小平方一樣近（相對差 1e-4 以內）。只用一半的點擬合，另一半的平均差是它的 0.8 到 1.1 倍。12 組合格；40 GHz 的匹配、失配件、偏移短路和 18 GHz 以上的直通不合格 |
+| 同一批資料，4 種頻帶、每一種電路，132 組（`reference_kit_broadband.py`） | 重建的模型與獨立計算差 1e-14；沒有參加擬合的點最多是擬合點的 1.13 倍 |
+| PCB 微帶與 CPWG 的 thru，5901 點 | 不合格：單一均勻線模型描述不了這些接頭 |
+
+匹配加上一段短線和電感以後（Kirby 等 2000；Kanitkar 等 2026），電路板上的結果近很多。下表用萃取出的兩個匹配做 SOLR，待測件是一段階梯阻抗線，和多線 TRL 的差（均方根，反射／穿透）：
+
+| 匹配的定義 | 到 6 GHz | 到 20 GHz | 到 50 GHz |
+|---|---|---|---|
+| 量測檔本身 | 0.0000／0.0003 | 0.0000／0.0004 | 0.0000／0.0013 |
+| 現在萃取的參數 | 0.0040／0.0014 | 0.012／0.0050 | 0.024／0.011 |
+| 以前萃取的參數（電阻加固定電抗） | 0.014／0.0073 | 0.069／0.039 | 0.20／0.14 |
+| 當作 49 Ω 電阻 | 0.048／0.026 | 0.19／0.11 | 0.61／0.56 |
+
+- 開路和短路可以有自己的線阻抗。40 GHz 的開路，平均差由 0.0024 降到 0.0011；沒有參加擬合的點也一樣。
+- 延遲、線阻抗和 C0 會互相抵消。同一個開路用不同頻段，延遲是 15 到 24 ps，C0 從 −100 到 75 fF，三者合起來在低頻都是 18.9 ps。所以畫面寫出合起來的值。
+- 係數用幾個由 AIC 決定時，12 組資料都在最好的答案的 4% 以內；以前「再加一次只好不到 5% 就停」最多差 34%。
 
 擬合得好只表示模型能重現那份檔案，不表示係數是唯一的物理值。寬頻或 PCB 標準件應直接使用量測檔。均勻互易的線必定 S11=S22、S12=S21，所以量測值不對稱的一半，就是這種模型最少會有的誤差。
 
@@ -249,7 +263,7 @@ LRRM 用短路、開路、匹配三對讀值一起求解。只用短路和開路
 | 扣焊墊 | Koolen 等 1991，[10.1109/BIPOL.1991.160985](https://doi.org/10.1109/BIPOL.1991.160985) |
 | 投影矩陣解法 | Speciale 1981，[10.1109/MWSYM.1981.1129979](https://doi.org/10.1109/MWSYM.1981.1129979) |
 | SOLT 十二項與切換項 | Kruppa、Sodomsky 1971，[10.1109/TMTT.1971.1127466](https://doi.org/10.1109/TMTT.1971.1127466)；Marks 1997，Formulations of the Basic VNA Error Model including Switch Terms；檢查檔案是否放反：Hatab、Gadringer、Bösch 2023 式 11，[10.1109/LMWT.2023.3311032](https://doi.org/10.1109/LMWT.2023.3311032)（比較三種用法的殘差是本程式的做法） |
-| 標準件模型 | Keysight 5989-4840；NIST，[Accuracy of Lumped-element Calibrations](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=20227)；[Developing Models for Type N Kits](https://www.nist.gov/publications/developing-models-type-n-coaxial-vna-calibration-kits-within-nist-microwave-uncertainty) |
+| 標準件模型 | Keysight 5989-4840；匹配的電感與短線：Kirby、Dunleavy、Weller 2000，[10.1109/ARFTG.2000.327432](https://doi.org/10.1109/ARFTG.2000.327432)，Kanitkar 等 2026，[10.23919/EuMC69230.2026.11748105](https://doi.org/10.23919/EuMC69230.2026.11748105)；用幾個參數：Akaike 1974，[10.1109/TAC.1974.1100705](https://doi.org/10.1109/TAC.1974.1100705)，點數少時的修正 Hurvich、Tsai 1989，[10.1093/biomet/76.2.297](https://doi.org/10.1093/biomet/76.2.297)；標準件錯多少、結果錯多少：Stumper 2003，[10.5194/ars-1-1-2003](https://doi.org/10.5194/ars-1-1-2003)；NIST，[Accuracy of Lumped-element Calibrations](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=20227)；[Developing Models for Type N Kits](https://www.nist.gov/publications/developing-models-type-n-coaxial-vna-calibration-kits-within-nist-microwave-uncertainty) |
 | 直通板分兩半 | IEEE 370-2020；Ellison 等 2020，[10.1002/mop.32098](https://doi.org/10.1002/mop.32098)；頻帶往上推算：Chou 等 2024，[10.1109/TEMC.2024.3393435](https://doi.org/10.1109/TEMC.2024.3393435)；誤差放大的倍數：Yoon 等 2015，[10.1109/TEMC.2014.2379627](https://doi.org/10.1109/TEMC.2014.2379627)；模態互換的限制：Rother 等 2023，[10.1109/ARFTG56062.2023.10148885](https://doi.org/10.1109/ARFTG56062.2023.10148885)；矩陣平方根 Higham 2008，[10.1137/1.9780898717778](https://doi.org/10.1137/1.9780898717778) |
 | 波與參考阻抗 | Kurokawa 1965，[10.1109/TMTT.1965.1125964](https://doi.org/10.1109/TMTT.1965.1125964)；Marks、Williams 1992，[10.6028/jres.097.024](https://doi.org/10.6028/jres.097.024) |
 | 穩定度 | 只用 μ 判定：Edwards、Sinsky 1992，[10.1109/22.179894](https://doi.org/10.1109/22.179894)；K 與最大增益：Rollett 1962，[10.1109/TCT.1962.1086854](https://doi.org/10.1109/TCT.1962.1086854)；安全的 VSWR：Colangeli 等 2022，[10.1109/LMWC.2022.3166280](https://doi.org/10.1109/LMWC.2022.3166280)；前提（從兩個埠看不出內部振盪）：Ohtomo 1995，[10.1109/22.382086](https://doi.org/10.1109/22.382086) |

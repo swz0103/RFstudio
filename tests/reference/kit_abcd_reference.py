@@ -10,7 +10,7 @@ def model(q,f):
  if q['kind']=='thru':
   den=2*A+B+C;s=np.empty((len(f),2,2),complex);s[:,0,0]=s[:,1,1]=(B-C)/den;s[:,0,1]=s[:,1,0]=2/den;return s
  if q['kind']=='load':
-  v=complex(p['loadRealOhm'],p['loadImagOhm']);r=(v-z)/(v+z)
+  v=p['loadRealOhm']+1j*(p['loadImagOhm']+w*p.get('loadHenries',0));r=(v-z)/(v+z)
  else:
   prefix='C' if q['kind']=='open' else 'L';v=np.polynomial.polynomial.polyval(f,[p[prefix+str(i)] for i in range(4)])
   u=1j*w*v*(z if prefix=='C' else 1/z);r=(1-u)/(1+u) if prefix=='C' else (u-1)/(1+u)

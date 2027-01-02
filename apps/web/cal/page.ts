@@ -42,7 +42,7 @@ const misfit=(s:Standard)=>s.kind==='model'&&Number(s.values.misfit)>0?`和量�
 const FIELDS:Record<Known,readonly (readonly [string,string,string,number,number])[]>=(()=>{
  const offset=[['delayPs','延遲','ps',1,0],['lossGohmPerS','損耗','GΩ/s',1,0],['offsetZ0','線阻抗','Ω',1,50]] as const;
  const series=(letter:string,units:readonly (readonly [string,number])[])=>units.map(([unit,scale],i)=>[letter+i,letter+i,unit,scale,0] as const);
- return {open:[...series('C',[['×10⁻¹⁵',1e-15],['×10⁻²⁷',1e-27],['×10⁻³⁶',1e-36],['×10⁻⁴⁵',1e-45]]),...offset],short:[...series('L',[['×10⁻¹²',1e-12],['×10⁻²⁴',1e-24],['×10⁻³³',1e-33],['×10⁻⁴²',1e-42]]),...offset],load:[['loadRealOhm','電阻','Ω',1,50],['loadImagOhm','電抗','Ω',1,0],...offset],thru:offset};
+ return {open:[...series('C',[['×10⁻¹⁵',1e-15],['×10⁻²⁷',1e-27],['×10⁻³⁶',1e-36],['×10⁻⁴⁵',1e-45]]),...offset],short:[...series('L',[['×10⁻¹²',1e-12],['×10⁻²⁴',1e-24],['×10⁻³³',1e-33],['×10⁻⁴²',1e-42]]),...offset],load:[['loadRealOhm','電阻','Ω',1,50],['loadImagOhm','電抗','Ω',1,0],['loadHenries','電感','pH',1e-12,0],...offset],thru:offset};
 })();
 const number=typedNumber;
 /** Calibration page: method and files on one screen, then the corrected device on the next. */
@@ -366,7 +366,7 @@ export class CalPage {
    this.thruDelay=typeof q.thruDelayPs==='string'?q.thruDelayPs:'';this.render();this.host.report(missing.length?`已開啟校正件，還要匯入 ${missing.join('、')}`:'已開啟校正件');
   }catch{this.host.report('這不是校正件檔')}
  }
- private useKit(list:readonly KitDefinition[]){for(const d of list){const s=this.standards[d.kind];s.kind='model';s.values={...Object.fromEntries(FIELDS[d.kind].map(([key,,,scale])=>[key,String(Number(((d.values[key]??0)/scale).toPrecision(7)))])),...(d.misfit?{misfit:String(Number(d.misfit.toPrecision(2)))}:{})}}if(this.family!=='sol')this.family='solt';this.options=true;this.go('setup');const odd=list.filter(d=>d.misfit).map(d=>NAMES[d.kind]).join('、');this.host.report(list.map(d=>NAMES[d.kind]).join('、')+'已改用萃取出的參數'+(odd&&`，其中${odd}不合模型`))}
+ private useKit(list:readonly KitDefinition[]){for(const d of list){const s=this.standards[d.kind];if(d.file){s.kind='file';this.chosen[2]['known-'+d.kind]=d.file;continue}s.kind='model';s.values={...Object.fromEntries(FIELDS[d.kind].map(([key,,,scale])=>[key,String(Number(((d.values[key]??0)/scale).toPrecision(7)))])),...(d.misfit?{misfit:String(Number(d.misfit.toPrecision(2)))}:{})}}if(this.family!=='sol')this.family='solt';this.options=true;this.go('setup');const names=(l:readonly KitDefinition[])=>l.map(d=>NAMES[d.kind]).join('、'),made=list.filter(d=>!d.file),odd=names(list.filter(d=>d.misfit)),own=names(list.filter(d=>d.file));this.host.report([...(made.length?[names(made)+'已改用萃取出的參數'+(odd&&`，其中${odd}不合模型`)]:[]),...(own?[own+'已改用量測檔']:[])].join('，'))}
  // ---- every method side by side ----
  /** Another method with the files that are there, without changing what is on screen. */
  private as<T>(family:Family,run:()=>T,thru:Standard=this.standards.thru):T{const f=this.family,t=this.standards.thru;this.family=family;this.standards.thru=thru;try{return run()}finally{this.family=f;this.standards.thru=t}}

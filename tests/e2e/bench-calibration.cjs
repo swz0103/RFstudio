@@ -109,7 +109,7 @@ const pass = n => console.log('PASS', n);
     const again = (name, off) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + Array.from({ length: 60 }, (_, i) => (i + 1) * 3e8).map(f => { const [re, im] = openRow(f); return [f, re + off, im].join(' '); }).join('\n')) });
     await p.locator('#file').setInputFiles([again('open_again.s1p', .01), again('open_moved.s1p', .2)]); await p.waitForFunction(() => !document.querySelector('#bench').inert);
     const say = async (n, words) => { await p.locator('.b-cal-design .b-field').nth(1).click(); await p.locator('.b-pick').filter({ hasText: n }).click(); await p.locator('.b-cal-design .b-note').getByText(words).or(p.locator('.b-cal-design p.b-note', { hasText: words })).first().waitFor(); };
-    await say('open_again', '符合：最多差 0.010'); await say('open_moved', '不符合：最多差 0.20'); assert.equal(await p.locator('.b-note.b-bad').evaluate(n => getComputedStyle(n).color), 'rgb(189, 36, 36)');
+    await say('open_again', /^和同一組數值最多差 0\.010（[\d.]+ GHz），第一份是 [\d.e-]+$/); await say('open_moved', /^和同一組數值最多差 0\.20（/); assert.equal(await p.locator('.b-note.b-bad').count(), 0, 'the numbers, no verdict');
   }
   { // The form is redrawn when the fit ends; what is being typed at that moment stays, and still counts.
     const field = name => p.locator('.b-cal').getByRole('textbox', { name, exact: true }), low = field('最低頻率'), high = field('最高頻率');
@@ -153,6 +153,8 @@ const pass = n => console.log('PASS', n);
     const choose = async (k, n) => { await field(k + '：').click(); await p.locator('.b-pick').filter({ hasText: n }).click(); };
     await choose('匹配', 'odd'); await ready('3 個符合，匹配不合'); assert.equal(await p.locator('.b-kit .odd').count(), 1);
     await field('直通：').click(); await button('清除').click(); await ready('2 個符合，匹配不合');
+    await button('匹配直接用量測檔').click(); for (const [k, v] of [['短路', 'model'], ['開路', 'model'], ['匹配', 'file'], ['直通', 'ideal']]) assert.equal(await p.getByLabel(k + '的定義').inputValue(), v, k); assert.equal(await p.locator('.b-opt-fields .b-bad').count(), 0, 'a file has no model that it could miss'); assert.match(await field('廠商或已知值的檔案：').innerText(), /odd/);
+    await button('參數萃取').click(); await ready('2 個符合，匹配不合');
     await button('用在校正').click(); for (const [k, v] of [['短路', 'model'], ['開路', 'model'], ['匹配', 'model'], ['直通', 'ideal']]) assert.equal(await p.getByLabel(k + '的定義').inputValue(), v, k);
     assert.deepEqual([await p.getByLabel('開路 C0').inputValue(), await p.getByLabel('短路 L0').inputValue(), await p.getByLabel('短路 延遲').inputValue()].map(v => Math.round(Number(v) * 100) / 100), [60, 20, 25]);
     pass('a whole kit is extracted at once and used in the calibration');
@@ -160,9 +162,9 @@ const pass = n => console.log('PASS', n);
     // One that does not fit still has its closest values: plain, marked, and used with the warning beside them.
     const poor = p.locator('.b-kit .b-poor'), look = (l, k) => l.evaluate((e, k) => getComputedStyle(e)[k], k), take = async press => { const wait = p.waitForEvent('download'); await press(); const d = await wait; return { name: d.suggestedFilename(), text: fs.readFileSync(await d.path(), 'utf8') }; };
     await button('SOL').click(); await button('參數萃取').click(); await ready('2 個符合，匹配不合'); const [who, value, delay, far] = (await poor.innerText()).split(/[\t\n]+/).map(v => v.trim());
-    assert.equal(who, '匹配'); assert.match(value, /^[\d.]+ Ω$/); assert.match(delay, /^[\d.]+$/); assert.ok(Number(far) > .05); assert.equal(await look(poor.locator('td').nth(1), 'fontWeight'), '400', 'not the look of a result'); assert.equal(await look(poor.locator('td').last(), 'color'), 'rgb(189, 36, 36)');
+    assert.equal(who, '匹配'); assert.match(value, /^[\d.]+ Ω$/); assert.match(delay, /^[\d.]+$/); assert.ok(Number(far) > .01); assert.equal(await look(poor.locator('td').nth(1), 'fontWeight'), '400', 'not the look of a result'); assert.equal(await look(poor.locator('td').last(), 'color'), 'rgb(189, 36, 36)');
     await button('匹配').click(); await ready('這個檔案和匹配的模型不合'); assert.equal(await p.locator('.b-value.b-poor').count(), 5); assert.match(await p.locator('.b-cal-design .b-result-head:visible').innerText(), new RegExp(`最多差 ${far}（[\\d.]+ GHz），數值可能不準`)); assert.ok(await button('用在校正').isEnabled());
-    const model = await take(() => button('輸出模型檔').click()); assert.equal(model.name, '匹配_模型_不合.s1p'); assert.match(model.text, new RegExp(`^! 和量測最多差 ${far}，超過 0\\.05`, 'm'));
+    const model = await take(() => button('輸出模型檔').click()); assert.equal(model.name, '匹配_模型_不合.s1p'); assert.match(model.text, new RegExp(`^! 和量測最多差 ${far}，超過 0\\.01`, 'm'));
     await button('整組').click(); await button('用在校正').click(); await p.waitForFunction(() => /其中匹配不合模型$/.test(document.querySelector('#status').textContent)); const warning = p.locator('.b-opt-fields .b-bad'); assert.equal(await warning.count(), 1); assert.equal(await p.getByLabel('匹配的定義').inputValue(), 'model');
     assert.equal(Number(JSON.parse((await take(() => button('儲存校正件').click())).text).standards.load.values.misfit), Number(far));
     await p.locator('#file').setInputFiles([file('board.s1p', f => turn(f, 10))]); await p.waitForFunction(() => /^已匯入/.test(document.querySelector('#status').textContent)); await choose('待測件　埠 1', 'board'); await button('開始校正').click(); const top = p.locator('.b-cal-result .b-result-head'), said = `匹配的參數和量測最多差 ${Number(far)}，結果可能不準`; await top.getByText(said).waitFor();

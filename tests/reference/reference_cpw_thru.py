@@ -5,7 +5,7 @@ import json,hashlib,urllib.parse,subprocess,tempfile,os,csv,io,time
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from kit_page import check
+from kit_page import check,extracted
 from product import PAGE, bring
 from pathlib import Path
 import numpy as np
@@ -24,9 +24,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         assert len(data)<=2*1024*1024 and b'CORRECTED.DATA' in data and b'Port_13' in data
         assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
         path=tmp/name;path.write_bytes(data);n=rf.Network(str(path));assert len(n)==10000 and n.nports==2 and np.all(n.z0==50)
-        mask=(n.f>=1e8)&(n.f<=6e9);f=n.f[mask];phase=np.unwrap(np.angle(n.s[mask,1,0]));delay=max(1.,float(-np.polyfit(f,phase,1)[0]/(2*np.pi)*1e12))
-        args={'path':str(path),'kind':'thru','offset':{'delayPs':delay,'lossGohmPerS':.5,'offsetZ0':50},'min':1e8,'max':6e9,'tolerance':.01,'order':0}
-        q=json.loads(subprocess.check_output(['node',str(ROOT/'tests/reference/reference_kit_fit_cli.cjs')],cwd=ROOT,input=json.dumps(args).encode()))
+        mask=(n.f>=1e8)&(n.f<=6e9);f=n.f[mask];q=extracted(path,'thru',.1,6)
         o=q['offset'];t=o['delayPs']*1e-12;z=o['offsetZ0'];assert t>0 and z>0
         R=o['lossGohmPerS']*1e9*t*np.sqrt(f/1e9);freq=rf.Frequency.from_f(f,unit='hz')
         independent=DistributedCircuit(frequency=freq,R=R,L=t*z+R/(2*np.pi*f),C=t/z,G=0,z0_port=50).line(1,'m')
@@ -36,7 +34,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(PAGE);bring(page,path)
         start=time.perf_counter();own=check(page,path,'thru',.1,6);elapsed=(time.perf_counter()-start)*1000
-        report[name]={'sha256':hashlib.sha256(data).hexdigest(),'git_blob':sha,'original_points':len(n),'fit_points':len(f),'initial_delay_ps':delay,'reference_z0':50,'offset':o,'max_error':residual,'rms_error':q['rmsError'],'accepted':q['accepted'],'independent_model_max_error':float(np.max(np.abs(actual-independent.s))),'browser_max_error':own['maxError'],'browser_accepted':own['accepted'],'browser_fit_ms':elapsed}
+        report[name]={'sha256':hashlib.sha256(data).hexdigest(),'git_blob':sha,'original_points':len(n),'fit_points':len(f),'reference_z0':50,'offset':o,'max_error':residual,'rms_error':q['rmsError'],'accepted':q['accepted'],'independent_model_max_error':float(np.max(np.abs(actual-independent.s))),'browser_max_error':own['maxError'],'browser_accepted':own['accepted'],'browser_fit_ms':elapsed}
         assert not errors,errors;page.close()
     browser.close()
     out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)

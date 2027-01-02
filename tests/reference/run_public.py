@@ -44,7 +44,7 @@ SCRIPTS = (  # The long ones first, so that no single one is left running at the
     'reference/reference_tug_cascade.py',
     'reference/reference_tier2_triplets.py',
     'reference/reference_two_port_operations.py',
-    'reference/reference_offset_search.py',
+    'reference/reference_kit_closest.py',
     'reference/reference_kit_fit.py',
     'reference/reference_kit_broadband.py',
     'reference/reference_kit_batch_browser.py',

@@ -20,85 +20,28 @@ export function kitLine(f:number,o:KitOffset,z:number):Complex[]{
  if(magnitude(den)<1e-12)throw Error('Offset line singular');
  const refl=div(mul(rho,sub(one,e2)),den),trans=div(mul(sub(one,rho2),e),den);return [refl,trans,trans,refl];
 }
-function terminal(g:Complex,line:Complex[]){const d=sub(g,line[0]),den=add(mul(line[1],line[2]),mul(line[3],d));if(magnitude(den)<1e-14)throw Error('Offset removal ill-conditioned');return div(d,den);}
 function embed(g:Complex,line:Complex[]){const den=sub(one,mul(line[3],g));if(magnitude(den)<1e-14)throw Error('Offset model singular');return add(line[0],div(mul(mul(line[1],line[2]),g),den));}
 type Sample={f:number;s:Complex[]};
 function read(n:NetworkView,p:number,min:number,max:number){const z=n.z0[0]?.re,N=n.freqHz.length;if(n.ports!==p||n.waveDef!=='power'||n.z0.length!==p||!Number.isFinite(z)||z<=0||n.z0.some(v=>v.re!==z||v.im!==0)||!N||N>50000||n.data.length!==2*N*p*p||n.mask.length!==N*p*p||!Number.isFinite(min)||!Number.isFinite(max)||min<0||max<min)throw Error('Invalid fit input / range / Z0');
  const out:Sample[]=[];let prev=-Infinity;for(let i=0;i<N;i++){const f=n.freqHz.at(i)!;if(!Number.isFinite(f)||f<=prev||f<0)throw Error('Invalid frequency grid');prev=f;if(f<min||f>max||f===0)continue;const s=[];for(let j=0;j<p*p;j++){const k=i*p*p+j,re=n.data.at(2*k)!,im=n.data.at(2*k+1)!;if(!n.mask.at(k)||!Number.isFinite(re)||!Number.isFinite(im))throw Error('Invalid sample within fit range');s.push(c(re,im));}out.push({f,s});}if(out.length<4)throw Error('At least four positive frequency samples required');return {z,out};}
-/** Centered/scaled, reorthogonalized QR. Return Hz-based SI coefficients. */
-function preparePolyfit(f:number[],order:number){
- const center=(f[0]+f[f.length-1])/2,span=(f[f.length-1]-f[0])/2;if(!(span>0))throw Error('Frequency span is zero');
- const x=f.map(v=>(v-center)/span),q:number[][]=[],r=Array.from({length:order+1},()=>Array(order+1).fill(0)),dot=(a:number[],b:number[])=>a.reduce((s,v,i)=>s+v*b[i],0);
- for(let j=0;j<=order;j++){let v=x.map(t=>t**j);for(let pass=0;pass<2;pass++)for(let i=0;i<j;i++){const d=dot(q[i],v);r[i][j]+=d;v=v.map((t,k)=>t-d*q[i][k]);}const norm=Math.sqrt(dot(v,v));if(norm<1e-10*Math.sqrt(x.length))throw Error('Polynomial fit rank deficient');r[j][j]=norm;q.push(v.map(t=>t/norm));}
- return (y:number[]):number[]=>{
- const a=q.map(v=>dot(v,y));for(let i=order;i>=0;i--){for(let j=i+1;j<=order;j++)a[i]-=r[i][j]*a[j];a[i]/=r[i][i];}
- const result=[0,0,0,0],choose=[[1],[1,1],[1,2,1],[1,3,3,1]];for(let j=0;j<=order;j++)for(let k=0;k<=j;k++)result[k]+=a[j]*choose[j][k]*(-center/span)**(j-k)/span**k;if(!result.every(Number.isFinite))throw Error('Nonfinite polynomial');return result;
- };
-}
 const evalPoly=(a:number[],f:number)=>a.reduceRight((s,v)=>s*f+v,0);
-function report(kind:KitKind,offset:KitOffset,z:number,data:Sample[],parametersSI:Record<string,number>,model:(f:number,index:number)=>Complex[],limit:number,includeRows=true){
- let maxError=0,sum=0,count=0;const rows:{frequencyHz:number;observed:Complex[];modeled:Complex[]}[]=[];for(let i=0;i<data.length;i++){const q=data[i],modeled=model(q.f,i);for(let j=0;j<q.s.length;j++){const e=magnitude(sub(q.s[j],modeled[j]));maxError=Math.max(maxError,e);sum+=e*e;count++;}if(includeRows)rows.push({frequencyHz:q.f,observed:q.s.map(v=>({...v})),modeled:modeled.map(v=>({...v}))});}
+function report(kind:KitKind,offset:KitOffset,z:number,data:Sample[],parametersSI:Record<string,number>,model:(f:number)=>Complex[],limit:number){
+ let maxError=0,sum=0,count=0;const rows:{frequencyHz:number;observed:Complex[];modeled:Complex[]}[]=[];for(let i=0;i<data.length;i++){const q=data[i],modeled=model(q.f);for(let j=0;j<q.s.length;j++){const e=magnitude(sub(q.s[j],modeled[j]));maxError=Math.max(maxError,e);sum+=e*e;count++;}rows.push({frequencyHz:q.f,observed:q.s.map(v=>({...v})),modeled:modeled.map(v=>({...v}))});}
  return {kind,offset,referenceZ0:z,minHz:data[0].f,maxHz:data[data.length-1].f,points:data.length,parametersSI,maxError,rmsError:Math.sqrt(sum/count),accepted:maxError<=limit,maxAllowedError:limit,rows};
 }
+/** Numbers of a standard, and how far their model is from the readings. */
+export type KitModel=ReturnType<typeof report>;
 function limitCheck(limit:number){if(!Number.isFinite(limit)||limit<=0||limit>=1)throw Error('Invalid fit tolerance');}
-/** Fixed, explicit offsets: do not infer delay and parasitics jointly from one S1P. */
-export function fitReflectionKit(n:NetworkView,kind:'open'|'short'|'load',o:KitOffset,order:number,min:number,max:number,limit:number,includeRows=true){
- return prepareReflectionKit(n,kind,order,min,max,limit)(o,includeRows);
-}
-/** Caller-scoped immutable grid and QR basis, reused for candidate offsets.
- * Every candidate still computes the full complex model and residuals. */
-export function prepareReflectionKit(n:NetworkView,kind:'open'|'short'|'load',order:number,min:number,max:number,limit:number){
- limitCheck(limit);if(!['open','short','load'].includes(kind)||!Number.isInteger(order)||order<0||order>3)throw Error('Invalid reflection model / polynomial order');
- const {z,out}=read(n,1,min,max),f=out.map(q=>q.f),fit=kind==='load'?undefined:preparePolyfit(f,order);
- return (o:KitOffset,includeRows=true)=>{
- validate(o);const lines=out.map(q=>kitLine(q.f,o,z)),g=out.map((q,i)=>terminal(q.s[0],lines[i]));
- if(kind==='load'){
-  // The mean of the reflections is the closest constant one. A mean of impedances would follow the few points near an open.
-  const mean=scale(g.reduce(add,c(0)),1/f.length),{re:R,im:X}=div(scale(add(one,mean),z),sub(one,mean));if(!(R>=0))throw Error('Nonpassive fitted Load');return report(kind,o,z,out,{loadRealOhm:R,loadImagOhm:X},(_hz,i)=>[embed(div(c(R-z,X),c(R+z,X)),lines[i])],limit,includeRows);}
- const y=g.map((v,i)=>kind==='open'?div(sub(one,v),scale(add(one,v),z)).im/(2*Math.PI*f[i]):div(scale(add(one,v),z),sub(one,v)).im/(2*Math.PI*f[i])),a=fit!(y),prefix=kind==='open'?'C':'L';
- return report(kind,o,z,out,Object.fromEntries(a.map((v,i)=>[prefix+i,v])),(hz,i)=>{const v=evalPoly(a,hz),q=kind==='open'?c(0,2*Math.PI*hz*v*z):c(0,2*Math.PI*hz*v/z);return [embed(kind==='open'?div(sub(one,q),add(one,q)):div(sub(q,one),add(q,one)),lines[i])];},limit,includeRows);
- };
-}
-/** Local damped least-squares fit on up to 256 samples; validate ALL selected points.
- * Initial delay must be near physical phase branch; no global optimum claim. */
-export function fitThruKit(n:NetworkView,seed:KitOffset,min:number,max:number,limit:number){
- validate(seed);limitCheck(limit);const {z,out}=read(n,2,min,max),m=Math.min(256,out.length),samples=Array.from({length:m},(_,i)=>out[Math.round(i*(out.length-1)/(m-1))]);
- // Normalize the variables, finite-difference Jacobian and damped
- // least-squares solve. Trial steps are accepted only on lower objective.
- const scales=[Math.max(1,seed.delayPs),Math.max(1,seed.lossGohmPerS),seed.offsetZ0];
- const offset=(v:number[]):KitOffset=>({delayPs:v[0]*scales[0],lossGohmPerS:v[1]*scales[1],offsetZ0:v[2]*scales[2]});
- const residual=(a:number[])=>{const o=offset(a);const v:number[]=[];for(const q of samples){const model=kitLine(q.f,o,z);for(let j=0;j<4;j++){v.push(model[j].re-q.s[j].re,model[j].im-q.s[j].im);}}return v;};
- const score=(v:number[])=>v.reduce((sum,x)=>sum+x*x,0);
- const project=(a:number[])=>[Math.max(0,a[0]),Math.max(0,a[1]),Math.max(1e-6,a[2])];
- const solve=(A:number[][],b:number[])=>{const m=A.map((row,i)=>[...row,b[i]]);for(let j=0;j<3;j++){let p=j;for(let i=j+1;i<3;i++)if(Math.abs(m[i][j])>Math.abs(m[p][j]))p=i;[m[p],m[j]]=[m[j],m[p]];if(Math.abs(m[j][j])<1e-30)throw Error('Fit Jacobian rank deficient');const d=m[j][j];for(let k=j;k<4;k++)m[j][k]/=d;for(let i=0;i<3;i++)if(i!==j){const q=m[i][j];for(let k=j;k<4;k++)m[i][k]-=q*m[j][k];}}return m.map(row=>row[3]);};
- let a=[seed.delayPs/scales[0],seed.lossGohmPerS/scales[1],1],v=residual(a),best=score(v),lambda=1e-3;
- // A zero-delay seed has no loss sensitivity. A phase-slope seed is
- // evaluated as an alternative, without replacing the user's branch guess.
- let sx=0,sy=0,sxx=0,sxy=0,previous=0,unwrapped=0;
- for(let i=0;i<samples.length;i++){const q=samples[i],phase=Math.atan2(q.s[2].im,q.s[2].re);if(i===0)unwrapped=phase;else{let d=phase-previous;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;unwrapped+=d;}previous=phase;const x=q.f/1e9;sx+=x;sy+=unwrapped;sxx+=x*x;sxy+=x*unwrapped;}
- const den=samples.length*sxx-sx*sx,delay=-(samples.length*sxy-sx*sy)/den/(2*Math.PI)*1000;
- if(Number.isFinite(delay)&&delay>=0){const alt=project([delay/scales[0],a[1],a[2]]);try{const u=residual(alt),b=score(u);if(b<best){a=alt;v=u;best=b;}}catch{/* retain explicit seed */}}
- for(let iter=0;iter<60&&best>1e-25;iter++){
-  const J:number[][]=[];for(let j=0;j<3;j++){const plus=[...a],minus=[...a],h=1e-5*Math.max(1,Math.abs(a[j]));plus[j]+=h;minus[j]-=h;const p=project(plus),m=project(minus),u=residual(p),w=residual(m),dx=p[j]-m[j];J.push(u.map((x,i)=>(x-w[i])/dx));}
-  const dot=(x:number[],y:number[])=>x.reduce((s,t,i)=>s+t*y[i],0),A=J.map(x=>J.map(y=>dot(x,y))),b=J.map(x=>-dot(x,v));
-  for(let j=0;j<3;j++)A[j][j]+=lambda*Math.max(A[j][j],1e-12);
-  let next:number[];try{const dx=solve(A,b);next=project(a.map((x,j)=>x+dx[j]));}catch{lambda*=10;continue;}
-  try{const u=residual(next),s=score(u);if(s<best){const change=best-s;a=next;v=u;best=s;lambda=Math.max(1e-12,lambda/3);if(change<1e-18*Math.max(1,best))break;}else lambda*=10;}catch{lambda*=10;}
-  if(lambda>1e12)break;
- }
- if(!Number.isFinite(best))throw Error('Thru fit failed');const o=offset(a);return report('thru',o,z,out,{},hz=>kitLine(hz,o,z),limit);
-}
-
 /** PNA nominal standard-definition table, Keysight 85033D manual table A-4.
  * Coefficients remain SI internally. Display scale is not a unit conversion
  * for the RF model itself. Verify the actual firmware screen before entry. */
-export function pnaEntryFields(q:ReturnType<typeof fitThruKit>){
- const scale:Record<string,{factor:number;unit:string}>={C0:{factor:1e-15,unit:'×10^-15 F'},C1:{factor:1e-27,unit:'×10^-27 F/Hz'},C2:{factor:1e-36,unit:'×10^-36 F/Hz²'},C3:{factor:1e-45,unit:'×10^-45 F/Hz³'},L0:{factor:1e-12,unit:'×10^-12 H'},L1:{factor:1e-24,unit:'×10^-24 H/Hz'},L2:{factor:1e-33,unit:'×10^-33 H/Hz²'},L3:{factor:1e-42,unit:'×10^-42 H/Hz³'},loadRealOhm:{factor:1,unit:'Ω'},loadImagOhm:{factor:1,unit:'Ω'}};
+export function pnaEntryFields(q:KitModel){
+ const scale:Record<string,{factor:number;unit:string}>={C0:{factor:1e-15,unit:'×10^-15 F'},C1:{factor:1e-27,unit:'×10^-27 F/Hz'},C2:{factor:1e-36,unit:'×10^-36 F/Hz²'},C3:{factor:1e-45,unit:'×10^-45 F/Hz³'},L0:{factor:1e-12,unit:'×10^-12 H'},L1:{factor:1e-24,unit:'×10^-24 H/Hz'},L2:{factor:1e-33,unit:'×10^-33 H/Hz²'},L3:{factor:1e-42,unit:'×10^-42 H/Hz³'},loadRealOhm:{factor:1,unit:'Ω'},loadImagOhm:{factor:1,unit:'Ω'},loadHenries:{factor:1e-12,unit:'×10^-12 H'}};
  return [...Object.entries(q.parametersSI).map(([field,si])=>({field,value:si/scale[field].factor,unit:scale[field].unit,si})),{field:'Offset Delay',value:q.offset.delayPs,unit:'ps',si:q.offset.delayPs*1e-12},{field:'Offset Loss',value:q.offset.lossGohmPerS,unit:'GΩ/s @ 1 GHz',si:q.offset.lossGohmPerS*1e9},{field:'Offset Z0',value:q.offset.offsetZ0,unit:'Ω',si:q.offset.offsetZ0},{field:'Min Frequency',value:q.minHz/1e9,unit:'GHz',si:q.minHz},{field:'Max Frequency',value:q.maxHz/1e9,unit:'GHz',si:q.maxHz}];
 }
 
 /** Model reconstruction on the exact fitted grid; separate derived source. */
-export function kitModelNetwork(q:ReturnType<typeof fitThruKit>):Network{
+export function kitModelNetwork(q:KitModel):Network{
  const p=q.kind==='thru'?2:1,n=q.rows.length,freqHz=new Float64Array(n),data=new Float64Array(n*p*p*2),mask=new Uint8Array(n*p*p).fill(1);
  if(!n||n!==q.points)throw Error('Invalid fit rows');
  for(let i=0;i<n;i++){const row=q.rows[i];if(row.modeled.length!==p*p||!Number.isFinite(row.frequencyHz)||(i&&row.frequencyHz<=freqHz[i-1]))throw Error('Invalid model grid');freqHz[i]=row.frequencyHz;for(let j=0;j<p*p;j++){const v=row.modeled[j];if(!Number.isFinite(v.re)||!Number.isFinite(v.im))throw Error('Invalid model sample');data[(i*p*p+j)*2]=v.re;data[(i*p*p+j)*2+1]=v.im;}}
@@ -108,7 +51,7 @@ export function kitModelNetwork(q:ReturnType<typeof fitThruKit>):Network{
 /** Published offset + termination model of one calibration standard at one frequency. */
 export function standardResponse(kind:KitKind,o:KitOffset,p:Readonly<Record<string,number>>,hz:number,z:number):Complex[]{
  const line=hz===0?[c(0),one,one,c(0)]:kitLine(hz,o,z);if(kind==='thru')return line;
- if(kind==='load'){const R=p.loadRealOhm,X=p.loadImagOhm;return [embed(div(c(R-z,X),c(R+z,X)),line)];}
+ if(kind==='load'){const R=p.loadRealOhm,X=p.loadImagOhm+2*Math.PI*hz*(p.loadHenries??0);return [embed(div(c(R-z,X),c(R+z,X)),line)];}
  const v=evalPoly((kind==='open'?['C0','C1','C2','C3']:['L0','L1','L2','L3']).map(k=>p[k]??0),hz),q=kind==='open'?c(0,2*Math.PI*hz*v*z):c(0,2*Math.PI*hz*v/z);
  return [embed(kind==='open'?div(sub(one,q),add(one,q)):div(sub(q,one),add(q,one)),line)];
 }
@@ -117,7 +60,7 @@ export function standardResponse(kind:KitKind,o:KitOffset,p:Readonly<Record<stri
  * No optimizer, no trust in exported acceptance or residual fields. */
 export function evaluateKitModel(n:NetworkView,kind:KitKind,o:KitOffset,parametersSI:Record<string,number>,min:number,max:number,limit:number){
  validate(o);limitCheck(limit);if(!['open','short','load','thru'].includes(kind))throw Error('Invalid standard kind');
- const names=kind==='open'?['C0','C1','C2','C3']:kind==='short'?['L0','L1','L2','L3']:kind==='load'?['loadRealOhm','loadImagOhm']:[];
+ const names=kind==='open'?['C0','C1','C2','C3']:kind==='short'?['L0','L1','L2','L3']:kind==='load'?['loadRealOhm','loadImagOhm',...('loadHenries' in parametersSI?['loadHenries']:[])]:[];
  if(Object.keys(parametersSI).length!==names.length||names.some(k=>!Object.prototype.hasOwnProperty.call(parametersSI,k)||!Number.isFinite(parametersSI[k])))throw Error('Invalid saved model coefficients');
  const {z,out}=read(n,kind==='thru'?2:1,min,max),p=Object.fromEntries(names.map(k=>[k,parametersSI[k]]));
  if(kind==='load'&&p.loadRealOhm<0)throw Error('Nonpassive Load');
