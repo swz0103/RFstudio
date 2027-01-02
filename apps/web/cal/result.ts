@@ -2,7 +2,7 @@ import {typedNumber} from '../../../packages/model/typed-number';
 import {rank,type Candidate,type Slot} from '../../../packages/calibration/file-match';
 import {errorRange,inProportion,magnitudeBand,repeatability,type ErrorRange,type Tolerance} from '../../../packages/calibration/error-range';
 import {repeatsOf} from '../../../packages/calibration/repeats';
-import {bands,commonGrid,jobPicks,outcomeNetwork,referredTo,type Job,type Outcome,type Row} from '../../../packages/calibration/workflow';
+import {bands,commonGrid,jobPicks,joinsOf,outcomeNetwork,referredTo,type Job,type Outcome,type Row} from '../../../packages/calibration/workflow';
 import {stageSourceReplacement} from '../../../packages/app/replace-source';
 import {zipFiles} from '../../../packages/chart/export';
 import type {Curve} from '../../../packages/chart/multi';
@@ -173,8 +173,8 @@ export class ResultView {
  }
  /** The spare equation of a known thru against what the stated tolerances allow: without them nothing can be said. */
  private agreement():string{
-  const o=this.outcome!,{length,reflection}=this.known;if(!o.spare||!this.range||!length&&!reflection)return '';const room=this.range.spare(this.reach,this.repeats?.ids.length),part=Math.max(...o.spare.flatMap((v,k)=>v.map((q,i)=>q&&room[i]?Math.hypot(q.re-1,q.im)/room[i]![k]:0)));
-  return part>1.5?`直通檢查：差是公差允許的 ${part.toPrecision(2)} 倍，可能有檔案放錯或定義不對`:`直通檢查：差是公差允許的 ${part.toPrecision(2)} 倍，沒有發現問題`;
+  const o=this.outcome!,{length,reflection}=this.known;if(!o.spare||!this.range||!length&&!reflection)return '';const room=this.range.spare(this.reach,this.repeats?.ids.length),each=o.spare.map((v,k)=>v.reduce((m,q,i)=>q&&room[i]?Math.max(m,Math.hypot(q.re-1,q.im)/room[i]![k]):m,0)),part=Math.max(...each),job=this.info!.job,at=job.method==='solt'&&o.ports>2?` ${joinsOf(job)[each.indexOf(part)].ports.map(p=>p+1).join('–')} `:'';
+  return part>1.5?`直通檢查：${at&&`直通${at}`}差是公差允許的 ${part.toPrecision(2)} 倍，可能有檔案放錯或定義不對`:`直通檢查：${at&&`最多的是${at}，`}差是公差允許的 ${part.toPrecision(2)} 倍，沒有發現問題`;
  }
  private fromFiles(ids:readonly string[],again:()=>void){
   const nets=ids.flatMap(id=>this.files.find(f=>f.id===id)?.net??[]);if(nets.length<2){if(this.repeats){delete this.repeats;keepPopover(again)}return}

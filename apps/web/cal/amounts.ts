@@ -24,6 +24,12 @@ export const loadWords=(l:LoadValue,digits=3)=>l.given?'照檔案的值':l.line?
 export const partCells=(p:SeriesPart|undefined):string[]=>p?[p.farads===undefined?'—':quantity(p.farads,'F'),quantity(p.henries,'H'),ohms(p.ohms)]:['—','—','—'];
 /** What the spare equation of a known thru says (`spareSummary`), in words. A delay below half a thousandth of a ps is none. */
 export const spareText=(q:{readonly worst:number;readonly seconds?:number}):string=>`直通多出一條式子可以檢查：最多差 ${percent(q.worst)}${q.seconds===undefined?'，直通和短路、開路的定義對不起來':Math.abs(q.seconds)<5e-16?'':`，像是直通的定義${q.seconds>0?'長':'短'}了 ${Number((Math.abs(q.seconds)*1e12).toPrecision(2))} ps，或短路、開路${q.seconds>0?'短':'長'}了這麼多`}`;
+/** The same for several thrus, `pairs` naming them, with the one that fits worst first; then what those that meet at a port say about its load match. */
+export function sparesText(pairs:readonly string[],all:readonly ({readonly worst:number;readonly seconds?:number}|undefined)[],loads:Outcome['loads']):string[]{
+ const list=all.flatMap((q,k)=>q?[{q,name:pairs[k]}]:[]).sort((a,b)=>b.q.worst-a.q.worst);if(!list.length)return [];const [{q,name},...rest]=list;
+ return [spareText(q).replace('直通多出一條式子可以檢查：',`每條已知的直通多出一條式子可以檢查：${name} `)+(rest.length?`；${rest.map(r=>`${r.name} ${percent(r.q.worst)}`).join('、')}`:''),
+  ...(loads??[]).map(l=>`埠 ${l.port+1} 的負載匹配，碰到它的已知直通各算一次，最多差 ${l.most<5e-5?'小於 0.0001':Number(l.most.toPrecision(2))}（${giga(l.hz)}）${l.thru===undefined||l.most<5e-5?'':`；離其他直通最遠的是 ${pairs[l.thru]}`}`)];
+}
 /** Files have four or five digits, so nothing smaller is told apart: only the wording changes there. */
 export const percent=(v:number)=>v===Infinity?'沒有上限':v<1e-4?'小於 0.01 %':`${Number((v*100).toPrecision(2))} %`,giga=(hz:number)=>`${Number((hz/1e9).toPrecision(3))} GHz`;
 /** How far the boards of the two ports are apart after LRRM, as differences of their reflections. */

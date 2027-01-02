@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {nameHints,slotsOf,rank,autofill,filePorts,lineCount}=require('../../build/packages/calibration/file-match');
+const {nameHints,namesHalves,slotsOf,rank,autofill,filePorts,lineCount}=require('../../build/packages/calibration/file-match');
 const net=(ports,data=new Float64Array(2*ports*ports).fill(.5))=>({ports,freqHz:Float64Array.of(1),z0:[],data}),file=(name,ports)=>({id:name,name,net:ports?net(ports):undefined});
 test('file names say which standard, port, pair and length',()=>{
  assert.deepEqual(['short_port2.s1p','open_A.s1p','Load-1.s1p','through_1_2.s2p','line_2_5mm.s2p','line_0_0mm.s2p','line_15mm.s2p','sw_forward.s1p','Gamma_12.s1p','amplifier_board.s2p','直通.s2p'].map(n=>{const h=nameHints(n);return [h.kind,h.port,h.pair?.join(),h.lengthM]}),
@@ -22,6 +22,12 @@ test('lines are filled from short to long and one two-port reflect serves both p
 test('four ports: 15 files find their places',()=>{
  const files=[...['short','open','load'].flatMap(k=>[4,3,2,1].map(p=>file(`${k}_p${p}`,1))),...['14','12','13'].map(p=>file('thru_'+p,2)),file('dut',4)],got=autofill(slotsOf('solt',4),files,{});
  assert.equal(Object.keys(got).length,16);for(const p of [1,2,3,4])assert.equal(got['open'+(p-1)],'open_p'+p);for(const p of ['12','13','14'])assert.equal(got['thru'+p],'thru_'+p);
+});
+test('four ports: names say that the thrus are 1-2, 3-4 and 1-3',()=>{
+ const files=names=>[...['short','open','load'].flatMap(k=>[1,2,3,4].map(p=>file(`${k}_p${p}`,1))),...names.map(p=>file('thru_'+p,2)),file('dut',4)],keys=s=>s.filter(q=>q.kind==='thru').map(q=>q.key);
+ assert.equal(namesHalves(files(['12','34','13'])),true);for(const n of [['12','13','14'],['12','34','13','14'],[]])assert.equal(namesHalves(files(n)),false);
+ assert.deepEqual(keys(slotsOf('solt',4,1,false,false,true)),['thru12','thru34','thru13']);assert.deepEqual(keys(slotsOf('trl',4,1,false,false,true)),['thru12','thru13','thru14']);assert.deepEqual(keys(slotsOf('solt',2,1,false,false,true)),['thru12']);
+ const got=autofill(slotsOf('solt',4,1,false,false,true),files(['13','34','12']),{});for(const p of ['12','34','13'])assert.equal(got['thru'+p],'thru_'+p);
 });
 test('unusable files come last with the reason, the best one first',()=>{
  const slots=slotsOf('solt',2),thru=slots.find(s=>s.key==='thru12'),list=rank(thru,[file('table'),file('short_port1',1),file('amp',2),file('thru',2)]);

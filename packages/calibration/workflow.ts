@@ -1,7 +1,7 @@
 import {DOUBTFUL,FINE,index,WEAK as LARGER,type Network,type NetworkView} from '../model/network';
 import type {ResultCheck} from '../model/calibration-setup';
 import {sharedPoints} from '../model/frequency-grid';
-import {add,div,magnitude,sub,type Complex} from '../rf-core/complex';
+import {add,div,magnitude,scale,sub,type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
 import {removeFixtures,renormalizeFromLine,renormalizeRealScattering,sampleScattering} from '../rf-core/network-matrix';
 import {commonGrid,connectionRows,equalFixtureRows,sameReference,type EqualFixtureRow} from '../analysis/two-port-workspace';
@@ -10,8 +10,8 @@ import {guidedHz,standardResponse,type KitOffset} from './kit-fit';
 import {estimatePermittivity,LIGHT,lineDelay,velocityOf} from './line-delay';
 import {lineFromLoad,lineImpedance,lineLevel,MOST_TANGENT,partsAdmittance,type LineValue} from './line-impedance';
 import {loadSlot,type LoadSlot} from './load-slot';
-import {matchedThru,switchTermsOf} from './adapter';
-import {correctMultiport,starTerms,termsOfCorrection,unterminateMultiport} from './multiport';
+import {matchedThru} from './adapter';
+import {correctMultiport,joined,starTerms,termsOfCorrection,treeTerms,unterminateMultiport} from './multiport';
 import {splitFixture,splitFixturePair,type SplitQuality} from './fixture-split';
 import {solveOnePort} from './one-port';
 import {solRows} from './session';
@@ -19,7 +19,8 @@ import {switchCheck,type SwitchFinding} from './switch-check';
 import {loadAdmittance,loadInductance,reflectMatch,type BoardPair,type LoadValue,type ReflectReading} from './reflect-match';
 import {calibrateSeparateSoltBatch} from './solt-sweep';
 import {correctTwelveTerm,solveKnownThru,spareEquation,type TwelveTerms} from './twelve-term';
-import {negated,reciprocalTerms} from './unknown-thru';
+import {switchTermFrom} from './switch-terms';
+import {negated,reciprocalTermsBetween} from './unknown-thru';
 import {followSign,type FollowedSign} from './phase-sign';
 import {largestPower,passivityLoss,passivityPercent} from '../rf-core/passivity';
 import {prepareMeasuredTrl} from './trl-known-reflect';
@@ -44,10 +45,12 @@ export type Plane='thru-midpoint'|'thru-ends';
 interface Lines{readonly lines:readonly {readonly lengthM:number;readonly picks:readonly Pick[]}[];/** The lengths are those of `timedLines`, found from the files. */readonly timed?:true|undefined;readonly reflect:readonly (readonly [Pick,Pick])[];readonly reflectKind:'short'|'open';readonly plane:Plane;readonly permittivity?:number|undefined;readonly switches?:readonly Pick[]|undefined;/** Impedance of the lines, when it is known. */readonly lineOhms?:number|undefined;/** Loss tangent of their board. With a known impedance, only this makes it follow the propagation instead of being the same at all frequencies. */readonly lossTangent?:number|undefined;/** Two ports: a load on either one, from which the impedance is found when it is not known. Without both it is that of the files. */readonly load?:readonly [Pick,Pick]|undefined;/** Resistance of those loads at 0 Hz; without it, the reference impedance of the files. */readonly loadOhms?:number|undefined;/** What `load` told for almost the same readings; the search goes on from there. */readonly near?:LineValue|undefined}
 /** Everything is in waveguide with this cut-off frequency: also for files that say what a standard is, and for a thru that is not known. */
 interface Guide{readonly cutoffHz?:number|undefined}
+/** Ports that a thru joins, from 0. `unknown`: nobody knows it, and it only has to be reciprocal. */
+export interface Join{readonly ports:readonly [number,number];readonly unknown?:boolean|undefined;/** About how long an unknown one takes. */readonly delayPs?:number|undefined}
 /** One calibration as chosen on screen. In four-port jobs `picks` follow the pairs 1-2, 1-3, 1-4. */
 export type Job={readonly dut:Pick}&(
  |({readonly method:'sol';readonly measured:Readonly<Record<Reflect,Pick>>;readonly definitions:Definitions}&Guide)
- |(Guide&{readonly method:'solt';readonly measured:Readonly<Record<Reflect,readonly Pick[]>>;readonly thru:readonly Pick[];readonly definitions:Definitions;readonly isolation?:Pick|undefined;/** Only used with an unknown thru. */readonly switches?:readonly Pick[]|undefined})
+ |(Guide&{readonly method:'solt';readonly measured:Readonly<Record<Reflect,readonly Pick[]>>;readonly thru:readonly Pick[];/** What each thru joins, and whether it is unknown although the others are not. Without this they are 1-2, 1-3, 1-4 and all like `definitions.thru`. */readonly joins?:readonly Join[]|undefined;readonly definitions:Definitions;readonly isolation?:Pick|undefined;/** Only used with an unknown thru. */readonly switches?:readonly Pick[]|undefined})
  |({readonly method:'trl'|'mtrl'}&Lines)
  /** Nothing has to be known of the reflects, only that both ports see the same one and that one of them has no losses: the short of LRM, the open of LRRM. LRM uses short and load, LRRM short and open. */
  |{readonly method:'lrm'|'lrrm';readonly measured:Readonly<Record<'short'|'load',readonly [Pick,Pick]>>&{readonly open?:readonly [Pick,Pick]|undefined};readonly thru:Pick;readonly switches?:readonly Pick[]|undefined;/** Resistance of the load at 0 Hz; without it, the reference impedance of the files. */readonly loadOhms?:number|undefined;/** Loss tangent of the board, for `line`. */readonly lossTangent?:number|undefined;/** A line longer than the thru, which tells what the load of either port is beside that. */readonly line?:Pick|undefined;/** What that line told for almost the same readings. */readonly near?:LineValue|undefined;/** Reflection of the load on either port, known from elsewhere. It goes before everything else. */readonly value?:readonly [Pick,Pick]|undefined}
@@ -56,8 +59,10 @@ export type Job={readonly dut:Pick}&(
 export type Row={readonly hz:number;readonly s:ComplexMatrix;/** Line methods: the propagation constant of the lines, in the unit of their lengths. */readonly gamma?:Complex|undefined;readonly residual?:number|undefined;/** Multiline TRL: how much each line counted, the shortest first. */readonly weights?:readonly number[]|undefined;readonly weak?:boolean|undefined;readonly suspect?:boolean|undefined;/** SOLT with a known thru between two ports: its error terms. */readonly terms?:TwelveTerms|undefined}|{readonly hz:number;readonly reason:string};
 /** `weak`: no pair of lines is long enough at this frequency. `suspect`: the corrected standards miss
  * their own definition by so much that they cannot all be right (switch terms, connectors, wrong file). */
-export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;/** Cut-off frequency of the guide of the standards. Delays are those of the lengths in free space then. */readonly cutoffHz?:number|undefined;readonly permittivity?:number|undefined;/** Line methods, when nobody gave the lengths: seconds that each line takes longer than the shortest. */readonly delays?:readonly number[]|undefined;/** Unknown thru, one for each: how its sign was found, and the largest reflection that it came out with. */readonly thruSigns?:readonly (FollowedSign&{readonly reflection:number})[]|undefined;/** Unknown thru taken for one without reflections: the largest switch term that it showed. */readonly thruSwitch?:number|undefined;/** LRM and LRRM: the same for which of two points is the short. Its phase goes there and back. */readonly shortSign?:FollowedSign|undefined;/** Multiline TRL: the lengths that the lines themselves show, in the order of the lines of the job. */readonly lengths?:readonly number[]|undefined;/** Multiline TRL: lines of the job that hardly counted, and where. */readonly light?:readonly {readonly line:number;readonly from:number;readonly to:number}[]|undefined;/** LRRM has an equation to spare: how far the boards of each kind are apart between the ports, at most, and where. */readonly apart?:Readonly<Record<Reflect,{readonly most:number;readonly hz:number}>>|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean;readonly quality:SplitQuality}|undefined;/** Thru board taken as two equal halves: their IEEE 370 passivity in percent. */readonly halfPassive?:number|undefined;/** Known thru, for each of them and at every row: 1 where the standards agree with each other. */readonly spare?:readonly (readonly (Complex|undefined)[])[]|undefined;/** SOL and SOLT: frequencies that lie between the points of a file that says what a standard is. */readonly between?:number|undefined;/** Widest step of those files that a value was filled into, in hertz. */readonly bridged?:number|undefined;/** SOL and SOLT: ports whose load file seems to be in another place. */readonly misplaced?:readonly (LoadSlot&{readonly port:number})[]|undefined;/** LRM and LRRM: the load that set the scale. */readonly load?:LoadValue|undefined;/** Line methods: the impedance of the lines as it was found from a load, */readonly line?:LineValue|undefined;/** What a typed impedance and loss tangent came to; */readonly level?:{readonly farads:number;readonly tangent:number}|undefined;/** or why that could not be done; the lines are then taken to have the impedance of the files. */readonly lineLost?:string|undefined}
+export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;/** Cut-off frequency of the guide of the standards. Delays are those of the lengths in free space then. */readonly cutoffHz?:number|undefined;readonly permittivity?:number|undefined;/** Line methods, when nobody gave the lengths: seconds that each line takes longer than the shortest. */readonly delays?:readonly number[]|undefined;/** Unknown thrus, in the order of `joinsOf`: how its sign was found, and the largest reflection that it came out with. */readonly thruSigns?:readonly (FollowedSign&{readonly reflection:number})[]|undefined;/** The largest switch term that the thrus showed: an unknown one taken for one without reflections, or known ones beside it. */readonly thruSwitch?:number|undefined;/** With an unknown thru: ports whose switch term nothing told, so that they count as free of it. */readonly untold?:readonly number[]|undefined;/** Several known thrus at one port each show its load match: how far two of them are apart at most, where, and the one that is furthest from the mean of the others. */readonly loads?:readonly {readonly port:number;readonly most:number;readonly hz:number;readonly thru?:number}[]|undefined;/** LRM and LRRM: the same for which of two points is the short. Its phase goes there and back. */readonly shortSign?:FollowedSign|undefined;/** Multiline TRL: the lengths that the lines themselves show, in the order of the lines of the job. */readonly lengths?:readonly number[]|undefined;/** Multiline TRL: lines of the job that hardly counted, and where. */readonly light?:readonly {readonly line:number;readonly from:number;readonly to:number}[]|undefined;/** LRRM has an equation to spare: how far the boards of each kind are apart between the ports, at most, and where. */readonly apart?:Readonly<Record<Reflect,{readonly most:number;readonly hz:number}>>|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean;readonly quality:SplitQuality}|undefined;/** Thru board taken as two equal halves: their IEEE 370 passivity in percent. */readonly halfPassive?:number|undefined;/** Known thru, for each of them and at every row: 1 where the standards agree with each other. */readonly spare?:readonly (readonly (Complex|undefined)[])[]|undefined;/** SOL and SOLT: frequencies that lie between the points of a file that says what a standard is. */readonly between?:number|undefined;/** Widest step of those files that a value was filled into, in hertz. */readonly bridged?:number|undefined;/** SOL and SOLT: ports whose load file seems to be in another place. */readonly misplaced?:readonly (LoadSlot&{readonly port:number})[]|undefined;/** LRM and LRRM: the load that set the scale. */readonly load?:LoadValue|undefined;/** Line methods: the impedance of the lines as it was found from a load, */readonly line?:LineValue|undefined;/** What a typed impedance and loss tangent came to; */readonly level?:{readonly farads:number;readonly tangent:number}|undefined;/** or why that could not be done; the lines are then taken to have the impedance of the files. */readonly lineLost?:string|undefined}
 
+/** What the thrus of a SOLT job join, in their order. */
+export const joinsOf=(j:Extract<Job,{method:'solt'}>):readonly Join[]=>{const d=j.definitions.thru;return j.thru.map((_,k)=>{const q=j.joins?.[k]??{ports:[0,k+1] as const};return d.kind==='unknown'?{ports:q.ports,unknown:true,delayPs:q.delayPs??delayOfThru(d,k)}:q})};
 /** The same standards with another device. */
 export const withDevice=(j:Job,dut:Pick):Job=>({...j,dut});
 /** Chosen ports of a file at chosen samples, as a network of its own. */
@@ -279,13 +284,28 @@ function filledIn(j:Job,hz:Float64Array):{readonly count:number;/** Frequencies 
  }
  return {count:lost.size-blind.size,blind,gap};
 }
+/** Load match of a port from every known thru that reaches it: how far two are apart at most. With three or more, the one that is furthest from the mean of the
+ * others is named, by the root mean square over frequency. */
+function loadsApart(hz:Float64Array,ties:readonly (readonly [number,number])[],all:readonly (readonly (TwelveTerms|undefined)[]|undefined)[]):NonNullable<Outcome['loads']>{
+ const ports=[...new Set(ties.flat())].sort((a,b)=>a-b);return ports.flatMap(port=>{
+  let most=0,top=0;const off=new Map<number,number>();all.forEach((pairs,i)=>{
+   const seen=(pairs??[]).flatMap((t,k)=>!t?[]:ties[k][0]===port?[{k,v:t.reverse.loadMatch}]:ties[k][1]===port?[{k,v:t.forward.loadMatch}]:[]);if(seen.length<2)return;
+   for(const a of seen){for(const b of seen){const d=magnitude(sub(a.v,b.v));if(d>=most){most=d;top=hz[i]}}const rest=seen.filter(q=>q!==a);off.set(a.k,(off.get(a.k)??0)+magnitude(sub(a.v,scale(rest.map(q=>q.v).reduce(add),1/rest.length)))**2)}
+  });
+  const odd=[...off].sort((a,b)=>b[1]-a[1]);return odd.length<2?[]:[{port,most,hz:top,...(odd.length>2?{thru:odd[0][0]}:{})}];
+ });
+}
 /** What the spare equation of a known thru says: how far it misses at most, and the delay that is too much in the thru or missing in short and open. */
-export function spareSummary(o:Outcome):{readonly worst:number;readonly seconds?:number}|undefined{
- const all=(o.spare??[]).flatMap(v=>v.flatMap((q,i)=>q?[{w:2*Math.PI*guidedHz(o.rows[i].hz,o.cutoffHz),q}]:[]));if(!all.length)return undefined;
+export interface SpareSummary{readonly worst:number;readonly seconds?:number}
+const summary=(o:Outcome,lists:NonNullable<Outcome['spare']>):SpareSummary|undefined=>{
+ const all=lists.flatMap(v=>v.flatMap((q,i)=>q?[{w:2*Math.PI*guidedHz(o.rows[i].hz,o.cutoffHz),q}]:[]));if(!all.length)return undefined;
  // Nearer than one to one, the phase is less than a quarter turn and cannot be mistaken. It is twice the delay of both ends.
  const worst=Math.max(...all.map(({q})=>Math.hypot(q.re-1,q.im)));if(!(worst<1))return {worst};
  return {worst,seconds:all.reduce((s,{w,q})=>s+w*Math.atan2(q.im,q.re),0)/all.reduce((s,{w})=>s+2*w*w,0)};
-}
+};
+export const spareSummary=(o:Outcome):SpareSummary|undefined=>summary(o,o.spare??[]);
+/** The same for each thru by itself; nothing for one that is not known. */
+export const spareByThru=(o:Outcome):readonly (SpareSummary|undefined)[]=>(o.spare??[]).map(v=>summary(o,[v]));
 /** Run in slices, so a long sweep never blocks the screen. */
 export async function runCalibration(given:Job,pause:()=>Promise<void>=async()=>{}):Promise<Outcome>{
  // A known fixture may have been measured with another reference; the files of a calibration may not.
@@ -317,30 +337,35 @@ export async function runCalibration(given:Job,pause:()=>Promise<void>=async()=>
  }
  if(j.method==='solt'){
   const order=['short','load','open'] as const,ideal=(k:Reflect,p:number)=>known(k,j.definitions[k],hz,z,get,p),d=j.definitions.thru;
-  if(d.kind==='unknown'){
-   const models=order.map(k=>Array.from({length:ports},(_,p)=>ideal(k,p))),gammas=j.switches?.map(get),own=!!d.matched&&!gammas,clean=(m:ComplexMatrix,i:number,q:readonly number[])=>gammas?unterminateMultiport(m,q.map(p=>at(gammas[p],i)[0][0])):m;
-   const all=Array.from(hz,(_,i)=>{try{
-    const port=Array.from({length:ports},(_,p)=>solveOnePort(models.map(m=>at(m[p],i)[0][0]),order.map(k=>at(get(j.measured[k][p]),i)[0][0])).terms);
-    return {pairs:j.thru.map((t,k)=>(own?matchedThru:reciprocalTerms)(port[0],port[k+1],clean(at(get(t),i),i,[0,k+1])))};
-   }catch(e){return {error:e}}});
-   const turn=j.thru.map((_,k)=>({...followSign(cut?hz.map(f=>f>cut?guidedHz(f,cut):0):hz,all.map(a=>a.pairs?.[k].thru[1][0]),1,delayOfThru(d,k)),reflection:all.reduce((m,a)=>a.pairs?Math.max(m,magnitude(a.pairs[k].thru[0][0]),magnitude(a.pairs[k].thru[1][1])):m,0)}));
-   await each(i=>{const a=all[i];if(!a.pairs)throw a.error;const pairs=a.pairs.map((p,k):TwelveTerms=>turn[k].turned[i]?negated(p.terms):p.terms);return {s:correctMultiport(clean(at(dut,i),i,Array.from({length:ports},(_,p)=>p)),starTerms(pairs))}});
-   // Where they came out of the thru, the device can say whether they are right.
-   const terms=own?all.map(a=>a.pairs&&switchTermsOf(a.pairs[0].terms)):[],found=own?[oneReflection(hz,z,i=>terms[i]?.reverse),oneReflection(hz,z,i=>terms[i]?.forward)] as const:undefined;
-   return {...done(),thruSigns:turn,...(own?{thruSwitch:terms.reduce((m,t)=>t?Math.max(m,magnitude(t.forward),magnitude(t.reverse)):m,0)}:{}),...(ports===2?{switching:switchCheck([{lines:[get(j.thru[0]),dut],gammas:found??(gammas&&[gammas[0],gammas[1]])}],true)}:{})};
-  }
-  if(ports===2){
+  const joins=joinsOf(j),loose=joins.flatMap((q,k)=>q.unknown?[k]:[]);
+  if(ports===2&&!loose.length){
    const batch=calibrateSeparateSoltBatch({known:order.map(k=>[ideal(k,0),ideal(k,1)] as const),measured:order.map(k=>[get(j.measured[k][0]),get(j.measured[k][1])] as const),knownThru:known('thru',j.definitions.thru,hz,z,get),measuredThru:get(j.thru[0]),isolation:j.isolation?{kind:'measured',network:get(j.isolation)}:{kind:'explicit-zero'},duts:[dut]});
    for(const {index:i,rows:[q]} of batch){if(q.status==='ok')told([q.terms],i);await push(q.status==='ok'?{hz:q.frequencyHz,s:q.corrected,terms:q.terms}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)})}
    return done();
   }
-  const models=order.map(k=>Array.from({length:ports},(_,p)=>ideal(k,p))),thru=j.thru.map((_,i)=>known('thru',j.definitions.thru,hz,z,get,i));
+  // Thrus between any pairs of ports that join all of them, each of them known or only reciprocal.
+  const ties=joined(ports,joins.map(q=>q.ports))?joins.map(q=>q.ports):undefined;if(!ties||ties.length!==j.thru.length)throw Error('直通要把每一埠都連起來，而且不多不少');
+  const models=order.map(k=>Array.from({length:ports},(_,p)=>ideal(k,p))),gammas=j.switches?.map(get),own=d.kind==='unknown'&&!!d.matched&&!gammas,known1=joins.map((q,k)=>q.unknown?undefined:known('thru',d,hz,z,get,k)),all:{pairs?:{terms:TwelveTerms;thru?:ComplexMatrix}[];ends?:(Complex|undefined)[];error?:unknown}[]=[];
+  for(let i=0;i<hz.length;i++){try{
+    const port=Array.from({length:ports},(_,p)=>solveOnePort(models.map(m=>at(m[p],i)[0][0]),order.map(k=>at(get(j.measured[k][p]),i)[0][0])).terms);
+    const told=ties.map(([a,b],k):{terms:TwelveTerms;thru?:ComplexMatrix}|undefined=>known1[k]?{terms:solveKnownThru(port[a],port[b],at(known1[k]!,i),at(get(j.thru[k]),i),{forward:zero,reverse:zero})}:own?matchedThru(port[a],port[b],at(get(j.thru[k]),i)):undefined);
+    // A thru that is known shows the load match of its two ports, and with it what these send back while another one drives. That holds for every pair they are in
+    // (US 7,019,536 B1, claim 9). Files of the switch terms say it more directly: with errors of 0.003 in every reading the result was up to 5 % better (docs/EVIDENCE.md).
+    const ends=port.map((p,q)=>{if(gammas)return at(gammas[q],i)[0][0];const seen=ties.flatMap(([a,b],k)=>{const t=told[k]?.terms;return !t?[]:a===q?[t.reverse.loadMatch]:b===q?[t.forward.loadMatch]:[]});return seen.length?switchTermFrom(p,scale(seen.reduce(add),1/seen.length)):undefined});
+    all.push({ends,pairs:ties.map(([a,b],k)=>told[k]??reciprocalTermsBetween(port[a],port[b],at(get(j.thru[k]),i),[ends[a]??zero,ends[b]??zero]))});
+   }catch(e){all.push({error:e})}if(performance.now()-last>24){await pause();last=performance.now()}}
+  const turn=loose.map(k=>({...followSign(cut?hz.map(f=>f>cut?guidedHz(f,cut):0):hz,all.map(a=>a.pairs?.[k].thru![1][0]),1,joins[k].delayPs),reflection:all.reduce((m,a)=>a.pairs?Math.max(m,magnitude(a.pairs[k].thru![0][0]),magnitude(a.pairs[k].thru![1][1])):m,0)}));
   await each(i=>{
-   const port=Array.from({length:ports},(_,p)=>solveOnePort(models.map(m=>at(m[p],i)[0][0]),order.map(k=>at(get(j.measured[k][p]),i)[0][0])).terms);
-   const pairs=j.thru.map((t,k)=>solveKnownThru(port[0],port[k+1],at(thru[k],i),at(get(t),i),{forward:zero,reverse:zero}));told(pairs,i);
-   return {s:correctMultiport(at(dut,i),starTerms(pairs))};
+   const a=all[i];if(!a.pairs)throw a.error;if(loose.length<joins.length)a.pairs.forEach((t,k)=>{(spare[k]??=Array.from(hz,()=>undefined))[i]=joins[k].unknown?undefined:spareEquation(t.terms)});
+   return {s:correctMultiport(at(dut,i),treeTerms(ports,a.pairs.map(({terms},k)=>({between:ties[k],terms:joins[k].unknown&&turn[loose.indexOf(k)].turned[i]?negated(terms):terms}))))};
   });
-  return done();
+  const loads=loadsApart(hz,ties,all.map(a=>a.pairs?.map((t,k)=>joins[k].unknown?undefined:t.terms)));if(!loose.length)return {...done(),...(loads.length?{loads}:{})};
+  const first=all.find(a=>a.ends)?.ends??[],untold=first.flatMap((v,p)=>v?[]:[p]),seen=new Set(ties.flatMap((t,k)=>joins[k].unknown&&!own?[]:t)),shown=gammas?[]:all.flatMap(a=>(a.ends??[]).filter((_,p)=>seen.has(p))),nets=untold.length<ports?first.map((_,p)=>oneReflection(hz,z,i=>all[i].ends&&(all[i].ends![p]??zero))):undefined;
+  // The device can say whether they are right, and how much is missing without them.
+  const {verdict,...left}=switchCheck(ties.map(([a,b],k)=>{const ends=nets&&[nets[a],nets[b]] as const;return {lines:[get(j.thru[k]),ports===2?dut:{network:dut,ports:[a,b] as const,ends:nets}],gammas:ends}}),true);
+  // Better than nothing is not right while some port has no switch term.
+  const switching:SwitchFinding=!verdict||verdict==='fine'&&untold.length?left:{...left,verdict};
+  return {...done(),thruSigns:turn,...(untold.length?{untold}:{}),...(loads.length?{loads}:{}),...(shown.length?{thruSwitch:shown.reduce((m:number,v)=>v?Math.max(m,magnitude(v)):m,0)}:{}),switching};
  }
  if(!('lines' in j)){
   if(ports!==2)throw Error('LRM 和 LRRM 用在二埠');const third=thirdOf(j),{load,admittances,turned,sign}=reflectsOf(j),apart={short:{most:0,hz:0},open:{most:0,hz:0},load:{most:0,hz:0}};

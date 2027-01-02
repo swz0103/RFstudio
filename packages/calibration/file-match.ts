@@ -25,11 +25,13 @@ export function nameHints(name:string):NameHints{
  const port=kind==='switch'&&/forward|fwd/.test(s)?1:kind==='switch'&&/reverse|rev/.test(s)?0:one?Number(one[1])-1:kind==='switch'&&pair?Number(pair[1])-1:letter?'ab'.indexOf(letter[1]):undefined;
  return {kind,lengthM,port,...(/(?:port|p|埠)[ _-]?[1-4](?!\d)/.test(rest)?{said:true}:{}),...(size&&/_\d\d/.test(size[1])?{unsure:true}:{}),...(pair&&pair[1]!==pair[2]?{pair:[Number(pair[1])-1,Number(pair[2])-1] as const}:{})};
 }
-/** The slots of a method. Pairs of a four-port job share port 1. Two-port line methods can take a load on either port, which
+/** The names say that the thrus of four ports are 1-2, 3-4 and 1-3, and not all from port 1. */
+export const namesHalves=(files:readonly Candidate[]):boolean=>{const has=(a:number,b:number)=>files.some(f=>{const h=nameHints(f.name);return h.kind==='thru'&&h.pair?.[0]===a&&h.pair[1]===b});return has(2,3)&&!has(0,3)};
+/** The slots of a method. Pairs of a four-port job share port 1, or in a SOLT with `halves` they are 1-2, 3-4 and 1-3. Two-port line methods can take a load on either port, which
  * tells the impedance of the lines, unless that is known. Its places have names of their own: a load that was chosen for
  * another method says nothing about a result that was made without one. */
-export function slotsOf(method:Method,ports:2|4,lines=1,unknownThru=false,knownLine=false):Slot[]{
- const each=Array.from({length:ports},(_,p)=>p),pairs=ports===2?[[0,1]]:[[0,1],[0,2],[0,3]],one=(kind:SlotKind,optional=false)=>each.map(p=>({key:kind+p,kind,ports:[p],...(optional?{optional}:{})})),two=(kind:SlotKind,key:string)=>pairs.map(q=>({key:key+q.map(v=>v+1).join(''),kind,ports:q})),dut:Slot={key:'dut',kind:'dut',ports:each};
+export function slotsOf(method:Method,ports:2|4,lines=1,unknownThru=false,knownLine=false,halves=false):Slot[]{
+ const each=Array.from({length:ports},(_,p)=>p),pairs=ports===2?[[0,1]]:halves&&method==='solt'?[[0,1],[2,3],[0,2]]:[[0,1],[0,2],[0,3]],one=(kind:SlotKind,optional=false)=>each.map(p=>({key:kind+p,kind,ports:[p],...(optional?{optional}:{})})),two=(kind:SlotKind,key:string)=>pairs.map(q=>({key:key+q.map(v=>v+1).join(''),kind,ports:q})),dut:Slot={key:'dut',kind:'dut',ports:each};
  switch(method){
   // Each port stands by itself, and the second one can stay empty.
   case 'sol':return [...(['short','open','load'] as const).flatMap(kind=>[{key:kind+0,kind,ports:[0]},{key:kind+1,kind,ports:[1],optional:true}]),{key:'dut',kind:'dut',ports:[0]},{key:'dut1',kind:'dut',ports:[1],optional:true}];

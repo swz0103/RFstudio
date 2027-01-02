@@ -211,6 +211,21 @@ const pass = n => console.log('PASS', n);
   // Four ports: a delay for each of the three thrus. The one that is filled in belongs to its own thru.
   await open([...four, ...fx.switch.map((r, i) => snp(`switch_${i + 1}.s1p`, r))]); await button('4 埠').click(); await button('標準件與選項').click(); await p.getByLabel('直通的定義').selectOption('unknown'); await p.locator('.b-cal-options .b-more summary').click(); const late = [2, 3, 4].map(k => p.getByLabel(`直通 1–${k} 的大約延遲`));
   await late[2].fill('3'); await p.keyboard.press('Enter'); assert.deepEqual(await Promise.all(late.map(q => q.inputValue())), ['', '', '3']); await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor(); assert.match(await p.locator('.b-cal-result .b-result-head').innerText(), /9 點都正常[\s\S]*SOLR 四埠/);
+  { // Thrus 1-2, 3-4 and 1-3 are told by their names. Only the last one is unknown, and there is no file of the switch terms.
+    const sim = require('../support/analyser.cjs'), text = (ports, S) => { const rows = sim.hz.map(f => sim.reading(S(f), ports, f)), n = ports.length, order = n === 2 ? [[0, 0], [1, 0], [0, 1], [1, 1]] : rows[0].flatMap((r, i) => r.map((_, j) => [i, j])); return Buffer.from('# Hz S RI R 50\n' + rows.map((m, k) => sim.hz[k] + ' ' + order.map(([i, j]) => `${m[i][j].re} ${m[i][j].im}`).join(' ')).join('\n') + '\n') };
+    const one = (name, ports, S) => ({ name, mimeType: 'text/plain', buffer: text(ports, S) }), files = last => [...Object.entries({ short: -1, open: 1, load: 0 }).flatMap(([k, g]) => [0, 1, 2, 3].map(q => one(`${k}_p${q + 1}.s1p`, [q], () => [[sim.c(g)]]))), one('thru_12.s2p', [0, 1], sim.flush), one('thru_34.s2p', [2, 3], sim.flush), one('thru_13.s2p', [0, 2], last), one('board.s4p', [0, 1, 2, 3], sim.device)];
+    const head = p.locator('.b-cal-result .b-result-head'), run = async () => { await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor(); return p.locator('.b-cal-result').innerText() };
+    await open(files(sim.bent)); await button('4 埠').click(); assert.equal(await heading(), '16 個檔案都對上了'); for (const t of ['埠 1 接埠 2', '埠 3 接埠 4', '埠 1 接埠 3']) await field(t).waitFor();
+    await button('標準件與選項').click(); const way = p.getByLabel('直通的接法'); assert.equal(await way.inputValue(), '12,34,13'); await shot(p, 'four-joins');
+    await way.selectOption('12,34,13?'); const said = await run(); assert.match(said, /切換項由已知的直通算出，最大 19 %/); assert.match(said, /未知的直通 1–3 約 31 ps/); assert.match(said, /每條已知的直通多出一條式子可以檢查：/); assert.ok(!/沒有放切換項/.test(said)); await shot(p, 'four-mixed');
+    const got = p.waitForEvent('download'); await button('輸出 S4P').click(); const v = fs.readFileSync(await (await got).path(), 'utf8').split('\n').filter(l => /^\s*-?\d/.test(l)).join(' ').trim().split(/\s+/).map(Number), want = sim.hz.map(f => sim.device(f).flat().flatMap(z => [z.re, z.im]));
+    assert.equal(v.length, sim.hz.length * 33); assert.ok(Math.max(...want.flatMap((r, k) => r.map((x, i) => Math.abs(x - v[k * 33 + 1 + i])))) < 1e-9, 'the device comes back');
+    // Taken for a known one it does not fit, and the result says which it is.
+    await button('改設定').click(); await p.getByLabel('直通的接法').selectOption('12,34,13'); assert.match(await run(), /每條已知的直通多出一條式子可以檢查：1–3 最多差/); assert.match(await head.innerText(), /點都正常/);
+    await button('改設定').click(); await p.getByLabel('直通的接法').selectOption('12,13,14'); await field('埠 1 接埠 4').waitFor(); assert.notEqual(await heading(), '16 個檔案都對上了');
+    pass('four ports with thrus 1-2, 3-4 and an unknown 1-3: the switch terms come out of the known ones');
+    await open(four); await button('4 埠').click(); await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor();
+  }
   await button('改設定').click(); await button('2 埠').click();
   pass('an unknown thru (SOLR), and a kit that is saved and opened again; switch terms the wrong way round are noticed with one thru too');
 

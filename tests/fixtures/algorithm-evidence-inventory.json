@@ -185,15 +185,17 @@
         "Stone DOI 10.1111/j.2517-6161.1974.tb00994.x (each line left out once)",
         "Arsenovic DOI 10.1109/ARFTG47584.2020.9071755 (drift of the local oscillator)",
         "Davidson/MacKinnon 1981 DOI 10.2307/1911522 (which of two explanations is nearer)",
-        "Lazarus/Lewis/Stock/Watson 2018 DOI 10.1080/07350015.2018.1506926 eqs. 4 and 10 (error of a sum whose neighbours err alike)"
+        "Lazarus/Lewis/Stock/Watson 2018 DOI 10.1080/07350015.2018.1506926 eqs. 4 and 10 (error of a sum whose neighbours err alike)",
+        "docs/DERIVATIONS.md section 7.2 (equation 11 for two ports of a multiport)"
       ],
       "evidence": [
         "tug-heldout-reference.json",
         "switch-missing.json",
-        "tests/unit/switch-check.test.cjs"
+        "tests/unit/switch-check.test.cjs",
+        "tests/unit/mixed-thru.test.cjs"
       ],
       "status": "measured solver agreement",
-      "gap": "Independent measured isolation not established. The thru/line comparison of leaving the files out, using them and using them the other way round told all 109 choices of lines of three public raw sets right; without files it gives a number, and from six lines on a verdict: 81 of 81 public choices that still hold the terms found, 2 of 82 corrected ones named wrongly. With one thru the device stands in for a line: on NIST mds2-2808 (reference_nist_2808.py) 70 of 70 swapped files are found, 61 of 70 right ones confirmed, 52 of 70 readings noticed that were corrected already, nothing said about the rest and nothing wrong. Nothing is said either where more is left than the files can cause, or no more than noise can. With 32 frequencies 7 of 70 right ones were called swapped."
+      "gap": "Independent measured isolation not established. The thru/line comparison of leaving the files out, using them and using them the other way round told all 109 choices of lines of three public raw sets right; without files it gives a number, and from six lines on a verdict: 81 of 81 public choices that still hold the terms found, 2 of 82 corrected ones named wrongly. With one thru the device stands in for a line: on NIST mds2-2808 (reference_nist_2808.py) 70 of 70 swapped files are found, 61 of 70 right ones confirmed, 52 of 70 readings noticed that were corrected already, nothing said about the rest and nothing wrong. Nothing is said either where more is left than the files can cause, or no more than noise can. With 32 frequencies 7 of 70 right ones were called swapped. For more than two ports the check has been tried on simulated analyzers only."
     },
     {
       "family": "kit",
@@ -533,21 +535,28 @@
         "packages/calibration/multiport.ts",
         "packages/calibration/load-slot.ts",
         "packages/calibration/line-delay.ts",
-        "packages/calibration/file-match.ts"
+        "packages/calibration/file-match.ts",
+        "packages/calibration/pair-join.ts"
       ],
       "basis": [
         "Marks 1997 Formulations of the Basic Vector Network Analyzer Error Model including Switch Terms",
         "Kruppa/Sodomsky DOI 10.1109/TMTT.1971.1127466",
-        "Marks DOI 10.1109/22.85388"
+        "Marks DOI 10.1109/22.85388",
+        "US 7,019,536 B1 (known thrus of some pairs give the switch terms that the unknown thrus of the others need)",
+        "Tippet/Speciale 1982 DOI 10.1109/TMTT.1982.1131118 and Will/Rolfes/Schiek 2007 DOI 10.5194/ars-5-13-2007 (a multiport from two-port files with known terminations)",
+        "docs/DERIVATIONS.md section 7 (any tree of thrus, waves a - G b)"
       ],
       "evidence": [
         "tests/unit/calibration-workflow.test.cjs",
         "tests/unit/measured-calibration.test.cjs",
         "tests/unit/line-delay.test.cjs",
-        "tests/fixtures/multiport-skrf/four-port.json"
+        "tests/fixtures/multiport-skrf/four-port.json",
+        "tests/unit/mixed-thru.test.cjs",
+        "tests/reference/reference_mixed_thru.py",
+        "tests/reference/reference_pair_join.py"
       ],
-      "status": "partial: four-port agreement with scikit-rf on simulated data; one held-out measured PCB line; line delays within 0.15 mm of the nominal lengths of four measured lines",
-      "gap": "No measured four-port calibration, independent physical holdout or uncertainty; permittivity and delay from line phase assume low dispersion; file assignment by name is a suggestion."
+      "status": "partial: four-port agreement with scikit-rf on simulated data, also with known and unknown thrus mixed; one held-out measured PCB line; line delays within 0.15 mm of the nominal lengths of four measured lines",
+      "gap": "No public raw readings of a four-port analyzer exist: the mixed jobs use the measured error boxes of two coaxial ports twice, and the analyzer and its errors are simulated. No measured four-port calibration, independent physical holdout or uncertainty; permittivity and delay from line phase assume low dispersion; file assignment by name is a suggestion."
     },
     {
       "family": "calibration-worked-out",

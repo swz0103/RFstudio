@@ -1,6 +1,7 @@
 import {div,magnitude,mul,sub,type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
 import type {OnePortTerms} from './one-port';
+import {terminatedBy,unterminateSwitchTerms} from './switch-terms';
 import {correctTwelveTerm,type TwelveTerms} from './twelve-term';
 /* SOLR (Ferrero and Pisani, 1992): both ports are known from short, open and load; the thru only has to be
  * reciprocal. That fixes the ratio of the two transmission paths up to its sign, which phase-sign.ts settles. Readings must be free of
@@ -13,5 +14,12 @@ export function reciprocalTerms(one:OnePortTerms,two:OnePortTerms,measured:Compl
   forward:{...one,loadMatch:two.sourceMatch,transmissionTracking:forward,isolation:zero},
   reverse:{...two,loadMatch:one.sourceMatch,transmissionTracking:div(both,forward),isolation:zero}};
  return {terms,thru:correctTwelveTerm(measured,terms).value};
+}
+/** The same for readings that still hold their switch terms, which are known: `ends` is what either port reflects while the other one sends. The terms that come
+ * out fit such readings too, like those of a known thru, so that pairs of both kinds can stand in one calibration of more than two ports (K. F. Anderson,
+ * D. V. Blackham, B. R. Hokkanen and K. H. Wong, US 7,019,536 B1, 2006, eqs. (4) to (11)). */
+export function reciprocalTermsBetween(one:OnePortTerms,two:OnePortTerms,measured:ComplexMatrix,ends:readonly [Complex,Complex]):{terms:TwelveTerms;thru:ComplexMatrix}{
+ const q=reciprocalTerms(one,two,unterminateSwitchTerms(measured,{reverse:ends[0],forward:ends[1]})),near=terminatedBy(one,ends[0]),far=terminatedBy(two,ends[1]),{forward:f,reverse:r}=q.terms;
+ return {thru:q.thru,terms:{forward:{...f,loadMatch:far.loadMatch,transmissionTracking:mul(f.transmissionTracking,far.receiver)},reverse:{...r,loadMatch:near.loadMatch,transmissionTracking:mul(r.transmissionTracking,near.receiver)}}};
 }
 export function negated(t:TwelveTerms):TwelveTerms{const turn=(z:Complex)=>sub(zero,z);return {forward:{...t.forward,transmissionTracking:turn(t.forward.transmissionTracking)},reverse:{...t.reverse,transmissionTracking:turn(t.reverse.transmissionTracking)}}}

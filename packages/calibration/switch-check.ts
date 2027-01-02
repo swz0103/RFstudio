@@ -6,6 +6,8 @@ import {studentFactor} from '../rf-core/student';
 import {unterminateMultiport} from './multiport';
 
 const LEVEL=.95;
+/** Most terms of a series; where they have not died out by then, nothing is ruled out. */
+const FAR=100;
 /** Error of the sum of z, whose neighbours err alike, times Student's factor: from the sums with the slowest 0.4 n^(2/3) cosines, as many degrees of freedom
  * (E. Lazarus, D. J. Lewis, J. H. Stock and M. W. Watson, J. Bus. Econ. Stat. 36(4), 2018, pp. 541-559, 10.1080/07350015.2018.1506926, eqs. (4) and (10)). */
 function sumError(z:readonly number[]):number{
@@ -28,6 +30,23 @@ export function nearer(given:readonly (readonly Complex[])[],other:readonly (rea
  if(noise){const [a,b]=[sizes(given),sizes(other)],made=(total(a)<total(b)?a:b).map((v,i)=>v*noise[i]);if(sum-total(made)<=Math.SQRT2*sumError(made))return 0}
  const place=total(apart.map((d,i)=>total(d.map((v,l)=>dot(v,given[i][l])))))/sum;
  return (place-.5)*sum/sumError(apart.map((d,i)=>total(d.map((v,l)=>dot(v,given[i][l])))-place*all[i]));
+}
+/** A reading of more than two ports: the two that are looked at, and what every port of the file reflects while another one sends. */
+export interface Reading{readonly network:NetworkView;readonly ports:readonly [number,number];readonly ends?:readonly NetworkView[]|undefined}
+/** How much of the same noise in all readings the switch terms g add to ln(S12/S21), squared, in first order. Freed of them a reading is
+ * M - M E with E[k][j] = g[k] M[k][j] off the diagonal, so that S[a][b] changes by the sum of M[a][k] g[k] M[k][b] over the ports k that do not send. */
+function noiseOf(m:ComplexMatrix,g:readonly Complex[],[a,b]:readonly [number,number]):number{
+ const size=(p:number,q:number)=>magnitude(m[p][q])**2,way=(to:number,from:number)=>g.reduce((s,z,k)=>k===from||k===to?s:s+magnitude(z)**2*(size(to,k)+size(k,from))/size(to,from),0)
+  +magnitude(g.reduce((s,z,k)=>k===from||k===to?s:add(s,mul(z,mul(m[to][k],m[k][from]))),{re:0,im:0}))**2/size(to,from)**2;
+ return magnitude(g[a])**2+magnitude(g[b])**2+way(a,b)+way(b,a);
+}
+/** The most that ln(S12/S21) can be off when the files are wrong and the part is reciprocal: once for the files and once for the right ones, taken to be as large. */
+function reach(m:ComplexMatrix,g:readonly Complex[],[a,b]:readonly [number,number]):number{
+ const lost=(x:number)=>-Math.log(Math.max(0,1-x)),n=m.length;if(n===2)return [m[a][a],m[b][b]].reduce((t,v)=>t+g.reduce((u,x)=>u+lost(magnitude(v)*magnitude(x)),0),0);
+ // |M E (1 + E)⁻¹| is at most |M| (|E| + |E|² + ...), term by term.
+ const e=m.map((r,i)=>r.map((v,j)=>i===j?0:magnitude(g[i])*magnitude(v))),times=(p:readonly (readonly number[])[])=>p.map(r=>r.map((_,j)=>r.reduce((s,v,k)=>s+v*e[k][j],0)));
+ let term=times(m.map(r=>r.map(magnitude)));const sum=term.map(r=>[...r]);for(let k=0;k<FAR&&Math.max(...term.flat())>1e-9;k++){term=times(term);term.forEach((r,i)=>r.forEach((v,j)=>{sum[i][j]+=v}))}
+ return Math.max(...term.flat())>1e-9?Infinity:2*(lost(sum[a][b]/magnitude(m[a][b]))+lost(sum[b][a]/magnitude(m[b][a])));
 }
 /** What the lines say about the switch terms. `spread` is how far S12/S21 of the lines lies from their mean, relative and
  * over all points (root mean square): 0.02 means 2 %. Its size alone says nothing: readings that lack their switch terms and
@@ -81,24 +100,34 @@ export function lacking(hz:readonly number[],read:readonly (readonly ComplexMatr
  * Whether it is one, nobody has said: an amplifier is not. But files that are wrong can only do so much. By equation 11 every way of
  * using them multiplies S12/S21 by (1−S11 G)/(1−S22 G'), and |ln(1−z)| ≤ −ln(1−|z|). So if the device and the thru are reciprocal, the
  * logarithm of the quotient of their two ratios is at most the sum of −ln(1−|S| |G|) over the two readings, their two ports and the two
- * files. Where more than that is left (root mean square over frequency) the difference is in the device, and nothing is said. */
-export function switchCheck(pairs:readonly {readonly lines:readonly NetworkView[];readonly gammas?:readonly [NetworkView,NetworkView]|undefined}[],device=false):SwitchFinding{
+ * files. Where more than that is left (root mean square over frequency) the difference is in the device, and nothing is said.
+ *
+ * With more than two ports equation 11 holds for every two of them once the whole matrix is freed of its switch terms: then M = D + R (1 - S E)^-1 S T with
+ * diagonal D, R, E and T, and where S is symmetric so is (1 - S E)^-1 S (docs/DERIVATIONS.md, 7.2). */
+export function switchCheck(pairs:readonly {readonly lines:readonly (NetworkView|Reading)[];readonly gammas?:readonly [NetworkView,NetworkView]|undefined}[],device=false):SwitchFinding{
  const at=(n:NetworkView,i:number)=>sampleScattering(n,i).value,sum={none:0,given:0,swapped:0};type Ways=Record<typeof WAYS[number],Complex[]>;const logged:(Ways&{noise:readonly [number,number]})[]=[];let count=0,files=false,apart=0,most=0,helped=0,alone=0;
- for(const {lines,gammas} of pairs){const good:{hz:number;read:readonly ComplexMatrix[]}[]=[];for(let i=0;i<lines[0].freqHz.length;i++)try{
-  const read=lines.map(n=>at(n,i)),g=gammas?.map(n=>at(n,i)[0][0]);files||=!!g;
-  const ratios=(clean:(m:ComplexMatrix)=>ComplexMatrix)=>read.map(m=>{const q=clean(m);return div(q[0][1],q[1][0])}),left=(clean:(m:ComplexMatrix)=>ComplexMatrix)=>{const c=ratios(clean),mean=scale(c.reduce(add),1/c.length);return c.reduce((s,r)=>s+magnitude(sub(div(r,mean),{re:1,im:0}))**2,0)};
-  const without=(t:readonly Complex[])=>left(m=>unterminateMultiport(m,t)),part={none:left(m=>m),given:g?without(g):0,swapped:g?without([g[1],g[0]]):0};
-  if(WAYS.some(w=>!Number.isFinite(part[w])))continue;for(const w of WAYS)sum[w]+=part[w];count+=lines.length;good.push({hz:sampleScattering(lines[0],i).frequencyHz,read});
-  if(!g)continue;const way={none:ratios(m=>m),given:ratios(m=>unterminateMultiport(m,g)),swapped:ratios(m=>unterminateMultiport(m,[g[1],g[0]]))};
-  const logs=(r:readonly Complex[])=>{const q=r.map(v=>{const x=div(v,r[0]);return {re:Math.log(magnitude(x)),im:Math.atan2(x.im,x.re)}}),mean=scale(q.reduce(add),1/q.length);return q.map(v=>sub(v,mean))},found=WAYS.map(w=>logs(way[w]));
-  if(found.flat().every(v=>Number.isFinite(v.re+v.im))){
-   // Equal noise in the four readings of a part moves ln(S12/S21) by 1/|S12|²+1/|S21|² of it and what the files add by |G12|²+|G21|², or 2|G12−G21|² between the two orders.
-   const made=Math.max(...read.map(m=>1/(1/magnitude(m[0][1])**2+1/magnitude(m[1][0])**2))),by=[magnitude(g[0])**2+magnitude(g[1])**2,2*magnitude(sub(g[0],g[1]))**2].map(v=>v*made),row=logged[i]??={none:[],given:[],swapped:[],noise:[0,0]};
-   WAYS.forEach((w,k)=>row[w].push(...found[k]));logged[i]={...row,noise:[Math.max(row.noise[0],by[0]),Math.max(row.noise[1],by[1])]};
-  }
-  if(device){const [a,b]=way.given,q=div(b,a);apart+=Math.log(magnitude(q))**2+Math.atan2(q.im,q.re)**2;most+=read.reduce((s,m)=>s+[m[0][0],m[1][1]].reduce((t,v)=>t-g.reduce((u,x)=>u+Math.log(Math.max(0,1-magnitude(v)*magnitude(x))),0),0),0)**2}
- }catch{/* A masked or singular point says nothing. */}
-  if(!device&&!gammas&&lines.length>=ENOUGH&&good.length){const [a,b]=lacking(good.map(g=>g.hz),good.map(g=>g.read));helped+=a;alone+=b}
+ for(const {lines,gammas} of pairs){
+  const all=lines.map((l):Reading=>'network' in l?l:{network:l,ports:[0,1],ends:gammas}),last=all[all.length-1],wide=last.network.ports>2,good:{hz:number;read:readonly ComplexMatrix[]}[]=[];
+  for(let i=0;i<last.network.freqHz.length;i++)try{
+   const read=all.map(l=>at(l.network,i)),g=gammas&&all.map(l=>l.ends!.map(n=>at(n,i)[0][0])),ports=all.map(l=>l.ports);files||=!!g;
+   // The other way round, the two ports of the pair change places; those that merely listen stay.
+   const turned=g?.map((v,l)=>{const [a,b]=ports[l];return v.map((z,p)=>p===a?v[b]:p===b?v[a]:z)}),ratio=(m:ComplexMatrix,l:number)=>{const [a,b]=ports[l];return div(m[a][b],m[b][a])};
+   const way:Ways={none:read.map(ratio),given:g?read.map((m,l)=>ratio(unterminateMultiport(m,g[l]),l)):[],swapped:turned?read.map((m,l)=>ratio(unterminateMultiport(m,turned[l]),l)):[]};
+   const left=(c:readonly Complex[])=>{if(!c.length)return 0;const mean=scale(c.reduce(add),1/c.length);return c.reduce((s,r)=>s+magnitude(sub(div(r,mean),{re:1,im:0}))**2,0)},part={none:left(way.none),given:left(way.given),swapped:left(way.swapped)};
+   if(WAYS.some(w=>!Number.isFinite(part[w])))continue;
+   // A pair that the device hardly joins shows its noise. Equal noise in the readings moves ln(S12/S21) by 1/|S12|²+1/|S21|² of it, so a pair counts by the inverse of that.
+   const weak=(l:number)=>{const [a,b]=ports[l];return 1/magnitude(read[l][a][b])**2+1/magnitude(read[l][b][a])**2},weight=wide?1/weak(all.length-1):1;
+   for(const w of WAYS)sum[w]+=weight*part[w];count+=weight*lines.length;good.push({hz:last.network.freqHz.at(i)!,read});
+   if(!g||!turned)continue;
+   const logs=(r:readonly Complex[])=>{const q=r.map(v=>{const x=div(v,r[0]);return {re:Math.log(magnitude(x)),im:Math.atan2(x.im,x.re)}}),mean=scale(q.reduce(add),1/q.length);return q.map(v=>scale(sub(v,mean),Math.sqrt(weight)))},found=WAYS.map(w=>logs(way[w]));
+   if(found.flat().every(v=>Number.isFinite(v.re+v.im))){
+    // What the files add to that noise, or the change from one order of them to the other.
+    const by=[g,turned.map((v,l)=>v.map((z,p)=>sub(z,g[l][p])))].map(q=>Math.max(...read.map((m,l)=>noiseOf(m,q[l],ports[l])/weak(l)))),row=logged[i]??={none:[],given:[],swapped:[],noise:[0,0]};
+    WAYS.forEach((w,k)=>row[w].push(...found[k]));logged[i]={...row,noise:[Math.max(row.noise[0],by[0]),Math.max(row.noise[1],by[1])]};
+   }
+   if(device){const [a,b]=way.given,q=div(b,a);apart+=weight*(Math.log(magnitude(q))**2+Math.atan2(q.im,q.re)**2);most+=weight*read.reduce((s,m,l)=>s+reach(m,g[l],ports[l]),0)**2}
+  }catch{/* A masked or singular point says nothing. */}
+  if(!device&&!gammas&&!wide&&lines.length>=ENOUGH&&good.length){const [a,b]=lacking(good.map(g=>g.hz),good.map(g=>g.read));helped+=a;alone+=b}
  }
  const spread=(w:typeof WAYS[number])=>count?Math.sqrt(sum[w]/count):NaN;const from=device?{device:true as const}:{};if(!files)return {...(helped<alone?{verdict:'missing' as const}:{}),spread:spread('none'),...from};
  if(device&&apart>most)return {spread:spread('given'),...from};

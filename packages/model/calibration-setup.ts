@@ -17,7 +17,7 @@ export interface CalibrationSetup{
  readonly lengths:Readonly<Record<string,string>>;
  /** The files of the lines tell how long they are. When nothing is said, they do unless there are lengths. */readonly autoLengths?:boolean|undefined;
  readonly standards:Readonly<Record<KnownStandard,StandardSetup>>;
- readonly plane:'thru-midpoint'|'thru-ends';readonly reflectKind:''|'short'|'open';readonly permittivity:string;readonly lineOhms:string;readonly thruDelay:string;
+ readonly plane:'thru-midpoint'|'thru-ends';readonly reflectKind:''|'short'|'open';readonly permittivity:string;readonly lineOhms:string;readonly thruDelay:string;/** Only for a four-port SOLT, and only there when it is not the star. */readonly joins?:ThruJoins|undefined;
  /** Resistance of the match at 0 Hz in ohms, as typed: from an ohmmeter. Only there when it was given. */readonly loadOhms?:string|undefined;
  /** Cut-off frequency in GHz of the waveguide that the standards are made of, and its height over width, as typed. Without the first they are coaxial. */readonly cutoff?:string|undefined;readonly aspect?:string|undefined;
  /** Loss tangent of the board that the lines are on, as typed. Only there when it was given. */readonly tangent?:string|undefined;
@@ -77,6 +77,10 @@ export const usesGroundedPads=(s:CalibrationSetup|undefined):boolean=>!!s&&PAD_G
 export const SWITCH_STATE='switch-state';export const usesSwitchState=(s:CalibrationSetup|undefined):boolean=>!!s?.chosen[2][SWITCH_STATE];
 /** An unknown thru that is said to reflect nothing came with project format 13: an older program would leave the switch terms in the result. */
 export const usesMatchedThru=(s:CalibrationSetup|undefined):boolean=>!!s&&s.standards.thru.kind==='unknown'&&!!s.standards.thru.values.matched;
+/** Which ports the thrus of a four-port SOLT join, when it was said: the star around port 1, or 1-2, 3-4 and one between them. `?`: nobody knows that last one. */
+export const THRU_JOINS=['12,13,14','12,34,13','12,34,13?'] as const;export type ThruJoins=typeof THRU_JOINS[number];
+/** Came with project format 13: an older program would ask for other files, or take the last thru for a known one. */
+export const usesJoins=(s:CalibrationSetup|undefined):boolean=>!!s&&(s.joins!==undefined||'thru34' in s.chosen[4]);
 /** The lengths of the lines come from their files. The middle of the thru needs no more than that; its ends need a real length.
  * This came with project format 12 as well: an older program would take the lengths from the names of the files. */
 export const linesFromFiles=(s:Pick<CalibrationSetup,'family'|'plane'|'lengths'|'autoLengths'>):boolean=>(s.family==='trl'||s.family==='mtrl')&&s.plane==='thru-midpoint'&&(s.autoLengths??!Object.keys(s.lengths).length);
@@ -98,7 +102,7 @@ export function parseCalibration(raw:unknown,ids:ReadonlySet<string>):Calibratio
  const solved=():CalibrationSetup['solved']=>{const all=Object.entries(object(a.solved));if(!all.length)bad();return Object.fromEntries(all.map(([id,v])=>{const s=object(v),c=object(s.check),points=count(c.points,1e8);if(!id||!Array.isArray(c.values)||c.values.length>MOST_VALUES||!c.values.every(Number.isFinite))bad();return [file(id.replace(/#2$/,''))&&id,{common:flag(s.common),check:{points,solved:count(c.solved,points),values:[...c.values as number[]]}}]}))};
  return {family:one(a.family,['solt','lrm','lrrm','trl','mtrl','sol','deembed'] as const),ports:one(a.ports,[2,4] as const),lines:count(a.lines,8),split:flag(a.split),apart:flag(a.apart),
   chosen:{2:texts(chosen[2],file),4:texts(chosen[4],file)},more:{2:list(more[2]),4:list(more[4])},lengths:texts(a.lengths,text),...(a.autoLengths===undefined?{}:{autoLengths:flag(a.autoLengths)}),standards:Object.fromEntries(STANDARDS.map(k=>[k,standard(k)])) as Record<KnownStandard,StandardSetup>,
-  plane:one(a.plane,['thru-midpoint','thru-ends'] as const),reflectKind:one(a.reflectKind,['','short','open'] as const),permittivity:text(a.permittivity),lineOhms:text(a.lineOhms),thruDelay:text(a.thruDelay),...(a.loadOhms===undefined?{}:{loadOhms:text(a.loadOhms)}),...(a.cutoff===undefined?{}:{cutoff:text(a.cutoff)}),...(a.aspect===undefined?{}:{aspect:text(a.aspect)}),...(a.tangent===undefined?{}:{tangent:text(a.tangent)}),...(a.padInductance===undefined?{}:{padInductance:text(a.padInductance)}),...(a.padBridge===undefined?{}:{padBridge:text(a.padBridge)}),...(a.solved===undefined?{}:{solved:solved()})};
+  plane:one(a.plane,['thru-midpoint','thru-ends'] as const),reflectKind:one(a.reflectKind,['','short','open'] as const),permittivity:text(a.permittivity),lineOhms:text(a.lineOhms),thruDelay:text(a.thruDelay),...(a.joins===undefined?{}:{joins:one(a.joins,THRU_JOINS)}),...(a.loadOhms===undefined?{}:{loadOhms:text(a.loadOhms)}),...(a.cutoff===undefined?{}:{cutoff:text(a.cutoff)}),...(a.aspect===undefined?{}:{aspect:text(a.aspect)}),...(a.tangent===undefined?{}:{tangent:text(a.tangent)}),...(a.padInductance===undefined?{}:{padInductance:text(a.padInductance)}),...(a.padBridge===undefined?{}:{padBridge:text(a.padBridge)}),...(a.solved===undefined?{}:{solved:solved()})};
 }
 /** What a project file holds: nothing for an untouched page, and no result once one of its files was removed. */
 export function storedCalibration(s:CalibrationSetup|undefined,ids:ReadonlySet<string>):CalibrationSetup|undefined{

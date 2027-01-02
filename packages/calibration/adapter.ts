@@ -4,7 +4,7 @@ import {ERROR_TERMS,type InstrumentState} from '../model/instrument';
 import {add,div,magnitude,mul,scale,sqrt,sub,type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
 import type {OnePortTerms} from './one-port';
-import {unterminateSwitchTerms,type SwitchTerms} from './switch-terms';
+import {switchTermFrom,unterminateSwitchTerms,type SwitchTerms} from './switch-terms';
 import {correctTwelveTerm,embedTwelveTerm,solveKnownThru,type DirectionTerms,type TwelveTerms} from './twelve-term';
 import {reciprocalTerms} from './unknown-thru';
 /* An adapter that was in the thru when the analyzer was calibrated, although the analyzer took the thru to have no length.
@@ -30,7 +30,7 @@ export function forgotten({forward:f,reverse:r}:TwelveTerms):Square{
 }
 /** What the two ends of the analyzer reflect while the other one sends: equation (1) solved for it, from a calibration that is right. */
 export function switchTermsOf({forward:f,reverse:r}:TwelveTerms):SwitchTerms{
- const end=(own:DirectionTerms,far:DirectionTerms)=>{const x=div(sub(own.loadMatch,far.sourceMatch),far.reflectionTracking);return div(x,add(one,mul(far.directivity,x)))};return {forward:end(f,r),reverse:end(r,f)};
+ return {forward:switchTermFrom(r,f.loadMatch),reverse:switchTermFrom(f,r.loadMatch)};
 }
 /** The same from two files, one reflection in each: first what port 1 shows while port 2 sends, then the other way round. */
 export function switchTermsFrom(s:InstrumentState,files:readonly [readonly [NetworkView,number],readonly [NetworkView,number]]):SwitchTerms[]{

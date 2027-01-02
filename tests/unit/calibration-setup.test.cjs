@@ -98,6 +98,11 @@ test('a stored result is compared by value and by number of points', () => {
 test('looking around is not a change to save, a setting is', () => {
   const w = new WorkspaceController(), r = w.revision; w.setCalibration({ ...emptyCalibration, family: 'trl' }, true); assert.equal(w.revision, r); assert.equal(w.snapshot().calibration.family, 'trl'); w.setCalibration(full('a')); assert.equal(w.revision, r + 1); w.reset([], []); assert.equal(w.calibration, undefined);
 });
+test('other thrus between four ports ask for format 13, the star does not', async () => {
+  const s = await file('a.csv', 'x,y\n1,2\n'), pack = async cal => JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, cal))), of = (four, more = {}) => { const q = full(s.id); return { ...q, family: 'solt', ports: 4, chosen: { 2: {}, 4: four }, ...more } };
+  for (const cal of [of({ thru12: s.id }, { joins: '12,34,13' }), of({ thru12: s.id }, { joins: '12,34,13?' }), of({ thru34: s.id })]) { const json = await pack(cal); assert.equal(json.version, 13); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); await assert.rejects(unpackWorkspace({ ...json, version: 12 }), /四埠直通的其他接法需要專案格式 V13/) }
+  assert.ok((await pack(of({ thru12: s.id, thru13: s.id, thru14: s.id }))).version < 13); for (const joins of ['12,34', '', null, '12,13,14?']) assert.throws(() => parseCalibration(of({}, { joins }), new Set([s.id])), /校正設定/);
+});
 test('switch terms from a state file, and a thru that reflects nothing, ask for format 13', async () => {
   const s = await file('a.csv', 'x,y\n1,2\n'), pack = async cal => JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, cal))), thru = (kind, values) => { const q = full(s.id); return { ...q, family: 'solt', chosen: { 2: {}, 4: {} }, standards: { ...q.standards, thru: { kind, values } } }; };
   const state = { ...full(s.id), family: 'solt', chosen: { 2: { switch0: s.id, switch1: s.id, 'switch-state': s.id }, 4: {} } }, { 'switch-state': _, ...plain } = state.chosen[2];

@@ -13,7 +13,7 @@
 | [sol](sol.jsonl) | 178 | 11 | 165 | 2 | 15 | 18 |
 | [solt](solt.jsonl) | 188 | 19 | 168 | 1 | 10 | 8 |
 | [solr](solr.jsonl) | 145 | 16 | 126 | 3 | 9 | 2 |
-| [switch](switch.jsonl) | 147 | 13 | 130 | 4 | 12 | 5 |
+| [switch](switch.jsonl) | 147 | 14 | 129 | 4 | 12 | 5 |
 | [kit](kit.jsonl) | 197 | 21 | 176 | 0 | 8 | 6 |
 | [trl](trl.jsonl) | 228 | 11 | 217 | 0 | 8 | 0 |
 | [multiline](multiline.jsonl) | 160 | 12 | 147 | 1 | 17 | 10 |
@@ -28,7 +28,7 @@
 | [error-range](error-range.jsonl) | 204 | 10 | 189 | 5 | 16 | 7 |
 | [l-match](l-match.jsonl) | 173 | 10 | 161 | 2 | 16 | 0 |
 | [worksheet-spectrum](worksheet-spectrum.jsonl) | 183 | 12 | 145 | 26 | 22 | 44 |
-| [calibration-workflow](calibration-workflow.jsonl) | 260 | 10 | 250 | 0 | 18 | 7 |
+| [calibration-workflow](calibration-workflow.jsonl) | 260 | 11 | 249 | 0 | 18 | 7 |
 | [calibration-worked-out](calibration-worked-out.jsonl) | 135 | 13 | 118 | 4 | 9 | 0 |
 | [kit-extraction](kit-extraction.jsonl) | 110 | 10 | 94 | 6 | 5 | 12 |
 | [formula-fit](formula-fit.jsonl) | 268 | 11 | 219 | 38 | 32 | 9 |
