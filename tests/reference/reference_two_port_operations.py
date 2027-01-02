@@ -4,7 +4,7 @@ import csv,io,hashlib,urllib.parse,tempfile,os,json
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, Analysis, go
+from product import ANALYSIS_PAGE, Analysis, go
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     files['composite']=tmp/'derived-composite.s2p';ids['composite']=hashlib.sha256(files['composite'].read_bytes()).hexdigest()
     browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
     page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-    page.goto(PAGE)
+    page.goto(ANALYSIS_PAGE)
     page.locator('#file').set_input_files([str(v) for v in files.values()])
     page.wait_for_function("() => document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
     def compare(a,b):

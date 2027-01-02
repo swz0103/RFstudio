@@ -11,7 +11,7 @@ from scipy.interpolate import interp1d
 ROOT=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(ROOT/'tests'),str(ROOT/'tests/e2e'),str(ROOT/'tests/reference')]
 from public_data import urlopen
-from product import PAGE, Analysis
+from product import ANALYSIS_PAGE, Analysis
 from band import backwards,onwards,order
 SK='https://raw.githubusercontent.com/scikit-rf/scikit-rf/bae3832d6b31a3da8bb7320656670517dcc2edc6/doc/source/examples/networktheory/tdr_measurement_vs_simulation/measurement/'
 TE,THRU,STEPS='TEC_Whisper27in_THRU_G14G15_07202016.s4p','P1-MSL_Thru_100-P2.s2p','P1-MSL_Stepped_140-P2.s2p'
@@ -101,7 +101,7 @@ def through_the_page(path,n):
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
         page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto(PAGE);page.locator('#file').set_input_files(str(path))
+        page.goto(ANALYSIS_PAGE);page.locator('#file').set_input_files(str(path))
         page.wait_for_function("() => document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
         tool=Analysis(page,'時域 TDR');tool.pick(path.name);tool.select('參數','1,0');tool.select('看什麼','envelope');tool.select('頻率窗','some')
         assert tool.own.locator('.b-canvas svg').count()==1

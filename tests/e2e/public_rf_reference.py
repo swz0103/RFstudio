@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import skrf as rf
 from playwright.sync_api import sync_playwright
-from product import PAGE, Analysis, bring, saved, sheet
+from product import ANALYSIS_PAGE, Analysis, bring, saved, sheet
 ROOT=Path(__file__).resolve().parents[2]
 REV="bae3832d6b31a3da8bb7320656670517dcc2edc6"
 CASES=[
@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         n=rf.Network(str(file))
         p=browser.new_page(accept_downloads=True)
         errors=[];p.on("pageerror",lambda e:errors.append(str(e)))
-        p.goto(PAGE)
+        p.goto(ANALYSIS_PAGE)
         bring(p,file)
         names,s=sheet(p)
         assert names==["頻率 (GHz)",*(f"S{i}{j} {part}" for i in (1,2) for j in (1,2) for part in ("實部","虛部"))],names
