@@ -42,6 +42,10 @@ export const PAPERS={
  transistor:{who:'D. F. Williams 等 10 人',title:'Calibrations for millimeter-wave silicon transistor characterization',where:MTT+', vol. 62, no. 3, pp. 658–668, 2014',doi:'10.1109/TMTT.2014.2300839',about:'去嵌入和焊墊'},
  ellison:{who:'J. Ellison, S. B. Smith, S. Agili',title:'Using a 2x-thru standard to achieve accurate de-embedding of measurements',where:'Microw. Opt. Technol. Lett., vol. 62, no. 2, pp. 675–682, 2020',doi:'10.1002/mop.32098',about:'去嵌入和焊墊'},
  ieee370:{who:'IEEE',title:'IEEE Standard for Electrical Characterization of Printed Circuit Board and Related Interconnects at Frequencies up to 50 GHz',where:'IEEE Std 370-2020',doi:'10.1109/IEEESTD.2021.9316329',about:'去嵌入和焊墊'},
+ predictor:{who:'N. Andersen',title:'On the calculation of filter coefficients for maximum entropy spectral analysis',where:'Geophysics, vol. 39, no. 1, pp. 69–72, 1974',doi:'10.1190/1.1440413',about:'去嵌入和焊墊'},
+ continued:{who:'C.-C. Chou, P.-C. Kuo, S.-T. Lin, W.-C. Wang',title:'S-parameter extrapolation for improving near-fmax accuracy in 2x-thru calibration',where:'IEEE Trans. Electromagn. Compat., vol. 66, no. 4, pp. 1221–1231, 2024',doi:'10.1109/TEMC.2024.3393435',about:'去嵌入和焊墊'},
+ criteria:{who:'C. Yoon 等 9 人',title:'Design criteria and error sensitivity of time-domain channel characterization (TCC) for asymmetry fixture de-embedding',where:'IEEE Trans. Electromagn. Compat., vol. 57, no. 4, pp. 836–846, 2015',doi:'10.1109/TEMC.2014.2379627',about:'去嵌入和焊墊'},
+ modes:{who:'M. Rother, M. Maier, M. Wojnowski, V. Issakov',title:'Empirical study on the validity of the modal separation approach for deembedding of highly asymmetrical passive differential devices',where:'ARFTG Microwave Measurement Conference, pp. 1–4, 2023',doi:'10.1109/ARFTG56062.2023.10148885',about:'去嵌入和焊墊'},
  solder:{who:'S.-Y. Tang, Q.-H. Xiao, T.-H. Song, X.-C. Wei',title:'Influence of solder on de-embedded capacitance',where:'Asia-Pacific Int. Symp. Electromagn. Compat. (APEMC), pp. 186–188, 2022',doi:'10.1109/APEMC53576.2022.9888371',about:'去嵌入和焊墊'},
 } as const satisfies Record<string,Paper>;
 export type PaperId=keyof typeof PAPERS;

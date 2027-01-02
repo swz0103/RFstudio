@@ -65,6 +65,7 @@
       "family": "stability-gain",
       "paths": [
         "packages/rf-core/stability.ts",
+        "packages/rf-core/passivity.ts",
         "packages/rf-core/gain.ts"
       ],
       "basis": [
@@ -385,17 +386,26 @@
       "family": "time-domain",
       "paths": [
         "packages/analysis/time-domain.ts",
-        "packages/rf-core/fourier.ts"
+        "packages/rf-core/fourier.ts",
+        "packages/rf-core/band-extension.ts",
+        "packages/rf-core/spline.ts"
       ],
       "basis": [
         "Cooley/Tukey DOI 10.1090/S0025-5718-1965-0178586-1",
-        "Keysight AN 5989-5723 Time Domain Analysis Using a Network Analyzer"
+        "Keysight AN 5989-5723 Time Domain Analysis Using a Network Analyzer",
+        "Harris DOI 10.1109/PROC.1978.10837 (height of a path: divided by the sum of the window)",
+        "Andersen DOI 10.1190/1.1440413 and Kay/Marple DOI 10.1109/PROC.1981.12184 (Burg's predictor for the points beyond the band)",
+        "Dunsmore DOI 10.1109/ARFTG.2008.4804303 (what a gate does at the ends of the band)",
+        "Bruckstein/Kailath DOI 10.1137/1029075 and Hsue/Pan DOI 10.1109/22.552029 (earlier reflections peeled off layer by layer)",
+        "Deng/Chen/Li DOI 10.2528/PIERL16050609 (masking by an earlier reflection)"
       ],
       "evidence": [
-        "measured-time-domain.json"
+        "measured-time-domain.json",
+        "tests/unit/time-domain.test.cjs",
+        "tests/reference/reference_measured_time_domain.py"
       ],
-      "status": "measured input mathematical comparison pending",
-      "gap": "Bandpass complex envelope only; no independent time-domain measurement, lowpass TDR or DC extrapolation. fourier.ts is shared with the worksheet spectrum and the fixture split."
+      "status": "agrees with NumPy and an independent lattice on three measured files; the gate at the ends of a band and the line seen from both ends are judged on a measured stepped board",
+      "gap": "No oscilloscope measurement of the same board. Layers are peeled as if nothing were lost. Order of the predictor, at most a tenth of missing low points and the reach of uneven grids are own choices (docs/DERIVATIONS.md, 3). fourier.ts, band-extension.ts and spline.ts are shared with the fixture split."
     },
     {
       "family": "fixture-split",
@@ -404,13 +414,16 @@
       ],
       "basis": [
         "Ellison/Smith/Agili 2020 DOI 10.1002/mop.32098",
-        "IEEE 370-2020 2x-thru without impedance correction, as implemented by scikit-rf"
+        "IEEE 370-2020 2x-thru without impedance correction, and its passivity figure, as implemented by scikit-rf",
+        "Chou/Kuo/Lin/Wang DOI 10.1109/TEMC.2024.3393435 (the band goes on upwards before the cut)",
+        "Yoon et al. DOI 10.1109/TEMC.2014.2379627 (growth of the error at the inner side)",
+        "Rother/Maier/Wojnowski/Issakov DOI 10.1109/ARFTG56062.2023.10148885 (conversion up to which modes may be split one by one)"
       ],
       "evidence": [
         "tests/unit/fixture-split.test.cjs",
         "tests/reference/reference_ieee370.py"
       ],
-      "status": "numerical agreement with scikit-rf on synthetic fixtures and one public board",
+      "status": "numerical agreement with scikit-rf on synthetic fixtures and one public board, both fed with the extended band; at the top of a shortened band 12 to 26 times closer to the whole measured band",
       "gap": "No impedance correction, no conversion between the modes, and no check with the IEEE plug-and-play kit."
     },
     {

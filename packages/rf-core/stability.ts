@@ -1,5 +1,6 @@
 import {type Complex,assertComplex,magnitude,mul,sub,conjugate} from './complex';
 import type {ComplexMatrix} from './matrix';
+import {largerRoot} from './passivity';
 
 export interface StabilityResult {
  /** `k` is +Infinity or -Infinity for a part without reverse transmission, and null when it is 0/0 there. */
@@ -40,8 +41,7 @@ export function twoPortStability(s:ComplexMatrix):StabilityResult{
  const turned=mul(delta,conjugate(s11)),q=sides(a*a,c,s22,turned,b);
  const k=ratio(1-a*a-b*b+absDelta*absDelta,2*c),mu=ratio(q.left,q.right),muPrime=ratio(1-b*b,magnitude(sub(s11,mul(delta,conjugate(s22))))+c);
  const verdict=Math.abs(q.left-q.right)<=q.error?'indeterminate':q.left>q.right?'criteria-met':'criteria-not-met';
- const total=a*a+b*b+f*f+r*r,apart=Math.sqrt(Math.max(0,total*total-4*absDelta*absDelta));
- return {delta,absDelta,k,mu,muPrime,verdict,radius:verdict==='criteria-not-met'?safeRadius(a*a+c,s22,turned):1,power:(total+apart)/2};
+ return {delta,absDelta,k,mu,muPrime,verdict,radius:verdict==='criteria-not-met'?safeRadius(a*a+c,s22,turned):1,power:largerRoot(a*a+b*b+f*f+r*r,absDelta)};
 }
 /** The condition above for ρS, which is the same part with terminations up to |Γ| = ρ. A smaller ρ only takes terminations
  * away, so the safe ones are a range that starts at 0 and bisection finds its end. */

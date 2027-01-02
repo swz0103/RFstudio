@@ -54,10 +54,10 @@ export const inside=(b:readonly {from:number;to:number}[],n:NetworkView)=>b.map(
 export const listed=(b:readonly {from:number;to:number}[])=>b.slice(0,2).map(s=>`${show(s.from,3)} – ${show(s.to,3)} GHz`).join('、')+(b.length>2?` 等 ${b.length} 段`:'');
 /** A tool that works on measured networks. */
 export abstract class NetworkTool extends ToolFrame{
- protected hz=0;private readonly slots:Record<string,string>={};private memoKey='';private memo:unknown;
+ protected hz=0;private readonly slots:Record<string,string>={};/** The last few results, by what they were made from. */private readonly memo=new Map<string,unknown>();
  constructor(host:BenchHost,protected readonly chart:()=>void){super(host,chart)}
  /** Work that depends only on `key` is done once, however often the page is drawn. */
- protected once<T>(what:string,make:()=>T):T{const key=what+'|'+ownTurn();if(this.memoKey!==key){this.memo=make();this.memoKey=key}return this.memo as T}
+ protected once<T>(what:string,make:()=>T):T{const key=what+'|'+ownTurn(),v=this.memo.has(key)?this.memo.get(key) as T:make();this.memo.delete(key);this.memo.set(key,v);if(this.memo.size>6)this.memo.delete(this.memo.keys().next().value!);return v}
  protected option<T extends string>(name:string,options:readonly (readonly [T,string])[],value:T,set:(v:T)=>void){return el('div','b-opt',el('span','',name),choice(name,options,value,v=>{set(v);this.render()}))}
  protected views<T extends string>(options:readonly (readonly [T,string])[],value:T,set:(v:T)=>void){return el('div','b-seg b-views',...options.map(([k,t])=>{const b=act(t,()=>{set(k);this.render()},'b-seg-item');b.setAttribute('aria-pressed',String(k===value));return b}))}
  /** Position of the chosen frequency; the middle of the file until one is typed. */

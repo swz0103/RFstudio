@@ -83,7 +83,7 @@ export function cascadeScattering(left:ComplexMatrix,right:ComplexMatrix,p:Chain
  * Higham, Functions of Matrices (2008), DOI 10.1137/1.9780898717778.ch6:
  * Cayley-Hamilton gives H=(T2+q I)/sqrt(tr(T2)+2q), q^2=det(T2).
  * The determinant root is chosen near +1 for nearly reciprocal fixtures.
- * The sign is anchored by the independently supplied half transmission phase.
+ * Of the two signs the one nearer to the supplied phase of half the transmission is taken.
  * A small self-cascade residual is only algebraic consistency, not proof
  * that the two physical fixtures are identical. */
 export function splitEqualFixture(s:ComplexMatrix,halfPhaseRad:number,tolerance:number){
@@ -99,7 +99,6 @@ export function splitEqualFixture(s:ComplexMatrix,halfPhaseRad:number,tolerance:
  let h=t.map((r,i)=>r.map((v,j)=>div(i===j?add(v,q):v,den)));
  let fixture=fromChain(h,{});
  const alignment=Math.cos(Math.atan2(fixture[1][0].im,fixture[1][0].re)-halfPhaseRad);
- if(Math.abs(alignment)<.1)throw Error('Equal-half transmission sign ambiguous');
  if(alignment<0){h=h.map(r=>r.map(v=>scale(v,-1)));fixture=fromChain(h,{});}
  checkRoundtrip(h,toChain(fixture,{}),{},'Equal-half output');
  const residual=checkScatteringRoundtrip(s,cascadeScattering(fixture,fixture),{},'Equal-half self cascade');

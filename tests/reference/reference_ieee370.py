@@ -14,10 +14,28 @@ from skrf.calibration.deembedding import IEEEP370_SE_NZC_2xThru, IEEEP370_SE_ZC_
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tests/reference/engine"))
 from ieee370_deembedding import solve
 from calibration_engine import write_verified_touchstone
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from band import halves
 
 BASE="https://raw.githubusercontent.com/scikit-rf/scikit-rf/bae3832d6b31a3da8bb7320656670517dcc2edc6/skrf/calibration/tests/deembed/"
 FILES={"s2xthru.s2p":"0bade20fa080acc070a60c780e05e6ccc519978e",
        "fdf.s2p":"76773081fed28e0388da2b3a05c1b471f924f615"}
+BOARD=BASE.replace("skrf/calibration/tests/deembed/","doc/source/examples/networktheory/tdr_measurement_vs_simulation/measurement/")+"P1-MSL_Thru_100-P2.s2p"
+BOARD_BLOB="63bea38e84e1d11fe6f6318e5a7a60c490b0c299"
+
+def shorter_band(js,root):
+    """A measured board, judged by itself: the halves from all of its 10 GHz against those from its lower part. Shown is the largest
+    error among the last twentieth of the points, where the cut of the band shows."""
+    with urlopen(BOARD,timeout=60) as response:
+        raw=response.read(5*1024*1024+1)
+    assert len(raw)<=5*1024*1024 and hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==BOARD_BLOB
+    path=root/"board.s2p";path.write_bytes(raw);board=rf.Network(str(path));board=board[board.f>0];whole=IEEEP370_SE_NZC_2xThru(board.copy(),z0=50);truth=(whole.s_side1.s,whole.s_side2.flipped().s)
+    for top in (6e9,8e9):
+        part=board[board.f<=top];n=len(part);file=root/"part.s2p";part.write_touchstone(str(file.with_suffix("")),form="ri");end=slice(n-n//20,n)
+        web=json.loads(subprocess.check_output(["node","-e",js,str(file),str(file)],cwd=Path(__file__).resolve().parents[2]));plain=IEEEP370_SE_NZC_2xThru(part.copy(),z0=50);row=dict(board="P1-MSL_Thru_100-P2",top_hz=top,points=n)
+        for name,got in (("program",[(lambda q:q[...,0]+1j*q[...,1])(np.asarray(web[k])) for k in ("left","right")]),("scikit_rf_without_continuation",[plain.s_side1.s,plain.s_side2.flipped().s])):
+            row[name]=float(max(np.max(np.abs(a[end]-b[:n][end])) for a,b in zip(got,truth)));row[name+"_largest_gain"]=float(max(np.linalg.norm(a,2,axis=(1,2)).max() for a in got))
+        print(json.dumps(row));assert row["program"]<.5*row["scikit_rf_without_continuation"],row
 
 def main():
     with tempfile.TemporaryDirectory() as td:
@@ -76,10 +94,13 @@ def main():
 const read=f=>parseTouchstone(f,fs.readFileSync(f,'utf8'),f),thru=read(process.argv[1]),dut=read(process.argv[2]),all=n=>({network:n,ports:[0,1]}),out=m=>m.map(q=>q.map(r=>r.map(v=>[v.re,v.im])));
 (async()=>{const o=await runCalibration({method:'split',inTime:true,symmetryTolerance:.05,thru:all(thru),dut:all(dut)}),r=splitFixture(thru.freqHz,Array.from(thru.freqHz,(_,k)=>sampleScattering(thru,k).value),50);process.stdout.write(JSON.stringify({left:out(r.left),right:out(r.right),dut:out(o.rows.map(q=>q.s))}))})()"""
         web=json.loads(subprocess.check_output(["node","-e",js,str(root/"s2xthru.s2p"),str(root/"fdf.s2p")],cwd=Path(__file__).resolve().parents[2]))
-        engine=IEEEP370_SE_NZC_2xThru(thru.copy(),z0=50);delta={}
-        for name,want in (("left",engine.s_side1.s),("right",engine.s_side2.flipped().s),("dut",engine.deembed(fdf.copy()).s)):
-            got=np.asarray(web[name]);delta[name]=float(np.max(np.abs(got[...,0]+1j*got[...,1]-want)));assert delta[name]<1e-10,(name,delta)
-        print(json.dumps(dict(method="nzc in the program",points=len(thru.f),maximum_delta=delta)))
+        # scikit-rf on the board continued upwards by an independent predictor; the device between the halves by chain matrices.
+        left,right=halves(thru);chain=lambda s:rf.network.s2a(s,50);dut=rf.network.a2s(np.linalg.inv(chain(left))@chain(fdf.s)@np.linalg.inv(chain(right)),50);delta={}
+        # This board holds next to no noise, so that the predictor magnifies the rounding of both programs.
+        for name,want in (("left",left),("right",right),("dut",dut)):
+            got=np.asarray(web[name]);delta[name]=float(np.max(np.abs(got[...,0]+1j*got[...,1]-want)));assert delta[name]<1e-7,(name,delta)
+        print(json.dumps(dict(method="nzc on a continued band, in the program",points=len(thru.f),maximum_delta=delta)))
+        shorter_band(js,root)
         try:
             solve(dict(method="mm-nzc",two_x_thru="s2xthru.s2p",fixture_dut_fixture="fdf.s2p"),root)
         except ValueError as exc:

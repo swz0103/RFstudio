@@ -219,7 +219,12 @@ const pass = n => console.log('PASS', n);
     let text = await saved(); assert.equal(rows(text).length, 120); for (const r of rows(text)) assert.ok(Math.hypot(r[1], r[2]) < 1e-9 && Math.hypot(r[3] - 1, r[4]) < 1e-9, 'nothing is left between the halves'); assert.ok(!/95%/.test(text));
     await button('顯示誤差範圍', q).click(); const reach = async () => Number((await q.locator('.b-cal-result').innerText()).match(/一般 ±([\d.]+)/)[1]); await q.getByText('隱藏誤差').waitFor(); const at40 = await reach();
     await q.getByLabel('每次量測重複到').fill('-60'); await q.keyboard.press('Enter'); await q.waitForFunction(v => Number(document.querySelector('.b-cal-result').innerText.match(/一般 ±([\d.]+)/)?.[1]) < v / 5, at40); assert.ok(Math.abs(await reach() / at40 - .1) < .01, 'twenty decibels are a factor of ten');
-    text = await saved(); assert.match(text, /! 95% 誤差.*−?-60 dB/); await q.close();
+    text = await saved(); assert.match(text, /! 95% 誤差.*−?-60 dB/);
+    assert.match(await q.locator('.b-cal-result').innerText(), /治具兩半的被動性 99\.99% 以上（好）；反射的誤差在治具內側最多放大 [\d.]+ 倍/);
+    await shot(q, 'split');
+    // The same board taken as two equal halves: some frequencies have no answer, and the way back is offered.
+    await button('改設定', q).click(); if (!await q.getByLabel('左右治具', { exact: true }).isVisible()) await q.getByText('標準件與選項').click(); await q.getByLabel('左右治具', { exact: true }).selectOption('equal'); await button('開始扣除', q).click(); await q.locator('.b-cal-result').waitFor(); await shot(q, 'equal');
+    const poor = await q.locator('.b-cal-result').innerText(); assert.match(poor, /\d+ 點沒有結果/); assert.match(poor, /當作左右一樣時，分出來的治具會放大訊號，被動性只有 7\d\.\d+%（差），左右多半不一樣/); await button('當作左右不一樣再算', q).click(); await q.getByText('扣除完成，120 點都正常').waitFor(); await q.close();
   }
   pass('a thru board with unlike sides is split in time, and the result shows how far it can move');
 

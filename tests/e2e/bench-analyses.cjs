@@ -32,7 +32,7 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
     await box.locator('textarea').fill(['Freq\tS11\t\tS21\t\tS12\t\tS22'].concat(Array.from({ length: 81 }, (_, i) => { const f = 1 + i * .1, l = -10 * Math.log10(1 + ((f - 5) / 1) ** 6); return [f, -20, 0, l, 0, l, 0, -20, 0].join('\t'); })).join('\n')); await box.getByRole('button', { name: '使用' }).click(); assert.match(await t.title(), /^帶通 5 GHz，帶寬 (1\.99|2)/);
     assert.equal(await p.locator('.b-pick').count(), 0); await t.own.locator('.b-own-foot').getByRole('button', { name: '移除這組數值' }).click(); await t.button('貼上資料').waitFor(); await (await analysis(p, '穩定度')).own.locator('.b-own-foot').getByRole('button', { name: '移除這組數值' }).click();
   }
-  await p.locator('#file').setInputFiles([file('pad.s2p', pad), file('hot.s2p', hot), file('calm.s2p', calm), file('step.s2p', step), file('pair.s4p', pair(false)), file('other.s4p', pair(true)), file('antenna.s1p', f => [[[.4 * (f - 5e7) / (199 * 5e7), 0]]]), file('few.s2p', pad, freq.slice(0, 9)), file('uneven.s2p', pad, [1e9, 2e9, 5e9])]);
+  await p.locator('#file').setInputFiles([file('pad.s2p', pad), file('hot.s2p', hot), file('calm.s2p', calm), file('step.s2p', step), file('pair.s4p', pair(false)), file('other.s4p', pair(true)), file('antenna.s1p', f => [[[.4 * (f - 5e7) / (199 * 5e7), 0]]]), file('few.s2p', pad, freq.slice(0, 9)), file('three.s2p', pad, [1e9, 2e9, 5e9]), file('uneven.s2p', step, freq.map((f, k) => f + (k % 3 - 1) * 1e7)), file('high.s2p', step, freq.slice(60))]);
   await p.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert);
   // Files of the project wait until they are chosen; a file that was asked for in a tool is used there at once, and nowhere else.
   const heads0 = {}; for (const n of ['曲線處理', '公式擬合', '規格檢查', '批次統計', '檔案比對', 'S 參數串接', '差動 S 參數', '時域 TDR', '濾波器', '電容與電感', '傳輸線']) { const t = await analysis(p, n); assert.match(heads0[n] = await t.title(), /進來$/, n); assert.equal(await t.button('選檔案').first().isVisible(), true, n); }
@@ -79,7 +79,15 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
   pass('a measured part in the matching circuit loses what it loses in the hand calculation');
 
   t = await analysis(p, '時域 TDR'); await t.pick('step.s2p'); let z = (await t.title()).match(/([\d.]+) 到 ([\d.]+) Ω/).slice(1).map(Number); near(z[1], 75, 3, 'highest impedance'); near(z[0], 50, 3, 'lowest impedance');
-  await t.pick('uneven.s2p').catch(() => {}); await p.keyboard.press('Escape'); assert.match(await t.title(), /沿線阻抗/, 'an uneven grid cannot be chosen');
+  assert.match(await t.note(), /直流值由其他頻率推算/);
+  await t.pick('uneven.s2p'); z = (await t.title()).match(/([\d.]+) 到 ([\d.]+) Ω/).slice(1).map(Number); near(z[1], 75, 3, 'uneven frequencies, highest'); near(z[0], 50, 3, 'uneven frequencies, lowest'); assert.match(await t.note(), /不是等間隔，已用曲線補成等間隔；[\d.]+ ns 以後不可信/);
+  await t.pick('high.s2p'); assert.match(await t.title(), /主要路徑/, 'without the low frequencies only the envelope is left'); assert.match(await t.note(), /從 3050 MHz 開始，離 0 Hz 太遠/);
+  await t.own.locator('.b-field').first().click(); assert.equal(await p.locator('.b-pick').filter({ hasText: 'three.s2p' }).getAttribute('aria-disabled'), 'true', 'three points are too few'); await p.keyboard.press('Escape'); await t.pick('step.s2p');
+  { // The second end of the 75 ohm section, alone: behind the first one it reads too small by 1 − .2², which can be given back.
+    await t.select('看什麼', 'envelope'); near(+(await t.title()).match(/強度 ([\d.]+)/)[1], .2, .01, 'height of a path'); await t.select('看什麼', 'gate'); await t.fill('保留從', .4); await t.fill('保留到', .8); await t.fill('邊緣漸變', .1);
+    const size = async () => { const r = (await t.export('輸出數值')).toString('utf8').split(/\r?\n/).slice(51, 151).map(l => Math.hypot(...l.split(',').slice(3).map(Number))); assert.equal(r.length, 100); return r.reduce((a, b) => a + b) / r.length; };
+    near(await size(), .2 * .96, .002, 'as measured'); await t.select('前面的反射', 'no'); near(await size(), .2, .002, 'with what the first one kept back'); await t.select('前面的反射', 'yes');
+  }
   await t.select('看什麼', 'gate'); await t.fill('保留從', -1); await t.fill('保留到', 5); assert.match(await t.title(), /只保留 −1 到 5 ns/); await t.fill('保留到', -2); assert.match(await t.title(), /只保留 −2 到 −1 ns/, 'the two ends may be typed in any order'); await t.select('看什麼', 'ohms');
   pass('the impedance along the line shows the 75 ohm section');
 

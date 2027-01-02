@@ -4,14 +4,14 @@ import {sharedPoints} from '../model/frequency-grid';
 import {type Complex,magnitude} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
 import {removeFixtures,renormalizeFromLine,renormalizeRealScattering,sampleScattering} from '../rf-core/network-matrix';
-import {commonGrid,connectionRows,equalFixtureRows,sameReference} from '../analysis/two-port-workspace';
+import {commonGrid,connectionRows,equalFixtureRows,sameReference,type EqualFixtureRow} from '../analysis/two-port-workspace';
 export {commonGrid,referredTo} from '../analysis/two-port-workspace';
 import {standardResponse,type KitOffset} from './kit-fit';
 import {estimatePermittivity,LIGHT,lineDelay,velocityOf} from './line-delay';
 import {lineFromLoad,lineImpedance,type LineValue} from './line-impedance';
 import {loadSlot,type LoadSlot} from './load-slot';
 import {correctMultiport,starTerms,termsOfCorrection,unterminateMultiport} from './multiport';
-import {passiveHalf,splitFixture,splitFixturePair} from './fixture-split';
+import {splitFixture,splitFixturePair,type SplitQuality} from './fixture-split';
 import {solveOnePort} from './one-port';
 import {solRows} from './session';
 import {switchCheck,type SwitchFinding} from './switch-check';
@@ -20,6 +20,7 @@ import {calibrateSeparateSoltBatch} from './solt-sweep';
 import {correctTwelveTerm,solveKnownThru,spareEquation,type TwelveTerms} from './twelve-term';
 import {negated,reciprocalTerms} from './unknown-thru';
 import {followSign,type FollowedSign} from './phase-sign';
+import {largestPower,passivityLoss,passivityPercent} from '../rf-core/passivity';
 import {prepareMeasuredTrl} from './trl-known-reflect';
 import {manyLines,prepareMultilineTrl} from './trl-multiline';
 import {CLEAR,expectation,toldApart} from '../rf-core/propagation';
@@ -50,7 +51,7 @@ export type Job={readonly dut:Pick}&(
 export type Row={readonly hz:number;readonly s:ComplexMatrix;/** Line methods: the propagation constant of the lines, in the unit of their lengths. */readonly gamma?:Complex|undefined;readonly residual?:number|undefined;readonly weak?:boolean|undefined;readonly suspect?:boolean|undefined}|{readonly hz:number;readonly reason:string};
 /** `weak`: no pair of lines is long enough at this frequency. `suspect`: the corrected standards miss
  * their own definition by so much that they cannot all be right (switch terms, connectors, wrong file). */
-export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods, when nobody gave the lengths: seconds that each line takes longer than the shortest. */readonly delays?:readonly number[]|undefined;/** Unknown thru, one for each: how its sign was found, and the largest reflection that it came out with. */readonly thruSigns?:readonly (FollowedSign&{readonly reflection:number})[]|undefined;/** LRM and LRRM: the same for which of two points is the short. Its phase goes there and back. */readonly shortSign?:FollowedSign|undefined;/** Multiline TRL: the lengths that the lines themselves show, in the order of the lines of the job. */readonly lengths?:readonly number[]|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean}|undefined;/** Known thru, for each of them and at every row: 1 where the standards agree with each other. */readonly spare?:readonly (readonly (Complex|undefined)[])[]|undefined;/** SOL and SOLT: frequencies that lie between the points of a file that says what a standard is. */readonly between?:number|undefined;/** SOL and SOLT: ports whose load file seems to be in another place. */readonly misplaced?:readonly (LoadSlot&{readonly port:number})[]|undefined;/** LRM and LRRM: the load that set the scale. */readonly load?:LoadValue|undefined;/** Line methods: the impedance of the lines as it was found from a load, */readonly line?:LineValue|undefined;/** or why that could not be done; the lines are then taken to have the impedance of the files. */readonly lineLost?:string|undefined}
+export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods, when nobody gave the lengths: seconds that each line takes longer than the shortest. */readonly delays?:readonly number[]|undefined;/** Unknown thru, one for each: how its sign was found, and the largest reflection that it came out with. */readonly thruSigns?:readonly (FollowedSign&{readonly reflection:number})[]|undefined;/** LRM and LRRM: the same for which of two points is the short. Its phase goes there and back. */readonly shortSign?:FollowedSign|undefined;/** Multiline TRL: the lengths that the lines themselves show, in the order of the lines of the job. */readonly lengths?:readonly number[]|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean;readonly quality:SplitQuality}|undefined;/** Thru board taken as two equal halves: their IEEE 370 passivity in percent. */readonly halfPassive?:number|undefined;/** Known thru, for each of them and at every row: 1 where the standards agree with each other. */readonly spare?:readonly (readonly (Complex|undefined)[])[]|undefined;/** SOL and SOLT: frequencies that lie between the points of a file that says what a standard is. */readonly between?:number|undefined;/** SOL and SOLT: ports whose load file seems to be in another place. */readonly misplaced?:readonly (LoadSlot&{readonly port:number})[]|undefined;/** LRM and LRRM: the load that set the scale. */readonly load?:LoadValue|undefined;/** Line methods: the impedance of the lines as it was found from a load, */readonly line?:LineValue|undefined;/** or why that could not be done; the lines are then taken to have the impedance of the files. */readonly lineLost?:string|undefined}
 
 /** The same standards with another device. */
 export const withDevice=(j:Job,dut:Pick):Job=>({...j,dut});
@@ -248,15 +249,15 @@ export async function runCalibration(given:Job,pause:()=>Promise<void>=async()=>
  }
  if(j.method==='split'&&j.inTime){
   const thru=get(j.thru),matrices=Array.from(hz,(_,i)=>at(thru,i)),cut=(ports===4?splitFixturePair:splitFixture)(hz,matrices,z);await pause();
-  await each(i=>{if(!passiveHalf(cut.left[i])||!passiveHalf(cut.right[i]))throw Error('直通板在這個頻率分不開');const m=at(dut,i),q=removeFixtures(m,cut.left[i],cut.right[i]);return {s:q.value}});
-  return {...done(),cut:{ohms:cut.ohms,delaySeconds:cut.delaySeconds,waves:cut.delaySeconds*hz[hz.length-1],resampled:cut.resampled}};
+  await each(i=>{if(cut.losses[i]>=1)throw Error('直通板在這個頻率分不開');const m=at(dut,i),q=removeFixtures(m,cut.left[i],cut.right[i]);return {s:q.value}});
+  return {...done(),cut:{ohms:cut.ohms,delaySeconds:cut.delaySeconds,waves:cut.delaySeconds*hz[hz.length-1],resampled:cut.resampled,quality:cut.quality}};
  }
  if(j.method==='deembed'||j.method==='split'){
   if(j.method==='split'&&!(hz[0]>0))throw Error('直通板的資料要從大於 0 Hz 開始');
   // The largest delay whose phase can still be followed from point to point.
   const gap=hz.reduce((m,f,i)=>i?Math.max(m,f-hz[i-1]):f,0),source=j.method==='split'?equalFixtureRows({thru:get(j.thru),measured:dut,symmetryTolerance:j.symmetryTolerance,maxTotalDelayPs:.249/gap*1e12,model:'identical-oriented-halves'}):connectionRows('deembed',[dut,get(j.left),get(j.right)]);
-  for(const q of source)await push(q.status==='ok'?{hz:q.frequencyHz,s:q.value,residual:q.reembedResidual}:{hz:q.frequencyHz,reason:/continuity|anchor|phase step/.test(q.diagnostic)?'直通板的相位接不起來':/symmetr|reciproc/i.test(q.diagnostic)?'直通板左右不對稱，不能對半分':reasonOf(q.diagnostic)});
-  return done();
+  const losses:number[]=[];for(const q of source){const half=(q as EqualFixtureRow).fixture,loss=half?passivityLoss(largestPower(half)):0;if(j.method==='split'&&q.status==='ok')losses.push(loss);await push(loss>=1?{hz:q.frequencyHz,reason:'直通板在這個頻率分不開'}:q.status==='ok'?{hz:q.frequencyHz,s:q.value,residual:q.reembedResidual}:{hz:q.frequencyHz,reason:/continuity|anchor|phase step/.test(q.diagnostic)?'直通板的相位接不起來':/symmetr|reciproc/i.test(q.diagnostic)?'直通板左右不對稱，不能對半分':reasonOf(q.diagnostic)})}
+  return losses.length?{...done(),halfPassive:passivityPercent(losses)}:done();
  }
  if(j.method==='solt'){
   const order=['short','load','open'] as const,ideal=(k:Reflect,p:number)=>known(k,j.definitions[k],hz,z,get,p),d=j.definitions.thru;
