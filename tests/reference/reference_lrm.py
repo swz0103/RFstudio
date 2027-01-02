@@ -1,10 +1,12 @@
 """LRM and LRRM on raw 40 GHz coaxial measurements with traceable standards (Hatab et al., the files of SRM).
 
-Three questions are kept apart:
+Four questions are kept apart:
 - Is the arithmetic right? The same readings go through scikit-rf's LRM. Its LRRM leaves the loads out of the relation between
   the ports, so there the question is which result is nearer to the definitions.
 - Is the load right that the product finds by itself? Only its resistance at 0 Hz is told. The equations of Hayden's
   patent, written out in hayden_lrrm.py, have to find the same inductance and the same devices.
+- Loads that differ: the match on port 1 and the mismatch on port 2, each with its definition. LRM has to agree with the same
+  calibration worked out another way (two_loads.py), and both methods with the definitions.
 - Is the result right? A mismatch, an offset short and (for LRM) an open take no part in the calibration. What comes
   out is compared with the definition of their manufacturer.
 
@@ -19,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 import hayden_lrrm
+import two_loads
 import skrf as rf
 from skrf.calibration import LRM, LRRM, OnePort, unterminate
 from srm_coax import RAW, REV, archive, definitions
@@ -32,18 +35,20 @@ ALLOWED = {
 # With the load that the product finds: the mismatch, at worst and in the middle. Without the inductance of the load
 # it is 0.051 and 0.019 (LRM) and 0.052 and 0.020 (LRRM).
 ALONE = {'lrm': (0.045, 0.012), 'lrrm': (0.047, 0.013)}
+# Loads that differ. Taken for the same, the offset short is 0.31 (LRM) and 0.16 (LRRM) away.
+DIFFER = {'mismatch on port 1': 0.01, 'offsetshort': 0.05, 'open': 0.05}
 SAME = 1e-9  # between two programs
 JS = r"""
 const { runCalibration } = require('./build/packages/calibration/workflow');
 const x = JSON.parse(require('node:fs').readFileSync(0, 'utf8')), fifty = { re: 50, im: 0 }; let id = 0;
 const pick = (ports, v) => ({ ports: ports === 2 ? [0, 1] : [0], network: { sourceId: 'n' + ++id, ports, waveDef: 'power',
   z0: Array(ports).fill(fifty), freqHz: Float64Array.from(x.f), data: Float64Array.from(v), mask: new Uint8Array(ports * ports * x.f.length).fill(1) } });
-const at = x.y && new Map(x.f.map((f, i) => [f, { re: x.y[2 * i], im: x.y[2 * i + 1] }])), both = v => v.map(r => pick(1, r));
+const both = v => v.map(r => pick(1, r));
 (async () => {
   const out = [];
   for (const dut of x.duts) {
     const o = await runCalibration({ method: x.method, dut: pick(2, dut), thru: pick(2, x.thru), switches: both(x.switches),
-      measured: { short: both(x.short), open: both(x.open), load: both(x.load) }, loadOhms: x.ohms, ...(at ? { admittance: f => at.get(f) } : {}) });
+      measured: { short: both(x.short), open: both(x.open), load: both(x.load) }, loadOhms: x.ohms, ...(x.known ? { value: both(x.known) } : {}) });
     out.push({ load: o.load, rows: o.rows.map(r => r.s ? { s: r.s.flat().flatMap(z => [z.re, z.im]), fine: !r.weak && !r.suspect } : null) });
   }
   process.stdout.write(JSON.stringify(out));
@@ -96,11 +101,12 @@ read = {k: pair(k) for k in ('short', 'open', 'match', 'mismatch', 'offsetshort'
 devices = {'mismatch': ends(*read['mismatch']), 'offsetshort': ends(*read['offsetshort']), 'open': ends(*read['open']), 'thru': held}
 
 
-def product(method, admittance=None, ohms=None):
+def product(method, known=None, ohms=None, load=read['match']):
+    """`known`: what the load of each port is."""
     flat = lambda a: np.stack([np.real(a), np.imag(a)], -1).ravel().tolist()
-    job = dict(method=method, ohms=ohms, f=f.tolist(), y=None if admittance is None else flat(admittance), thru=flat(thru),
+    job = dict(method=method, ohms=ohms, f=f.tolist(), known=known and [flat(v) for v in known], thru=flat(thru),
                switches=[flat(reverse), flat(forward)], duts=[flat(d) for d in devices.values()],
-               short=[flat(v) for v in read['short']], open=[flat(v) for v in read['open']], load=[flat(v) for v in read['match']])
+               short=[flat(v) for v in read['short']], open=[flat(v) for v in read['open']], load=[flat(v) for v in load])
     done = subprocess.run(['node', '-e', JS], cwd=ROOT, input=json.dumps(job), text=True, capture_output=True)
     assert done.returncode == 0, done.stderr[-2000:]
     answer = json.loads(done.stdout)
@@ -125,10 +131,9 @@ to_connector = lambda gamma: through(half, gamma)
 to_middle = lambda gamma: through(np.linalg.inv(half), gamma)
 truth = {k: take(defined[k])[:, 0, 0] for k in ('short', 'open', 'match', 'mismatch', 'offsetshort')}
 middle = {k: to_middle(v) for k, v in truth.items()}
-admittance = lambda gamma: (1 - gamma) / (1 + gamma)
 
 report = dict(revision=REV, points=count, from_hz=f[0], to_hz=f[-1], switch_terms=float(abs(switch[:, [0, 1], [1, 0]]).max()), methods={})
-results = {m: product(m, admittance(middle['match'])) for m in ALLOWED}
+results = {m: product(m, (middle['match'],) * 2) for m in ALLOWED}
 
 # 1. The arithmetic.
 switches = tuple(rf.Network(frequency=frequency, s=g, z0=50) for g in (forward, reverse))
@@ -162,8 +167,7 @@ ours, fine, _ = results['lrm']
 differences = {'lrm': distance(ours, lrm, np.ones(count), fine)}
 # scikit-rf settles LRRM by the short and the open alone and takes the load of port 1. The product uses the loads of both
 # ports as well, so the two differ, and what counts is which one is nearer to the definitions. Both use the same load here.
-load = admittance(lrrm.solved_m.s[:, 0, 0] / shift)
-ours, fine, _ = product('lrrm', load)
+ours, fine, _ = product('lrrm', (lrrm.solved_m.s[:, 0, 0] / shift,) * 2)
 away_from = lambda s, k: np.stack([abs(to_connector(s[:, p, p]) - truth[k]) for p in (0, 1)])
 against = {k: dict(product=away_from(ours[k], k), scikit_rf=away_from(lrrm.apply_cal(net(devices[k])).s / shift[:, None, None], k)) for k in ('mismatch', 'offsetshort')}
 report['lrrm_with_the_load_of_scikit_rf'] = {k: {who: dict(max=float(v.max()), median=float(np.median(v))) for who, v in q.items()} for k, q in against.items()}
@@ -176,13 +180,29 @@ for method in ('lrm', 'lrrm'):
     ours, fine, load = product(method, ohms=ohms)
     x, y, henries = hayden_lrrm.solve(w, x_thru, read['short'], read['match'], ohms, read['open'] if method == 'lrrm' else None)
     found = lambda s: max(abs(np.stack([to_connector(s[:, p, p]) for p in (0, 1)]) - truth['mismatch']), key=lambda v: v.max())
-    bare, _, _ = product(method, np.full(count, 50 / ohms + 0j))
+    bare, _, _ = product(method, (np.full(count, (ohms - 50) / (ohms + 50)) + 0j,) * 2)
     alone[method] = dict(ohms=ohms, henries=load['henries'], henries_from_hayden=henries, points=load['points'],
                          difference_from_hayden=max(float(abs(ours['thru'] - hayden_lrrm.correct(clean(held), x, y)).max((1, 2))[fine].max()),
                                                     *(float(abs(ours[k][:, 0, 0] - hayden_lrrm.reflection(read[k][0], x))[fine].max()) for k in ('mismatch', 'offsetshort', 'open'))),
                          mismatch={k: dict(max=float(v[fine].max()), median=float(np.median(v[fine]))) for k, v in (('with', found(ours['mismatch'])), ('without', found(bare['mismatch'])))})
 
-# 3. The result. The same pieces through a SOL calibration with all three definitions show what the readings allow.
+# 3. Loads that are not alike: nothing but their definitions tells them apart. Taking both for the match, as all of this was once
+# done, shows what it would cost.
+uneven, unlike = (read['match'][0], read['mismatch'][1]), (middle['match'], middle['mismatch'])
+terms, _ = two_loads.solve(x_thru, read['short'], uneven, unlike)
+kept = {k: s for k, s in devices.items() if k != 'mismatch'}
+report['loads_that_differ'] = {}
+for method in ALLOWED:
+    ours, fine, _ = product(method, unlike, load=uneven)
+    wrong, _, _ = product(method, (middle['match'],) * 2, load=uneven)
+    away = lambda s, k, ports=(0, 1): max(float(abs(to_connector(s[k][:, p, p]) - truth[k])[fine].max()) for p in ports)
+    report['loads_that_differ'][method] = dict(
+        fine_points=int(fine.sum()),
+        distance_from_definition={'offsetshort': away(ours, 'offsetshort'), 'mismatch on port 1': away(ours, 'mismatch', (0,)), **({'open': away(ours, 'open')} if method == 'lrm' else {})},
+        offsetshort_when_taken_for_equal=away(wrong, 'offsetshort'), held_out_thru=float(abs(ours['thru'] - [[0, 1], [1, 0]]).max((1, 2))[fine].max()),
+        **({'difference_from_the_other_way': max(float(abs(ours[k] - two_loads.correct(terms, clean(s) if k == 'thru' else s)).max((1, 2))[fine].max()) for k, s in kept.items())} if method == 'lrm' else {}))
+
+# 4. The result. The same pieces through a SOL calibration with all three definitions show what the readings allow.
 one_port = lambda g: rf.Network(frequency=frequency, s=g[:, None, None], z0=50)
 sol = {k: 0.0 for k in ('mismatch', 'offsetshort')}
 for port in (0, 1):
@@ -216,5 +236,9 @@ for method, found in report['methods'].items():
     with_it, without = own['mismatch']['with'], own['mismatch']['without']
     assert with_it['max'] < ALONE[method][0] and with_it['median'] < ALONE[method][1], (method, own)
     assert with_it['max'] < without['max'] and with_it['median'] < without['median'], (method, own)
+for method, q in report['loads_that_differ'].items():
+    assert q['fine_points'] >= 65 and q.get('difference_from_the_other_way', 0) < SAME, (method, q)
+    assert all(v < DIFFER[k] for k, v in q['distance_from_definition'].items()), (method, q)
+    assert q['offsetshort_when_taken_for_equal'] > 2 * q['distance_from_definition']['offsetshort'], (method, q)
 for k, q in report['lrrm_with_the_load_of_scikit_rf'].items():
     assert q['product']['max'] < q['scikit_rf']['max'], (k, q)

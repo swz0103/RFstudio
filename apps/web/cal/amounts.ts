@@ -1,4 +1,6 @@
 import {largest,type Compared} from '../../../packages/calibration/compare';
+import type {Outcome} from '../../../packages/calibration/workflow';
+import type {LoadValue} from '../../../packages/calibration/reflect-match';
 import type {LoadParts} from '../../../packages/calibration/line-impedance';
 import type {SeriesPart} from '../../../packages/calibration/series-part';
 /* Values in words, the same wherever a calibration is shown. */
@@ -15,11 +17,15 @@ export const longer=(seconds:number|readonly number[])=>{const all=[seconds].fla
 export const loadText=(l:{readonly ohms:number;readonly henries:number},digits=3)=>`${ohms(l.ohms)} 串聯 ${quantity(l.henries,'H',digits)}${l.henries<0?'（偏電容）':''}`;
 /** The same with what else was found in a load, when the whole reflection was used. */
 export const partsText=(ohm:number,l:LoadParts)=>`${ohms(ohm)} 串聯 ${quantity(l.henries,'H',3)}、並聯 ${quantity(l.farads,'F',3)}${l.line?`，前面有 ${ohms(l.line.ohms)} 的線 ${quantity(l.line.seconds,'s',2)}`:''}`;
+/** Either of them, or what files say, for the loads of LRM and LRRM. */
+export const loadWords=(l:LoadValue,digits=3)=>l.given?'照檔案的值':l.line?l.line.parts.map((p,k)=>`埠 ${k+1} 是 ${partsText(l.ohms,p)}`).join('；'):loadText(l,digits);
 export const partCells=(p:SeriesPart|undefined):string[]=>p?[p.farads===undefined?'—':quantity(p.farads,'F'),quantity(p.henries,'H'),ohms(p.ohms)]:['—','—','—'];
 /** Files have four or five digits, so nothing smaller is told apart. */
 /** What the spare equation of a known thru says (`spareSummary`), in words. */
 export const spareText=(q:{readonly worst:number;readonly seconds?:number}):string=>`直通多出一條式子可以檢查：最多差 ${percent(q.worst)}${q.seconds===undefined?'，直通和短路、開路的定義對不起來':Math.abs(q.seconds)<5e-16?'':`，像是直通的定義${q.seconds>0?'長':'短'}了 ${Number((Math.abs(q.seconds)*1e12).toPrecision(2))} ps，或短路、開路${q.seconds>0?'短':'長'}了這麼多`}`;
 export const percent=(v:number)=>v<1e-4?'小於 0.01 %':`${Number((v*100).toPrecision(2))} %`,giga=(hz:number)=>`${Number((hz/1e9).toPrecision(3))} GHz`;
+/** How far the boards of the two ports are apart after LRRM, as differences of their reflections. */
+export const apartText=(q:NonNullable<Outcome['apart']>)=>`左右兩埠的板子最多差：${([['short','短路'],['open','開路'],['load','匹配']] as const).map(([k,name])=>`${name} ${q[k].most<5e-5?'小於 0.0001':Number(q[k].most.toPrecision(2))}${q[k].most<5e-5?'':`（${giga(q[k].hz)}）`}`).join('、')}；0 是完全一樣`;
 export const atMost=(v:number)=>v<1e-4?'差不到 0.01 %':'最多差 '+percent(v);
 /** What the lines say about a method, in the words used everywhere. */
 export function againstText(c:Compared,benchmark:string,top:number):string|undefined{const e=largest(c.deviation,top);return e===undefined?undefined:`和 ${benchmark} 比，到 ${giga(top)} ${atMost(e)}`}

@@ -1,7 +1,8 @@
 import {typedNumber} from '../../../packages/model/typed-number';
 import {rank,type Candidate,type Slot} from '../../../packages/calibration/file-match';
 import {errorRange,magnitudeBand,repeatability,type ErrorRange,type Tolerance} from '../../../packages/calibration/error-range';
-import {bands,commonGrid,outcomeNetwork,referredTo,type Job,type Outcome,type Row} from '../../../packages/calibration/workflow';
+import {repeatsOf} from '../../../packages/calibration/repeats';
+import {bands,commonGrid,jobPicks,outcomeNetwork,referredTo,type Job,type Outcome,type Row} from '../../../packages/calibration/workflow';
 import {stageSourceReplacement} from '../../../packages/app/replace-source';
 import {zipFiles} from '../../../packages/chart/export';
 import type {Curve} from '../../../packages/chart/multi';
@@ -33,7 +34,7 @@ export class ResultView {
  private readonly list=el('div','b-result-list');private devices:readonly Device[]=[];/** Device on screen; −1 shows all of them together. */private at=0;private shown=new Set<string>();private files:readonly Candidate[]=[]; private against='';/** Files made from the results, by the file of the device. */private added:Record<string,string>={};
  private range?:ErrorRange;private ranging=0;/** Counts the requests: only the last one is finished. */private ranged=0;/** The button that shows how far the work on it is. */private busy?:HTMLElement;
  /** How well a reading repeats, and how well the standards are known: empty counts as exact. Coaxial connections of one public set stay within a circle made with −40 dB in 84 to 100 % of the cases, and with −50 dB in 59 to 93 %. */
- private repeat='-40';private known={length:'',reflection:'',ohms:''};/** Files that the repeatability was found from, and how much wider the range is as they are few. */private repeats?:{readonly ids:readonly string[];readonly wider:number};
+ private repeat='-40';private known={length:'',reflection:'',ohms:''};/** Files that the repeatability was found from. The range is wider as they are few. */private repeats?:{readonly ids:readonly string[]};
  constructor(private readonly host:BenchHost,private readonly back:()=>void,private readonly toChart:()=>void,/** Opens a calculation with the result, when the program has them. */private readonly analyse:((tool:string,ids:readonly string[])=>void)|undefined,/** Look at what the pads add. */private readonly pads:()=>void){this.figure=new FigureView(host);this.list.setAttribute('role','group');this.list.setAttribute('aria-label','待測件');this.root.append(this.list,this.head,this.params,this.figure.root,this.foot)}
  set(devices:readonly Device[]){
   const ports=(d:readonly Device[])=>d.find(q=>q.outcome)?.outcome!.ports,n=ports(devices)??0;if(n!==ports(this.devices)||!this.shown.size)this.shown=new Set(n===1?['0,0']:n===2?['1,0','0,0']:['1,0','2,0','3,0','0,0']);
@@ -144,7 +145,7 @@ export class ResultView {
  }
  /** The band in dB. Downwards it is wider, and without end once the error is as large as the value. */
  private width(i:number,j:number){
-  const radius=this.range!.radius(this.reach),part=this.outcome!.rows.map((r,q)=>{const e=radius[q]?.[i][j],size='s' in r?Math.max(Math.hypot(r.s[i][j].re,r.s[i][j].im),1e-9):NaN;return e===undefined?[NaN,NaN]:magnitudeBand(size,e).map(v=>20*Math.log10(v/size))});
+  const radius=this.range!.radius(this.reach,this.repeats?.ids.length),part=this.outcome!.rows.map((r,q)=>{const e=radius[q]?.[i][j],size='s' in r?Math.max(Math.hypot(r.s[i][j].re,r.s[i][j].im),1e-9):NaN;return e===undefined?[NaN,NaN]:magnitudeBand(size,e).map(v=>20*Math.log10(v/size))});
   return {err:part.map(b=>b[1]),errLow:part.map(b=>-b[0])};
  }
  /** A little more out than in, or only at a few points, is what a wrong standard looks like; an amplifier gives far more over a band. */
@@ -152,11 +153,13 @@ export class ResultView {
   let top=0,at=0,over=0,all=0;for(const r of this.outcome!.rows)if('s' in r&&!r.suspect){const m=Math.max(...r.s.flat().map(c=>Math.hypot(c.re,c.im)));all++;if(m>1.0116)over++;if(m>top){top=m;at=r.hz}}
   const more=20*Math.log10(top);return more>.1&&(more<3||over<.1*all)?[`${(at/1e9).toPrecision(4)} GHz 高出 0 dB 有 ${more.toFixed(1)} dB；待測件若沒有放大，請檢查標準件`]:[];
  }
- private get reach(){return Math.min(.1,10**(number(this.repeat)/20)*(this.repeats?.wider??1))}
+ private get reach(){return Math.min(.1,10**(number(this.repeat)/20))}
+ /** Places whose reading is the mean of several files: their own scatter counts, not the stated repeatability. */
+ private get several(){return this.info?[...new Set(jobPicks(this.info.job).map(p=>p.network))].filter(repeatsOf).length:0}
  /** The usual and the largest radius of the error, over the parameters on screen or over all of them. */
  private spread(all=false):string{
-  const d=(this.range?.radius(this.reach)??[]).flatMap(m=>m?m.flatMap((r,i)=>r.filter((_,j)=>all||this.shown.has(i+','+j))):[]).sort((a,b)=>a-b);
-  return d.length?`95% 誤差：一般 ±${d[d.length>>1].toPrecision(2)}，最大 ±${d[d.length-1].toPrecision(2)}`+(all?`（複數值；每次量測重複到 ${this.repeat} dB${this.repeats?`，由 ${this.repeats.ids.length} 個檔案算出，檔案少所以放寬 ${this.repeats.wider.toPrecision(3)} 倍`:""}，${this.stated()}）`:''):'';
+  const d=(this.range?.radius(this.reach,this.repeats?.ids.length)??[]).flatMap(m=>m?m.flatMap((r,i)=>r.filter((_,j)=>all||this.shown.has(i+','+j))):[]).sort((a,b)=>a-b);
+  return d.length?`95% 誤差：一般 ±${d[d.length>>1].toPrecision(2)}，最大 ±${d[d.length-1].toPrecision(2)}`+(all?`（複數值；每次量測重複到 ${this.repeat} dB${this.repeats?`，由 ${this.repeats.ids.length} 個檔案算出，檔案少所以放寬`:""}${this.several?'；重複量測過的件用它自己的散佈':''}，${this.stated()}）`:''):'';
  }
  private errors():HTMLElement[]{
   if(!this.range){this.busy=act(this.ranging?`計算中 ${Math.round(this.ranging*100)}%`:'顯示誤差範圍',()=>void this.measure(),'b-link b-accent');return [this.busy]}
@@ -170,12 +173,12 @@ export class ResultView {
  }
  /** The spare equation of a known thru against what the stated tolerances allow: without them nothing can be said. */
  private agreement():string{
-  const o=this.outcome!,{length,reflection}=this.known;if(!o.spare||!this.range||!length&&!reflection)return '';const room=this.range.spare(this.reach),part=Math.max(...o.spare.flatMap((v,k)=>v.map((q,i)=>q&&room[i]?Math.hypot(q.re-1,q.im)/room[i]![k]:0)));
+  const o=this.outcome!,{length,reflection}=this.known;if(!o.spare||!this.range||!length&&!reflection)return '';const room=this.range.spare(this.reach,this.repeats?.ids.length),part=Math.max(...o.spare.flatMap((v,k)=>v.map((q,i)=>q&&room[i]?Math.hypot(q.re-1,q.im)/room[i]![k]:0)));
   return part>1.5?`直通檢查：差是公差允許的 ${part.toPrecision(2)} 倍，可能有檔案放錯或定義不對`:`直通檢查：差是公差允許的 ${part.toPrecision(2)} 倍，沒有發現問題`;
  }
  private fromFiles(ids:readonly string[],again:()=>void){
   const nets=ids.flatMap(id=>this.files.find(f=>f.id===id)?.net??[]);if(nets.length<2){if(this.repeats){delete this.repeats;keepPopover(again)}return}
-  try{const q=repeatability(nets);this.repeat=String(Number((20*Math.log10(Math.min(.1,Math.max(1e-6,q.rms)))).toFixed(1)));this.repeats={ids,wider:q.wider};keepPopover(again)}catch(e){this.host.report('算不出重複性：'+(e as Error).message)}
+  try{const q=repeatability(nets);this.repeat=String(Number((20*Math.log10(Math.min(.1,Math.max(1e-6,q.rms)))).toFixed(1)));this.repeats={ids};keepPopover(again)}catch(e){this.host.report('算不出重複性：'+(e as Error).message)}
  }
  /** What the range takes for granted, or what it allows for. */
  private stated():string{

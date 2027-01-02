@@ -1,8 +1,8 @@
 import {index,type NetworkView} from '../model/network';
 import type {Pick} from './workflow';
-import {LINE_LOADS} from '../model/calibration-setup';
+import {LINE_LOADS,MATCH_LINE,MATCH_VALUES} from '../model/calibration-setup';
 export type Method='solt'|'lrm'|'lrrm'|'trl'|'mtrl'|'sol'|'deembed'|'split';
-export type SlotKind='short'|'open'|'load'|'reflect'|'thru'|'line'|'dut'|'switch'|'isolation'|'left'|'right'|/** Boards that tell what the pads add. */'padOpen'|'padShort';
+export type SlotKind='short'|'open'|'load'|'reflect'|'thru'|'line'|'dut'|'switch'|'isolation'|'left'|'right'|/** What a standard is, from elsewhere. */'value'|/** Boards that tell what the pads add. */'padOpen'|'padShort';
 /** One place on the calibration page that takes one file. `ports` are analyser ports, from 0. */
 export interface Slot{readonly key:string;readonly kind:SlotKind;readonly ports:readonly number[];readonly optional?:boolean}
 export interface Candidate{readonly id:string;readonly name:string;readonly net:NetworkView|undefined}
@@ -32,7 +32,7 @@ export function slotsOf(method:Method,ports:2|4,lines=1,unknownThru=false,knownL
   // Each port stands by itself, and the second one can stay empty.
   case 'sol':return [...(['short','open','load'] as const).flatMap(kind=>[{key:kind+0,kind,ports:[0]},{key:kind+1,kind,ports:[1],optional:true}]),{key:'dut',kind:'dut',ports:[0]},{key:'dut1',kind:'dut',ports:[1],optional:true}];
   case 'solt':return [...one('short'),...one('open'),...one('load'),...two('thru','thru'),dut,...(unknownThru?one('switch',true):ports===2?[{key:'isolation',kind:'isolation' as const,ports:[0,1],optional:true}]:[])];
-  case 'lrm':case 'lrrm':return [...one('short'),...(method==='lrrm'?one('open'):[]),...one('load'),...two('thru','thru'),dut,...one('switch',true)];
+  case 'lrm':case 'lrrm':return [...one('short'),...(method==='lrrm'?one('open'):[]),...one('load'),...two('thru','thru'),{key:MATCH_LINE,kind:'line',ports:[0,1],optional:true},dut,...one('switch',true),...MATCH_VALUES.map((key,p):Slot=>({key,kind:'value',ports:[p],optional:true}))];
   case 'deembed':return [{key:'left',kind:'left',ports:each},{key:'right',kind:'right',ports:each},dut];
   case 'split':return [{key:'thru12',kind:'thru',ports:each},dut];
   default:return [...two('thru','thru'),...Array.from({length:lines},(_,k)=>two('line',`line${k+1}:`)).flat(),...one('reflect'),...(ports===2&&!knownLine?LINE_LOADS.map((key,p):Slot=>({key,kind:'load',ports:[p],optional:true})):[]),dut,...one('switch',true)];
@@ -83,11 +83,11 @@ export function autofill(slots:readonly Slot[],files:readonly Candidate[],chosen
  const out={...chosen},used=new Set<string>(),mark=(s:Slot,id:string)=>{const p=filePorts(s,files.find(f=>f.id===id)?.net);if('ports' in p)used.add(id+':'+p.ports.join())};
  for(const s of slots)if(out[s.key])mark(s,out[s.key]);
  const free=(s:Slot,id:string)=>{const p=filePorts(s,files.find(f=>f.id===id)?.net);return 'ports' in p&&!used.has(id+':'+p.ports.join())};
- const length=(f:Candidate)=>nameHints(f.name).lengthM??Infinity;
+ const length=(f:Candidate)=>nameHints(f.name).lengthM??Infinity,/** One line for the loads alone: the longer it is, the lower it starts to tell something. */ last=(f:Candidate)=>nameHints(f.name).lengthM??0;
  for(const s of slots){
   if(out[s.key]||s.kind==='dut')continue;
   const fit=files.filter(f=>free(s,f.id)&&score(s,nameHints(f.name))>=10);
-  if(s.kind==='line'||s.kind==='thru')fit.sort((a,b)=>score(s,nameHints(b.name))-score(s,nameHints(a.name))||length(a)-length(b));else fit.sort((a,b)=>score(s,nameHints(b.name))-score(s,nameHints(a.name)));
+  if(s.kind==='line'||s.kind==='thru')fit.sort((a,b)=>score(s,nameHints(b.name))-score(s,nameHints(a.name))||(s.key===MATCH_LINE?last(b)-last(a):length(a)-length(b)));else fit.sort((a,b)=>score(s,nameHints(b.name))-score(s,nameHints(a.name)));
   if(fit[0]){out[s.key]=fit[0].id;mark(s,fit[0].id)}
  }
  const dut=slots.find(s=>s.kind==='dut');

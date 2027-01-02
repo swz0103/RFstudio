@@ -1,5 +1,5 @@
 import {leastSquares,spreadEvenly} from '../analysis/fit';
-import {div,type Complex} from '../rf-core/complex';
+import {add,div,mul,type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
 /* The result of TRL is relative to the impedance of its lines, and the lines alone do not tell what that is. Their
  * propagation constant does, together with their capacitance per length, which losses leave as it is:
@@ -20,6 +20,12 @@ import type {ComplexMatrix} from '../rf-core/matrix';
 export const MOST_OHMS=1000;
 /** What a load looks like beside its resistance. */
 export interface LoadParts{readonly henries:number;readonly farads:number;/** Of the short line in front of it. */readonly line?:{readonly ohms:number;readonly seconds:number}|undefined}
+/** Admittance of such a load, relative to a reference of `z0` ohms. */
+export function partsAdmittance({henries,farads,line}:LoadParts,ohms:number,hz:number,z0:number):Complex{
+ const w=2*Math.PI*hz,end=add(div({re:z0,im:0},{re:ohms,im:w*henries}),{re:0,im:w*farads*z0});if(!line)return end;
+ const own=z0/line.ohms,c=Math.cos(w*line.seconds),s=Math.sin(w*line.seconds),j=(v:Complex,by:number):Complex=>({re:-v.im*by,im:v.re*by});
+ return mul({re:own,im:0},div(add({re:end.re*c,im:end.im*c},{re:0,im:own*s}),add({re:own*c,im:0},j(end,s))));
+}
 export interface LineValue{/** Capacitance for the unit in which the lengths are given. */readonly farads:number;
  /** Real part of the impedance over the frequencies used, by the same weights, */readonly ohms:number;/** and with the capacitance that either port gives by itself. */readonly ports:readonly [number,number];
  readonly from:number;readonly to:number;readonly points:number;/** Resistance of the loads at 0 Hz. */readonly load:{readonly ohms:number;readonly assumed:boolean};
@@ -27,9 +33,9 @@ export interface LineValue{/** Capacitance for the unit in which the lengths are
 export interface LineReading{readonly hz:number;readonly weight:number;readonly gamma:Complex;/** Both loads, relative to the impedance of the lines. */readonly s:ComplexMatrix}
 export const lineImpedance=(gamma:Complex,hz:number,farads:number):Complex=>div(gamma,{re:0,im:2*Math.PI*hz*farads});
 /** Ends of the search, in units of the resistance and the highest frequency: ωL/R, ωCR, ln of the impedance of the short line over R, ωt. */
-const ENDS=[[-3,12],[0,8],[-1.5,1.5],[0,Math.PI]] as const,inside=(q:number,k:number)=>ENDS[k][0]+(ENDS[k][1]-ENDS[k][0])*(Math.sin(q)+1)/2,at=(v:number,k:number)=>Math.asin(2*(v-ENDS[k][0])/(ENDS[k][1]-ENDS[k][0])-1);
+const ENDS=[[-3,12],[0,8],[-1.5,1.5],[0,Math.PI]] as const,inside=(q:number,k:number)=>ENDS[k][0]+(ENDS[k][1]-ENDS[k][0])*(Math.sin(q)+1)/2,at=(v:number,k:number)=>Math.asin(2*(v-ENDS[k][0])/(ENDS[k][1]-ENDS[k][0])-1),/** The same just inside the ends, where the sine still moves. */bounded=(v:number,k:number)=>at(Math.max(ENDS[k][0]+1e-6,Math.min(ENDS[k][1]-1e-6,v)),k);
 /** Starts of the search for every number that is not known, how many of them are followed, and the points that it uses until the best is known. */
-const STARTS=40,FOLLOWED=6,ROUGH=60;
+const STARTS=40,FOLLOWED=6,ROUGH=60,/** Steps when the search goes on from an answer: ten already give the same 95 % range to three digits as two hundred (docs/DERIVATIONS.md). */AGAIN=20;
 interface Found{readonly p:readonly number[];readonly sse:number;readonly size:2|4}
 /** Reflections of the loads less those of the model, one port after the other. p: ln of the capacitance over `first`, then the parts of every port. */
 function differences(points:readonly LineReading[],ports:readonly number[],ohms:number,top:number,first:number,size:2|4){
@@ -51,7 +57,8 @@ function differences(points:readonly LineReading[],ports:readonly number[],ohms:
    ports.forEach((_,j)=>{if(!k||Math.floor((k-1)/size)===j){port(a,j,u,2*n*j);port(b,j,w,2*n*j)}});return u.map((q,i)=>(q-w[i])/(b[k]-a[k]));
   })};
 }
-export function lineFromLoad(read:readonly LineReading[],load:LineValue['load']):LineValue{
+/** `near`: what came out of almost the same readings, with the kind of load that it found. The search then goes on from there and nowhere else. */
+export function lineFromLoad(read:readonly LineReading[],load:LineValue['load'],near?:LineValue):LineValue{
  const points=read.filter(p=>p.weight>0&&[p.gamma,p.s[0][0],p.s[1][1]].every(v=>Number.isFinite(v.re)&&Number.isFinite(v.im)));
  if(points.length<3)throw Error('線和匹配共同的頻率點不夠');
  const from=points[0].hz,to=points[points.length-1].hz,top=2*Math.PI*to,total=points.reduce((s,p)=>s+p.weight,0),few=points.length>ROUGH?Array.from({length:ROUGH},(_,i)=>points[Math.round(i*(points.length-1)/(ROUGH-1))]):points;
@@ -61,12 +68,14 @@ export function lineFromLoad(read:readonly LineReading[],load:LineValue['load'])
   const starts=[...more,...Array.from({length:STARTS*(1+2*size)},(_,n)=>[0,...Array.from({length:2*size},(_,k)=>Math.asin(2*spreadEvenly(n+1,k)-1))])],some=make(few,all,size),every=make(points,all,size),rough=leastSquares(some.at,starts,{slopes:some.slopes,rough:40,most:40,follow:FOLLOWED}),q=rough&&leastSquares(every.at,[rough.p],{slopes:every.slopes,rough:0,most:200});return q&&{...q,size};
  };
  // The short line of no length is where the longer model begins, so that it is never the worse one.
- const plain=search(2,[]),longer=plain&&search(4,[[plain.p[0],...all.flatMap(k=>[plain.p[1+2*k],plain.p[2+2*k],at(0,2),at(.01,3)])]]),count=4*points.length,bic=(q:Found)=>count*Math.log(Math.max(q.sse/count,1e-24))+(1+2*q.size)*Math.log(count),best=longer&&bic(longer)<bic(plain)?longer:plain;
+ const resumed=(v:LineValue):Found|undefined=>{const size=v.parts.some(p=>p.line)?4:2,every=make(points,all,size),start=[Math.log(v.farads/first),...v.parts.flatMap(({henries,farads,line})=>[henries*top/load.ohms,farads*top*load.ohms,...(size===4?[Math.log((line?.ohms??load.ohms)/load.ohms),(line?.seconds??0)*top]:[])].map(bounded))],q=leastSquares(every.at,[start],{slopes:every.slopes,rough:0,most:AGAIN});return q&&{...q,size}};
+ const again=near&&resumed(near),plain=again?undefined:search(2,[]),longer=plain&&search(4,[[plain.p[0],...all.flatMap(k=>[plain.p[1+2*k],plain.p[2+2*k],at(0,2),at(.01,3)])]]),count=4*points.length,bic=(q:Found)=>count*Math.log(Math.max(q.sse/count,1e-24))+(1+2*q.size)*Math.log(count),best=again??(longer&&bic(longer)<bic(plain)?longer:plain);
  if(!best)throw Error('由匹配算不出線的電容');
  const farads=first*Math.exp(best.p[0]),mean=points.reduce((s,p)=>s+p.weight*lineImpedance(p.gamma,p.hz,1).re,0)/total,ohms=mean/farads;
  if(!(ohms<=MOST_OHMS))throw Error(`由匹配算出來的線阻抗超過 ${MOST_OHMS} Ω，匹配可能放錯檔案`);
  if(!(ohms>=load.ohms**2/MOST_OHMS))throw Error(`由匹配算出來的線阻抗只有 ${ohms.toPrecision(2)} Ω，匹配可能放錯檔案`);
- const own=(k:number)=>[best.p[0],...best.p.slice(1+k*best.size,1+(k+1)*best.size)],alone=all.map(k=>{const one=make(points,[k],best.size),q=leastSquares(one.at,[own(k)],{slopes:one.slopes,rough:0,most:200});return mean/(first*Math.exp((q?.p??best.p)[0]))});
+ const own=(k:number)=>[best.p[0],...best.p.slice(1+k*best.size,1+(k+1)*best.size)],alone=()=>all.map(k=>{const one=make(points,[k],best.size),q=leastSquares(one.at,[own(k)],{slopes:one.slopes,rough:0,most:200});return mean/(first*Math.exp((q?.p??best.p)[0]))});
  const parts=all.map((k):LoadParts=>{const q=own(k).slice(1).map(inside);return {henries:q[0]*load.ohms/top,farads:q[1]/(top*load.ohms),...(best.size===4?{line:{ohms:load.ohms*Math.exp(q[2]),seconds:q[3]/top}}:{})}});
- return {farads,ohms,ports:[alone[0],alone[1]],from,to,points:points.length,load,parts:[parts[0],parts[1]],misfit:Math.sqrt(best.sse/total/2)};
+ // Each port by itself costs two more searches, which repeated runs never ask for.
+ let ports:readonly [number,number]|undefined;return {farads,ohms,get ports(){if(!ports){const [a,b]=alone();ports=[a,b]}return ports},from,to,points:points.length,load,parts:[parts[0],parts[1]],misfit:Math.sqrt(best.sse/total/2)};
 }

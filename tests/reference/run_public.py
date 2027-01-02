@@ -29,6 +29,7 @@ SCRIPTS = (  # The long ones first, so that no single one is left running at the
     'reference/reference_ieee370.py',
     'reference/reference_unknown_thru.py',
     'reference/reference_lrm.py',
+    'reference/reference_reconnections.py',
     'reference/reference_solt_range.py',
     'reference/reference_load_value.py',
     'reference/reference_pads.py',

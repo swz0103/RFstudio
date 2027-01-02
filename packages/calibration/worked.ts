@@ -8,14 +8,14 @@ import {splitFixture} from './fixture-split';
 import {estimatePermittivity,velocityOf} from './line-delay';
 import {unterminateMultiport} from './multiport';
 import {solveOnePort} from './one-port';
-import {exchange,loadAdmittance,reflectMatch,type LoadValue} from './reflect-match';
+import {exchange,reflectMatch,type LoadValue} from './reflect-match';
 import {branches,pointOf} from './series-part';
 import {prepareMultilineTrl} from './trl-multiline';
 import {shownLengths} from './line-lengths';
 import {expectation,nearestPropagation} from '../rf-core/propagation';
 import {followSign} from './phase-sign';
 import {reciprocalTerms} from './unknown-thru';
-import {commonGrid,delayOfThru,jobPicks,prepared,reflectsOf,type Definition,type Job,type Pick,type Reflect} from './workflow';
+import {admittanceOf,commonGrid,delayOfThru,jobPicks,prepared,reflectsOf,type Definition,type Job,type Pick,type Reflect} from './workflow';
 /* Every method at one frequency, written out step by step the way the page 「原理」 explains it, so that each value in
  * the text has a name. The solvers themselves hold the same things in forms that lose fewer digits; the tests hold both
  * against each other. Waves: [b1, a1] = T [a2, b2], so that parts one after the other multiply. */
@@ -58,25 +58,27 @@ function defined(kind:Reflect,d:Definition,f:number,z0:number,read:(p:Pick)=>Com
 // ---- LRM and LRRM ----
 /** A pair of equal boards: read on the left port, on the right port, and the right one as the left port would read it. */
 export interface PairReading{readonly left:Complex;readonly right:Complex;readonly moved:Complex}
-export interface WorkedReflects{readonly hz:number;readonly load:LoadValue;readonly short:PairReading;readonly match:PairReading;/** Besides the short: the load in LRM, the open in LRRM. */readonly other:PairReading;
+export interface WorkedReflects{readonly hz:number;readonly load:LoadValue;readonly short:PairReading;readonly match:PairReading;/** Loads that differ: what port 2 reads of its own load, carried over. `match` holds what it would read of the load of port 1. */readonly own?:Complex|undefined;/** Admittance of both loads. */readonly loads:readonly [Complex,Complex];/** Besides the short: the load in LRM, the open in LRRM. */readonly other:PairReading;
  readonly alpha:Complex;readonly beta:Complex;readonly gamma:Complex;/** LRRM has one pair more than it needs: length of what the three equations, each of length one, leave over. */readonly misfit?:number|undefined;/** Readings an ideal open and an ideal short would give. */readonly open:Complex;readonly closed:Complex;
  readonly loadReading:Complex;/** q of the load, mean of both ports. */readonly scale:Complex;readonly loadAdmittance:Complex;/** The boards themselves, relative to the reference: known only now. */readonly shortAdmittance:Complex;readonly otherAdmittance:Complex;
  readonly box:Box;readonly raw:ComplexMatrix;readonly corrected:ComplexMatrix}
 /** What port 1 reads for a board on port 2: its reading, seen through the thru. */
 export const movedLeft=(thru:ComplexMatrix,reading:Complex):Complex=>add(thru[0][0],div(mul(thru[0][1],thru[1][0]),sub(reading,thru[1][1])));
-export function workedReflects(job:Extract<Job,{method:'lrm'|'lrrm'}>,f:number):WorkedReflects{
- const {hz,k,z0,read,clean}=readings(job,f),third=job.method==='lrrm'?job.measured.open:undefined;if(job.method==='lrrm'&&!third)throw Error('LRRM 還要兩埠的開路');
- const thru=clean(job.thru),{load,turned}=reflectsOf(job),pair=(p:readonly [Pick,Pick]):PairReading=>{const left=read(p[0])[0][0],right=read(p[1])[0][0];return {left,right,moved:movedLeft(thru,right)}};
- const short=pair(job.measured.short),match=pair(job.measured.load),other=third?pair(third):match,y=job.admittance?.(hz[k])??loadAdmittance(load,hz[k],z0);
+export function workedReflects(given:Extract<Job,{method:'lrm'|'lrrm'}>,f:number):WorkedReflects{
+ const job=prepared(given) as typeof given,{hz,k,read,clean}=readings(job,f),third=job.method==='lrrm'?job.measured.open:undefined;if(job.method==='lrrm'&&!third)throw Error('LRRM 還要兩埠的開路');
+ const thru=clean(job.thru),{load,admittances,turned}=reflectsOf(job),pair=(p:readonly [Pick,Pick]):PairReading=>{const left=read(p[0])[0][0],right=read(p[1])[0][0];return {left,right,moved:movedLeft(thru,right)}};
+ const short=pair(job.measured.short),both=pair(job.measured.load),third_=third&&pair(third),ys=job.value?[admittanceOf(read(job.value[0])[0][0]),admittanceOf(read(job.value[1])[0][0])] as const:admittances(hz[k]),[y]=ys;
+ // From here on the load of port 2 stands for one like that of port 1, which changes nothing when they are the same.
+ const solved=reflectMatch(thru,{short:[short.left,short.right],load:[both.left,both.right],...(third_?{open:[third_.left,third_.right] as const}:{})},ys,turned(hz[k])),match:PairReading={...both,moved:solved.carried},other=third_??match;
  // Two pairs tell the relation in closed form, three of them by least squares.
  const s=add(short.left,short.moved),p=mul(short.left,short.moved),t=add(other.left,other.moved),q=mul(other.left,other.moved),[alpha,beta,gamma]=third?exchange([short,other,match].map(b=>[b.left,[b.moved,one]] as const)):[sub(s,t),sub(q,p),sub(mul(p,t),mul(q,s))],w=root(sub(mul(beta,beta),mul(alpha,gamma)));
  const left=(b:PairReading)=>{const row=[mul(b.left,b.moved),add(b.left,b.moved),one],n=Math.hypot(...row.map(magnitude));return magnitude([alpha,beta,gamma].reduce((t,c,i)=>add(t,mul(c,row[i])),zero))/n},misfit=third?Math.hypot(...[short,other,match].map(left)):undefined;
  let open=div(sub(w,beta),alpha),closed=div(sub(neg(beta),w),alpha);const ratio=(m:Complex)=>div(sub(m,open),sub(m,closed)),middle=()=>scale(sub(ratio(match.left),ratio(match.moved)),.5),admittance=(m:Complex)=>div(mul(y,ratio(m)),middle());
  // Which of the two is the short follows from all frequencies of the boards together.
- const known=reflectMatch(thru,{short:[short.left,short.right],load:[match.left,match.right],...(third?{open:[other.left,other.right] as const}:{})},y,turned(hz[k])).short[0],seen=reflectionOf(admittance(short.left));if(seen.re*known.re+seen.im*known.im<0)[open,closed]=[closed,open];
+ const known=solved.short[0],seen=reflectionOf(admittance(short.left));if(seen.re*known.re+seen.im*known.im<0)[open,closed]=[closed,open];
  // The left matrix reads the two points and the load where they were found.
  const scaleAt=middle(),reading=div(sub(open,mul(scaleAt,closed)),sub(one,scaleAt)),g=reflectionOf(y),x=sub(one,g),up=add(one,g),c=div(sub(add(mul(open,up),mul(closed,x)),scale(reading,2)),add(sub(scale(mul(reading,g),2),mul(open,up)),mul(closed,x))),a=scale(sub(mul(open,add(one,c)),mul(closed,sub(one,c))),.5),b=scale(add(mul(open,add(one,c)),mul(closed,sub(one,c))),.5),A=[[a,b],[c,one]];
- const raw=clean(job.dut);return {hz:hz[k],load,short,match,other,alpha,beta,gamma,misfit,open,closed,loadReading:match.left,scale:scaleAt,loadAdmittance:y,shortAdmittance:admittance(short.left),otherAdmittance:admittance(other.left),box:boxOf(A),raw,corrected:between(inverse(A),raw,times(inverse(toWaves(thru)),A))};
+ const raw=clean(job.dut);return {hz:hz[k],load,loads:[ys[0],ys[1]],...(magnitude(sub(ys[0],ys[1]))>1e-12?{own:both.moved}:{}),short,match,other,alpha,beta,gamma,misfit,open,closed,loadReading:match.left,scale:scaleAt,loadAdmittance:y,shortAdmittance:admittance(short.left),otherAdmittance:admittance(other.left),box:boxOf(A),raw,corrected:between(inverse(A),raw,times(inverse(toWaves(thru)),A))};
 }
 
 // ---- SOL and SOLT ----

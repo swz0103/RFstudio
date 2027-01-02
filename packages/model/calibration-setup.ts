@@ -40,6 +40,20 @@ export const usesInstrument=(s:CalibrationSetup|undefined):boolean=>!!s&&INSTRUM
 export const LINE_LOADS=['line-load0','line-load1'] as const;
 /** That came with project format 12. An older program would take the lines for 50 ohms and give another result. */
 export const usesLineLoad=(s:CalibrationSetup|undefined):boolean=>!!s&&(s.family==='trl'||s.family==='mtrl')&&s.ports===2&&!s.lineOhms.trim()&&LINE_LOADS.every(k=>s.chosen[2][k]);
+/** LRM and LRRM: place of one line longer than the thru, which tells what the load of either port is, */
+export const MATCH_LINE='match-line';
+/** and places of files that say it, one for each port. */
+export const MATCH_VALUES=['match-value0','match-value1'] as const;
+/** Places of further readings of the piece in a place, which are averaged with the first: `short0-2`, `short0-3` and so on. */
+export const againKey=(key:string,n:number):string=>`${key}-${n}`;
+/** Most readings of one piece. */
+export const MOST_AGAIN=20;
+/** In the order they were given. */
+export const againOf=(chosen:Readonly<Record<string,string>>,key:string):string[]=>Array.from({length:MOST_AGAIN-1},(_,i)=>chosen[againKey(key,i+2)]).filter((id):id is string=>!!id);
+/** Came with project format 13: an older program would take the first reading alone. */
+export const usesAgain=(s:CalibrationSetup|undefined):boolean=>!!s&&([2,4] as const).some(w=>Object.entries(s.chosen[w]).some(([k,id])=>id&&/-\d+$/.test(k)));
+/** Both came with project format 13: an older program would take one load for both ports. */
+export const usesLoadOfEachPort=(s:CalibrationSetup|undefined):boolean=>!!s&&(s.family==='lrm'||s.family==='lrrm')&&[MATCH_LINE,...MATCH_VALUES].some(k=>s.chosen[2][k]);
 /** Methods whose scale is the resistance of a match. That it can be typed in came with project format 13; an older program
  * would work the match out by itself. */
 export const usesLoadOhms=(s:CalibrationSetup|undefined):boolean=>!!s&&s.loadOhms!==undefined;
@@ -52,7 +66,7 @@ export const linesFromFiles=(s:Pick<CalibrationSetup,'family'|'plane'|'lengths'|
 export const usesReflectMatch=(s:CalibrationSetup|undefined):boolean=>!!s&&(s.family==='lrm'||s.family==='lrrm'||s.padInductance!==undefined||[PAD_OPEN,PAD_SHORT].some(k=>k in s.chosen[2]));
 /** Text fields are kept as typed, but not without end. */
 export const CAL_TEXT=80;
-const MOST_VALUES=2000,MOST_ENTRIES=100,KEY=/^[A-Za-z][A-Za-z0-9:-]{0,31}$/;
+const MOST_VALUES=2000,MOST_ENTRIES=400,KEY=/^[A-Za-z][A-Za-z0-9:-]{0,31}$/;
 /** Reads a stored setup. Anything unexpected is an error: a changed setting must never pass unnoticed. */
 export function parseCalibration(raw:unknown,ids:ReadonlySet<string>):CalibrationSetup{
  const bad=():never=>{throw Error('校正設定格式錯誤')},object=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:bad();

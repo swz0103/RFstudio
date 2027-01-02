@@ -2,7 +2,7 @@
 const { test } = require('node:test'), assert = require('node:assert/strict'), katex = require('katex');
 const at = p => require('../../build/' + p), { CHAPTERS, GROUPS, chapterOf, formulas, literature, textsOf } = at('apps/web/theory/index'), { pieces } = at('apps/web/theory/types'), { PAPERS } = at('apps/web/theory/papers'), { FIGURES, plane } = at('apps/web/theory/figures'), V = at('apps/web/theory/values');
 const { runCalibration, outcomeNetwork } = at('packages/calibration/workflow'), { AdapterCheck } = at('packages/calibration/adapter'), { compareMethods } = at('packages/calibration/compare'), { padsFromBridge } = at('packages/calibration/series-part'), { parseSource } = at('packages/parsers/dispatch'), { terminateSwitchTerms } = at('packages/calibration/switch-terms');
-const { c, times, series, shunt, line, rlc, y, boards, grid, all, net } = require('../support/boards.cjs'), { analyzer, adapter, forgot, stateFile } = require('../support/state-file.cjs');
+const { c, add, sub, mul, div, times, series, shunt, line, rlc, y, boards, grid, all, net } = require('../support/boards.cjs'), { analyzer, adapter, forgot, stateFile } = require('../support/state-file.cjs');
 const inside = b => 'why' in b ? [b, ...b.body.flatMap(inside)] : [b], blocks = ch => ch.sections.flatMap(s => s.body.flatMap(inside)), sides = ch => ch.sections.flatMap(s => s.side ?? []).filter(s => s !== 'files');
 const deep = t => pieces(t).flatMap(q => 'strong' in q ? q.strong : [q]);
 
@@ -36,10 +36,12 @@ const ideal = { short: { kind: 'ideal' }, open: { kind: 'ideal' }, load: { kind:
 const ended = p => all(net(hz, 2, (_, k) => terminateSwitchTerms([0, 1].map(i => [0, 1].map(j => c(p.network.data[8 * k + 4 * i + 2 * j], p.network.data[8 * k + 4 * i + 2 * j + 1]))), { forward: c(.03, .02), reverse: c(-.04, .01) })));
 const thru = b.through(), dut = b.through(part), one = m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v[0]]));
 const same = line(46, 90, .01), e = boards(hz, same, same), fine = grid(1e7, 4e10, 2000), wide = boards(fine, line(49, 150, .01), line(51, 150, .01));
+// Loads that are not alike, and one more line to tell them apart.
+const apart = [measured.load[0], b.behind(w => c(1 / 51.3, w * 6e-14))[1]], more = { line: b.through(cut(15)) };
 const jobs = {
   sol: [{ method: 'sol', dut: b.behind(load)[0], measured: one(measured), definitions: ideal }],
   solt: [{ method: 'solt', dut, measured, thru: [thru], definitions: ideal }, { method: 'solt', dut: ended(dut), measured, thru: [ended(b.through(line(50, 80)))], definitions: { ...ideal, thru: { kind: 'unknown' } }, switches: [all(net(hz, 1, () => [[c(-.04, .01)]])), all(net(hz, 1, () => [[c(.03, .02)]]))] }],
-  lrm: [{ method: 'lrm', dut, thru, measured: { short: measured.short, load: measured.load }, loadOhms: 51.3 }], lrrm: [{ method: 'lrrm', dut, thru, measured, loadOhms: 51.3 }],
+  lrm: [{}, more].map(q => ({ method: 'lrm', dut, thru, measured: { short: measured.short, load: q.line ? apart : measured.load }, loadOhms: 51.3, ...q })), lrrm: [{}, more].map(q => ({ method: 'lrrm', dut, thru, measured: { ...measured, load: q.line ? apart : measured.load }, loadOhms: 51.3, ...q })),
   trl: [{ method: 'trl', dut, lines: lines([0, 15]), reflect: [b.behind(open)], reflectKind: 'open', plane: 'thru-midpoint', load: measured.load, loadOhms: 51.3 }], mtrl: [{ method: 'mtrl', dut, lines: lines([0, 15, 37]), reflect: [b.behind(short)], reflectKind: 'short', plane: 'thru-midpoint', load: measured.load }],
   deembed: [{ method: 'split', dut: e.through(part), thru: e.through(), symmetryTolerance: .05 }, { method: 'split', dut: wide.through(part), thru: wide.through(), symmetryTolerance: .05, inTime: true }]
 };
@@ -52,6 +54,11 @@ test('beside every method: each value that a chapter names is there, for the clo
   for (const [id, list] of Object.entries(jobs)) fills(id, list.map(j => { const s = V.methodValues(id, j, 1.13e9); assert.ok(Math.abs(s.hz - 1.13e9) < 6e7); assert.ok(s.band[0] < s.band[1]); return s; }));
   const seen = Object.values(jobs).flat().filter(j => j.method !== 'split').map(j => V.methodValues('model', j, 1.13e9)); fills('model', seen); assert.throws(() => V.methodValues('model', jobs.deembed[0], 1e9), /沒有這三個誤差/);
   const r = V.methodValues('lrrm', jobs.lrrm[0], 1e9); assert.equal(r.text.shortIs, '60 pH'); assert.equal(r.text.openIs, '40 fF'); assert.equal(r.text.ohms, '51.3 Ω'); assert.equal(r.text.henries, '30 pH'); assert.equal(r.text.band, '100 MHz–7 GHz'); const bare0 = V.methodValues('lrm', { ...jobs.lrm[0], loadOhms: undefined }, 1e9).text; assert.equal(bare0.ohms, '50.0 Ω（沒有填）'); assert.ok(r.plane.load && !V.methodValues('lrm', jobs.lrm[0], 1e9).plane.load);
+  for (const m of ['lrm', 'lrrm']) {
+    const own = V.methodValues(m, jobs[m][1], 1e9).text, known = [0, 1].map(p => all(net(hz, 1, w => { const v = p ? c(50 / 51.3, w * 3e-12) : mul(load(w), c(50)); return [[div(sub(c(1), v), add(c(1), v))]]; }))), told = V.methodValues(m, { ...jobs[m][0], value: known }, 1e9); sound(told);
+    assert.match(own.load1, /^51\.3 Ω 串聯 /); assert.notEqual(own.load1, own.load2); assert.ok(!('henries' in own) && !('zlc' in r.text)); assert.notEqual(own.zlc, m === 'lrm' ? own.zo : own.zl);
+    for (const k of ['ohms', 'henries', 'load', 'lineBand']) assert.ok(!(k in told.text), k); assert.equal(told.text.done21, V.methodValues(m, { ...jobs[m][0], value: known }, 1e9).text.done21); assert.match(told.text.load1, /∠/);
+  }
   const t = V.methodValues('trl', jobs.trl[0], 1e9).text; assert.equal(t.product, '1.000 ∠ 0.00°'); assert.equal(t.longer, '15 mm'); assert.equal(Number(t.eps), 3.74); assert.ok(Math.abs(parseFloat(t.zc) - 50) < .11, 'the line of the synthetic set is 50 ohm: ' + t.zc); assert.equal(t.zl, '51.3 Ω'); const { load: _, ...bare } = jobs.trl[0]; assert.ok(!('zc' in V.methodValues('trl', bare, 1e9).text), 'nothing is said about an impedance that is not known'); const { delaysOf, timedLines } = at('packages/calibration/workflow'); for (const m of ['trl', 'mtrl']) { const j = jobs[m][0], found = timedLines(delaysOf(j.lines.map(l => l.picks[0]))), own = V.methodValues(m, { ...j, lines: j.lines.map((l, k) => ({ ...l, lengthM: found.lengths[k] })), permittivity: 1, timed: true }, 1e9), typed = V.methodValues(m, j, 1e9); assert.match(own.text.longer, /^\d+\.\d ps$/); assert.match(own.text.alpha, /^整段 .* dB$/); assert.match(own.text.beta, /^整段 .*°$/); assert.ok(!('eps' in own.text), 'no metre, no permittivity'); assert.equal(own.text.done21, typed.text.done21); } assert.match(V.methodValues('trl', { ...jobs.trl[0], lines: lines([0, 15]).map(l => ({ ...l, lengthM: l.lengthM * 2 })) }, 1e9).text.eps, /檢查線長/);
 });
 test('beside the device, its pads, the adapter and the comparison', async () => {

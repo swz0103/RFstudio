@@ -37,6 +37,14 @@ test('switch terms for the state file of the analyzer ask for format 13; only on
     if (version === 13) await assert.rejects(unpackWorkspace({ ...json, version: 12 }), /切換項需要專案格式 V13/);
   }
 });
+test('a load of its own for each port asks for format 13; places that were left empty, and other methods, do not', async () => {
+  const s = await file('a.csv', 'x,y\n1,2\n'), pack = async cal => JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, cal)));
+  for (const family of ['lrm', 'lrrm']) for (const [places, version] of [[{ 'match-line': s.id }, 13], [{ 'match-value0': s.id, 'match-value1': '' }, 13], [{ 'match-value1': s.id }, 13], [{ 'match-line': '', 'match-value0': '', 'match-value1': '' }, 10]]) {
+    const cal = { ...full(s.id), family, chosen: { 2: places, 4: {} } }, json = await pack(cal); assert.equal(json.version, version, JSON.stringify(places)); assert.deepEqual((await unpackWorkspace(json)).calibration, cal);
+    if (version === 13) { assert.deepEqual((await unpackProject(await packBinary([s], [], null, undefined, undefined, undefined, cal))).calibration, cal); await assert.rejects(unpackWorkspace({ ...json, version: 12 }), /兩埠各自的匹配值需要專案格式 V13/); }
+  }
+  assert.ok((await pack({ ...full(s.id), family: 'solt', chosen: { 2: { 'match-line': s.id }, 4: {} } })).version < 13);
+});
 test('lines whose impedance comes from a load ask for format 12; a typed value, another method or no load do not', async () => {
   const s = await file('a.csv', 'x,y\n1,2\n'), loads = { dut: s.id, 'line-load0': s.id, 'line-load1': s.id }, base = { ...full(s.id), lineOhms: '', chosen: { 2: loads, 4: {} } }, pack = async cal => JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, cal)));
   for (const family of ['trl', 'mtrl']) { const cal = { ...base, family }, json = await pack(cal); assert.equal(json.version, 12); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); assert.deepEqual((await unpackProject(await packBinary([s], [], null, undefined, undefined, undefined, cal))).calibration, cal); await assert.rejects(unpackWorkspace({ ...json, version: 11 }), /V12/); }

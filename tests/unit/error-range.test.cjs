@@ -37,6 +37,21 @@ test('the 95 % circle of LRM and LRRM holds what fresh noise does', async () => 
   }
   // What is not known of the load moves the impedances by the same part.
   const j = { method: 'lrm', ...given }, o = await runCalibration(j), plain = (await errorRange(j, o, 1e-6)).radius(1e-6), wide = (await errorRange(j, o, 1e-6, { ohms: .01 })).radius(1e-6); assert.ok(wide[3][0][0] > 20 * plain[3][0][0]);
+  // So does a tolerance when files say what the loads are. Both values move together, so a device equal to the load moves by half of it over the root of 3.
+  const same = y(rlc(50, 0)), f = { ...j, dut: all(net(few, 2, (w, k) => { const r = behind(same); return [0, 1].map(i => [0, 1].map(z => i === z ? c(r[i].network.data[2 * k], r[i].network.data[2 * k + 1]) : c(0))); })), measured: { ...given.measured, load: behind(same) }, value: [one(few, () => c(0)), one(few, () => c(0))] };
+  const q = (await errorRange(f, await runCalibration(f), 1e-6, { ohms: .01 })).radius(1e-6); for (const r of q) near(r[0][0], 1.96 * .01 / 2 / Math.sqrt(3), .25, 'the load itself');
+});
+test('the 95 % circle holds what fresh noise does when one more line tells the loads', async () => {
+  const few = grid(5e8, 2e10, 24), left = w => times(line(50, 120, .03)(w), shunt(c(0, w * 4e-14)), series(c(.4, w * 5e-11)), line(44, 15, .01)(w)), right = w => times(line(47, 18, .012)(w), series(c(.2, w * 3e-11)), line(50, 110, .02)(w)), b = boards(few, left, right), part = w => times(shunt(c(0, w * 3e-14)), series(c(4, w * 1e-10)), shunt(c(0, w * 2e-14)));
+  const load = (r, l, q) => w => { const v = y(rlc(r, l))(w); return c(v.re, v.im + w * q); }, l1 = b.behind(load(50, 6e-11, 1e-14)), l2 = b.behind(load(50, 2e-11, 3e-14)), rep = 3e-3;
+  const j = { method: 'lrrm', dut: b.through(part), thru: b.through(), line: b.through(line(53, 20)), measured: { short: b.behind(y(rlc(0, 2e-11))), load: [l1[0], l2[1]], open: b.behind(w => c(0, w * 1e-14)) }, loadOhms: 50 };
+  let seed = 4711; const even = () => (seed = seed * 16807 % 2147483647) / 2147483647, two = () => { const r = Math.sqrt(-2 * Math.log(even())), t = 2 * Math.PI * even(); return [r * Math.cos(t), r * Math.sin(t)]; };
+  const noisy = p => { const n = p.network, d = Float64Array.from(n.data), k = n.ports; for (let i = 0; i < d.length / 2; i++) { const own = Math.floor(i % (k * k) / k) === i % (k * k) % k, s = rep * (own ? 1 : Math.hypot(d[2 * i], d[2 * i + 1])) / Math.SQRT2, [a, z] = two(); d[2 * i] += s * a; d[2 * i + 1] += s * z; } return { ...p, network: { ...n, data: d } }; };
+  const o = await runCalibration(j); assert.ok(o.load.line, o.load.lost); const range = await errorRange(j, o, rep), radius = range.radius(rep); let inside = 0, count = 0, lost = 0;
+  for (let k = 0; k < 40; k++) { const r = await runCalibration({ ...j, dut: noisy(j.dut), thru: noisy(j.thru), line: noisy(j.line), measured: Object.fromEntries(Object.entries(j.measured).map(([n, v]) => [n, v.map(noisy)])) }); if (!r.load.line) lost++; r.rows.forEach((row, i) => row.s?.forEach((q, x) => q.forEach((v, z) => { const w = o.rows[i].s[x][z]; count++; if (Math.hypot(v.re - w.re, v.im - w.im) <= radius[i][x][z]) inside++; }))); }
+  assert.equal(lost, 0); assert.ok(inside / count > .9 && inside / count < .985, String(inside / count));
+  // Held against the range that leaves the line out of the noise, the circle would be too small.
+  const quiet = (await errorRange({ ...j, line: undefined }, await runCalibration({ ...j, line: undefined }), rep)).radius(rep); assert.ok(radius.some((r, i) => r[0][0] > 1.2 * quiet[i][0][0]));
 });
 test('the spare equation of a known thru is one, and tells how long the thru was given wrongly', async () => {
   const at = (delay, known, n = 2) => { const way = (f, t) => turn(-2 * Math.PI * f * t), pairs = Array.from({ length: n }, () => one(hz, f => c(0))), m = v => pairs.map(() => one(hz, () => v)), s = t => f => [[c(0), way(f, t)], [way(f, t), c(0)]];

@@ -1,6 +1,6 @@
 # 文獻登記表
 
-每一類演算法都要逐篇看過至少 100 篇相關的論文或專利，才決定要不要改。這裡是登記表，一行一篇。35 類完成，共 6559 筆（同一篇可能和兩類有關）。
+每一類演算法都要逐篇看過至少 100 篇相關的論文或專利，才決定要不要改。這裡是登記表，一行一篇。35 類完成，共 6560 筆（同一篇可能和兩類有關）。
 
 | 演算法（和 `tests/fixtures/algorithm-evidence-inventory.json` 同名） | 相關文獻 | 讀過全文 | 讀過摘要 | 只有標題 | 採用或已在用 | 比過，沒有比較好 |
 |---|---|---|---|---|---|---|
@@ -10,7 +10,7 @@
 | [stability-gain](stability-gain.jsonl) | 189 | 10 | 168 | 11 | 21 | 9 |
 | [phase-delay](phase-delay.jsonl) | 170 | 11 | 151 | 8 | 13 | 12 |
 | [line-rlgc](line-rlgc.jsonl) | 240 | 12 | 213 | 15 | 14 | 4 |
-| [sol](sol.jsonl) | 178 | 11 | 165 | 2 | 16 | 17 |
+| [sol](sol.jsonl) | 178 | 11 | 165 | 2 | 15 | 18 |
 | [solt](solt.jsonl) | 188 | 19 | 168 | 1 | 10 | 8 |
 | [solr](solr.jsonl) | 145 | 16 | 126 | 3 | 9 | 2 |
 | [switch](switch.jsonl) | 144 | 12 | 130 | 2 | 10 | 4 |
@@ -25,7 +25,7 @@
 | [chart-and-curve](chart-and-curve.jsonl) | 206 | 11 | 176 | 19 | 11 | 9 |
 | [time-domain](time-domain.jsonl) | 195 | 10 | 168 | 17 | 11 | 22 |
 | [fixture-split](fixture-split.jsonl) | 238 | 10 | 222 | 6 | 11 | 9 |
-| [error-range](error-range.jsonl) | 203 | 10 | 188 | 5 | 15 | 7 |
+| [error-range](error-range.jsonl) | 204 | 10 | 189 | 5 | 16 | 7 |
 | [l-match](l-match.jsonl) | 173 | 10 | 161 | 2 | 16 | 0 |
 | [worksheet-spectrum](worksheet-spectrum.jsonl) | 183 | 12 | 145 | 26 | 22 | 44 |
 | [calibration-workflow](calibration-workflow.jsonl) | 260 | 10 | 250 | 0 | 19 | 6 |

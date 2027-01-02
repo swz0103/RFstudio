@@ -30,14 +30,14 @@ const standards = [...two('short', y(rlc(0, 7e-11))), ...two('open', w => c(0, w
   const table = () => p.locator('.b-cal-compare .b-methods tbody tr').evaluateAll(rows => rows.map(r => Array.from(r.children, c => c.textContent)));
 
   await start([...standards, dut]);
-  for (const [name, boards] of [['LRM', ['待測件電路板', '短路電路板', '匹配電路板', '直通電路板']], ['LRRM', ['待測件電路板', '短路電路板', '開路電路板', '匹配電路板', '直通電路板']]]) {
+  for (const [name, boards] of [['LRM', ['待測件電路板', '短路電路板', '匹配電路板', '直通電路板', '傳輸線電路板']], ['LRRM', ['待測件電路板', '短路電路板', '開路電路板', '匹配電路板', '直通電路板', '傳輸線電路板']]]) {
     await button(name).click(); assert.deepEqual(await p.locator('.b-boards [role=img]').evaluateAll(l => l.map(e => e.getAttribute('aria-label'))), boards); assert.equal(await heading(), name === 'LRM' ? '6 個檔案都對上了' : '8 個檔案都對上了'); await button('計算過程').click(); assert.equal(await p.locator('.b-cal-process .w-step').count(), 4); await button('量測檔案').click();
     const reflect = name === 'LRM' ? '短路' : '開路', dc = p.getByLabel('匹配的直流電阻', { exact: true }), side = () => p.locator('.b-cal-options').innerText(); await button('標準件與選項').click();
     // The resistance has to be told: until then it is that of the files, and everything says so.
     if (name === 'LRM') { assert.equal(await dc.getAttribute('placeholder'), '和檔案相同'); assert.match(await side(), /匹配的電感\s*19\.6 pH/); await button('開始校正').click(); await solved(); assert.match(await p.locator('.b-result-foot').innerText(), /匹配 50\.0 Ω 串聯 19\.6 pH；直流電阻沒有填，當作和檔案相同/); assert.match((await take(() => button('輸出 S2P').click())).toString('utf8'), /^! 匹配：50\.0 Ω 串聯 19\.61? pH；直流電阻沒有填，當作和參考阻抗相同，/m); await button('改設定').click(); await dc.fill('-3'); await p.keyboard.press('Enter'); assert.match(await side(), /要在 0 到 1000 Ω 之間/); await dc.fill('51'); await p.keyboard.press('Enter'); }
     assert.equal(await dc.inputValue(), '51', 'the same load in both methods'); assert.match(await side(), /匹配的電感\s*20 pH/); assert.match(await side(), new RegExp(`由${reflect}、匹配和直通的檔案，在 .*7.* GHz 算出，不用填。算的時候當作${reflect}沒有損耗`)); await button('標準件與選項').click();
     await button('開始校正').click(); await solved(); assert.equal(await heading(), '校正完成，185 點都正常'); assert.match(await p.locator('.b-result-foot').innerText(), /匹配 51\.0 Ω 串聯 20 pH/);
-    const text = await take(() => button('輸出 S2P').click()), far = worst(network(text), device(hz, part)); assert.ok(far < 2e-3, `${name} ${far}`); assert.match(text.toString('utf8'), new RegExp(`^! 匹配：51\\.0 Ω 串聯 20 pH；直流電阻是填的，電感由${reflect}在 .* 算出，當作它沒有損耗$`, 'm')); assert.match(text.toString('utf8'), new RegExp(`^! ${name === 'LRM' ? '短路' : '短路、開路'}：不需要已知值，只假設兩埠相同$`, 'm')); await button('改設定').click();
+    const text = await take(() => button('輸出 S2P').click()), far = worst(network(text), device(hz, part)); assert.ok(far < 2e-3, `${name} ${far}`); assert.match(text.toString('utf8'), new RegExp(`^! 匹配：51\\.0 Ω 串聯 20 pH；直流電阻是填的，電感由${reflect}在 .* 算出，當作它沒有損耗、兩埠的匹配相同$`, 'm')); assert.match(text.toString('utf8'), new RegExp(`^! ${name === 'LRM' ? '短路' : '短路、開路'}：不需要已知值，只假設兩埠相同$`, 'm')); await button('改設定').click();
   }
   await button('4 埠').click(); assert.equal(await button('SOLT').getAttribute('aria-pressed'), 'true', 'both are for two ports'); assert.equal(await button('方法比較').getAttribute('aria-disabled'), 'true'); await button('LRM').click(); assert.equal(await button('2 埠').getAttribute('aria-pressed'), 'true');
   pass('LRM and LRRM: only the resistance of the load is typed in, its inductance and where it comes from are shown, and the device comes out');
@@ -76,7 +76,7 @@ const standards = [...two('short', y(rlc(0, 7e-11))), ...two('open', w => c(0, w
   pass('the impedance of the lines comes from the load, so do their lengths, a typed value goes first, and older projects keep their result');
 
   // Without the resistance of the load every method takes something for granted, and the page says what.
-  await button('改設定').click(); await button('LRM').click(); await button('方法比較').click(); await compared(); assert.match(await p.locator('.b-cal-compare .b-result-head').innerText(), /基準要先相信「線的阻抗是 50 Ω」。放進兩埠的匹配，就能從檔案算出來/); assert.match((await table())[0][7], /匹配的直流電阻是 50\.0 Ω（沒有填），短路沒有損耗/);
+  await button('改設定').click(); await button('LRM').click(); await button('方法比較').click(); await compared(); assert.match(await p.locator('.b-cal-compare .b-result-head').innerText(), /基準要先相信「線的阻抗是 50 Ω」。放進兩埠的匹配，就能從檔案算出來/); assert.match((await table())[0][7], /匹配的直流電阻是 50\.0 Ω（沒有填），兩埠的其餘部分由一條傳輸線算出/);
   await button('改設定').click(); if (!await options().count()) await button('標準件與選項').click(); await p.getByLabel('匹配的直流電阻', { exact: true }).fill('51'); await p.keyboard.press('Enter'); await button('方法比較').click(); if (await button('重新比較').count()) await button('重新比較').click(); await compared(); await button('用這個方法：LRM').click(); await solved();
 
   await button('扣焊墊', p.locator('.b-cal-result .b-result-head')).click(); const view = p.locator('.b-cal-pads'), cells = k => view.locator('.b-methods').nth(k).locator('tbody tr').evaluateAll(r => r.map(e => Array.from(e.children, c => c.textContent))); await view.locator('.b-methods').first().waitFor();

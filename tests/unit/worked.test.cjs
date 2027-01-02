@@ -4,7 +4,7 @@ const W = at('calibration/worked'), { runCalibration } = at('calibration/workflo
 const { analyzer, adapter, forgot, stateFile } = require('../support/state-file.cjs');
 const hz = grid(1e8, 7e9, 70), jw = (w, v) => c(0, w * v), far = (a, b) => Math.hypot(a.re - b.re, a.im - b.im), worst = (a, b) => Math.max(...a.flat().map((z, i) => far(z, b.flat()[i]))), row = (o, f) => o.rows.find(r => r.hz === f).s;
 const left = w => times(line(50, 400, .03)(w), shunt(jw(w, 3e-13)), series(c(.4, w * 5e-10)), line(44, 35, .01)(w)), right = w => times(line(47, 28, .012)(w), series(c(.2, w * 3e-10)), shunt(c(2e-4, w * 2e-13)), line(50, 310, .02)(w));
-const short = y(rlc(.05, 6e-11)), open = w => c(1e-6, w * 4e-14), load = w => c(1 / 51.3, w * 7e-14), part = w => times(shunt(jw(w, 1.4e-13)), series(rlc(.14, 4.5e-10, 5.4e-12)(w)), shunt(jw(w, 1.2e-13))), known = f => c(50 / 51.3, 2 * Math.PI * f * 7e-14 * 50);
+const short = y(rlc(.05, 6e-11)), open = w => c(1e-6, w * 4e-14), load = w => c(1 / 51.3, w * 7e-14), part = w => times(shunt(jw(w, 1.4e-13)), series(rlc(.14, 4.5e-10, 5.4e-12)(w)), shunt(jw(w, 1.2e-13))), knownFiles = [0, 1].map(() => all(net(hz, 1, w => { const v = c(50 / 51.3, w * 7e-14 * 50), d = (1 + v.re) ** 2 + v.im ** 2; return [[c((1 - v.re ** 2 - v.im ** 2) / d, -2 * v.im / d)]]; })));
 const b = boards(hz, left, right), ideal = { short: { kind: 'ideal' }, open: { kind: 'ideal' }, load: { kind: 'ideal' }, thru: { kind: 'ideal' } };
 /** Files of a set-up whose two directions end differently. */
 const f = c(.03, .02), r = c(-.04, .01), one1 = z => all(net(hz, 1, () => [[z]])), ended = p => all(net(hz, 2, (_, k) => terminateSwitchTerms([0, 1].map(i => [0, 1].map(j => c(p.network.data[8 * k + 4 * i + 2 * j], p.network.data[8 * k + 4 * i + 2 * j + 1]))), { forward: f, reverse: r })));
@@ -29,7 +29,7 @@ test('a thru of exactly half a wave has no half that could be told', () => {
 });
 test('LRM and LRRM: every step leads to the result of the solver, at the bottom and at the top of the band', async () => {
   for (const method of ['lrm', 'lrrm']) for (const switches of [undefined, [one1(r), one1(f)]]) {
-    const own = p => switches ? ended(p) : p, job = { method, dut: own(b.through(part)), thru: own(b.through()), measured: { short: b.behind(short), open: b.behind(open), load: b.behind(load) }, admittance: known, ...(switches ? { switches } : {}) }, o = await runCalibration(job);
+    const own = p => switches ? ended(p) : p, job = { method, dut: own(b.through(part)), thru: own(b.through()), measured: { short: b.behind(short), open: b.behind(open), load: b.behind(load) }, value: knownFiles, ...(switches ? { switches } : {}) }, o = await runCalibration(job);
     for (const q of [1e8, 1.1e9, 3.1e9, 6.9e9]) {
       const w = W.workedReflects(job, q), at = hz[hz.reduce((m, v, i) => Math.abs(v - q) < Math.abs(hz[m] - q) ? i : m, 0)], omega = 2 * Math.PI * at; assert.equal(w.hz, at);
       assert.ok(worst(w.corrected, row(o, at)) < 1e-9, method + ' ' + q); assert.ok(worst(w.corrected, [0, 1].map(i => [0, 1].map(j => { const n = device([at], part).data, k = 4 * i + 2 * j; return c(n[k], n[k + 1]); }))) < 1e-8);

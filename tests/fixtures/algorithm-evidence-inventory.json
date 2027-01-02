@@ -269,15 +269,18 @@
         "Davidson/Jones/Strid DOI 10.1109/ARFTG.1990.323996 (the load as a known resistance with an inductance that the calibration finds)",
         "Hayden US 7,908,107 B2 eqs. 30-37 and Pulido Gaytan CICESE 2012 eq. 128 (the inductance from a reflect without losses)",
         "Williams/Marks DOI 10.1109/22.348112 p. 467 (one weighted line through the origin for all frequencies)",
-        "JCGM 100:2008 5.1.2 (the weights, as inverse variances)"
+        "JCGM 100:2008 5.1.2 (the weights, as inverse variances)",
+        "Scholz et al. DOI 10.1109/ARFTG.2004.1387860 and Pulido-Gaytan et al. DOI 10.1109/TMTT.2015.2417860 (loads that differ; only the abstracts were read)",
+        "own derivation, docs/DERIVATIONS.md section 4 (how loads that differ enter the equations)"
       ],
       "evidence": [
         "tests/unit/reflect-match.test.cjs",
+        "tests/reference/two_loads.py",
         "tests/reference/reference_lrm.py",
         "tests/reference/reference_load_value.py"
       ],
-      "status": "partial: LRM agrees with scikit-rf on raw 40 GHz coaxial measurements, LRM and LRRM with a solution of their own in NumPy (chain matrices, singular vectors) there and on a circuit board up to 50 GHz; held-out mismatch, offset short and open against the definitions of their manufacturer",
-      "gap": "No traceable two-port device. Losses of the short (LRM) or of the open (LRRM) are taken for an inductance of the load. One inductance stands for all frequencies, which a soldered resistor does not keep up: on the circuit board LRM and LRRM leave multiline TRL by up to 0.8 at 50 GHz."
+      "status": "partial: LRM agrees with scikit-rf on raw 40 GHz coaxial measurements, LRM and LRRM with a solution of their own in NumPy (chain matrices, singular vectors) there and on a circuit board up to 50 GHz; held-out mismatch, offset short and open against the definitions of their manufacturer; loads that differ agree with an eigenvalue solution for the eight error terms; with one more line the loads agree with a separate least squares and the device with multiline TRL from the other lines within 0.10 (LRRM) and 0.18 (LRM) up to 50 GHz",
+      "gap": "No traceable two-port device. Losses of the short (LRM) or of the open (LRRM) are taken for an inductance of the load. Without one more line one inductance stands for all frequencies, which a soldered resistor does not keep up: on the circuit board LRM and LRRM then leave multiline TRL by up to 0.8 at 50 GHz. A line that is too short makes LRRM worse. With loads that are more than twice apart the steps of LRRM do not always settle."
     },
     {
       "family": "line-impedance",
@@ -436,23 +439,30 @@
     {
       "family": "error-range",
       "paths": [
-        "packages/calibration/error-range.ts"
+        "packages/calibration/error-range.ts",
+        "packages/calibration/repeats.ts"
       ],
       "basis": [
         "JCGM 100:2008 eq. 10 and 4.3.7: independent inputs, limits without further knowledge",
         "JCGM 101:2008 clause 7: Monte Carlo for LRM and LRRM, whose load comes from the whole sweep",
         "JCGM 102:2011, 6.5.2.3: 95 % circle of a complex value",
+        "JCGM 100:2008, 4.2 (mean and variance of repeated readings), G.2b and G.4.1 (effective degrees of freedom, Student's factor)",
+        "G. J. Szekely and N. K. Bakirov, Probab. Theory Relat. Fields 126(2), 2003, 10.1007/s00440-003-0262-6: scatter along one line is the widest case at 95 %",
+        "J. R. Juroshek, IEEE Trans. Microw. Theory Techn. 35(4), 1987, 10.1109/TMTT.1987.1133672: a contact changes an open and a short unlike each other",
         "V. Teppati and A. Ferrero, IEEE Trans. Instrum. Meas. 63(4), 2014, 10.1109/TIM.2013.2287796: a contact changes a transmission in proportion to its size",
         "R. B. Marks, 50th ARFTG, 1997, 10.1109/ARFTG.1997.327265: constraint between the twelve terms (docs/DERIVATIONS.md, 1.4)",
         "J. A. Jargon, C. Cho, D. F. Williams, P. D. Hale, 85th ARFTG, 2015, 10.1109/ARFTG.2015.7162913: tolerances of the offsets of coaxial kits"
       ],
       "evidence": [
         "tests/unit/error-range.test.cjs",
+        "tests/unit/repeats.test.cjs",
         "tests/unit/fixture-split.test.cjs",
+        "tests/e2e/bench-cal-repeats.cjs",
+        "tests/reference/reference_reconnections.py",
         "tests/reference/reference_solt_range.py"
       ],
       "status": "closed forms, coverage by fresh random readings and by known pieces of a public 40 GHz coaxial set, spare equation against scikit-rf",
-      "gap": "Drift, cable movement and receiver noise are not included. Tolerances are entered by the user. Of public raw data, only one connection per standard: coverage over new connections is simulated. Not a statement of calibration uncertainty."
+      "gap": "Drift, cable movement and receiver noise are not included. Tolerances are entered by the user. Coverage over new connections rests on one public set of 59 readings of a one-port kit up to 20 GHz; for two ports it is simulated. Not a statement of calibration uncertainty."
     },
     {
       "family": "l-match",

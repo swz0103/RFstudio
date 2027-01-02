@@ -5,7 +5,7 @@ import {benchPalette} from '../../../packages/model/origin-style';
 import {act,el,entry,refill} from '../dom';
 import type {BenchHost} from '../host';
 import {dbFloor,FigureView} from './figure-view';
-import {atMost,giga,loadText,ohms,partCells,percent} from './amounts';
+import {atMost,giga,loadWords,ohms,partCells,percent} from './amounts';
 import {compareSteps} from './formulas';
 import {magnitudeCurve} from './result';
 /** A method the files allow, with what it takes for granted and the way to use it on the page. */
@@ -40,7 +40,7 @@ export class CompareView{
    ...(fewer?[el('p','b-note',`檔案的頻率點不一樣，只用共同的 ${Math.min(...counts)} 點`)]:[]),...(this.outdated?[el('p','b-note b-bad','檔案或設定改過了，這是改之前的比較','　',act('重新比較',()=>this.again(),'b-link b-accent'))]:[])),el('div','b-actions',back,...(choice?[act(`用 ${name} 看結果`,()=>choice.use(),'b-primary')]:[])));
   this.draw(d);this.fill(d,top);
   const load=d.rows.find(r=>r.outcome?.load)?.outcome!.load,fact=(name:string,value:string)=>el('div','b-opt',el('span','',name),el('span','',value)),limit=entry('比到幾 GHz',this.upTo,v=>{this.upTo=v;this.render()},true);limit.placeholder=giga(d.top).replace(' GHz','');
-  refill(this.form,...(choice?[el('label','b-opt',el('span','','比到'),el('span','b-unit',limit,el('span','','GHz')))]:[]),...(load||typeof own==='object'?[el('h2','','從檔案算出來的值')]:[]),...(load?[fact('匹配的值',loadText(load)),el('p','b-note',`直流電阻${load.assumed?'沒有填，當作和檔案相同':'是填的'}${load.points?`；電感在 ${giga(load.from)} 到 ${giga(load.to)} 算出`:''}`)]:[]),
+  refill(this.form,...(choice?[el('label','b-opt',el('span','','比到'),el('span','b-unit',limit,el('span','','GHz')))]:[]),...(load||typeof own==='object'?[el('h2','','從檔案算出來的值')]:[]),...(load?[fact('匹配的值',loadWords(load)),el('p','b-note',`${load.given?'':`直流電阻${load.assumed?'沒有填，當作和檔案相同':'是填的'}`}${load.points?`；${load.line?'其餘由傳輸線':'電感'}在 ${giga(load.from)} 到 ${giga(load.to)} 算出`:''}`)]:[]),
    ...(typeof own==='object'?[fact('線的阻抗',ohms(own.ohms))]:[]),el('h2','b-form-next','最多差多少怎麼算'),compareSteps(),act('完整推導',this.theory,'b-link b-accent'));
  }
  private draw(d:Comparison){
