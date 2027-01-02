@@ -10,7 +10,7 @@ const sizes=[10000,100000],features=['complex-div','parse','trace-db','trace-pha
 // xy, 2026-12: a long line keeps the points of each half unit of the frame instead of each 1/800 of the list. Against the picture with every point,
 // pixels that differ by more than 32/255: 278 before and 28 now at 10,000 points, 92,640 and 11,795 at 100,000.
 // trl-multiline, trl-unknown, trl-repeat-dut, 2027-01: the propagation is followed from point to point, and the transmission comes from all lines. On
-// these lines without errors the calibrated devices differ by at most 9e-16 and the propagation by 4e-14; the multiline diagnostics hold the phases too.
+// these lines without errors the calibrated devices differ by at most 9e-16 and the propagation by 4e-14; the multiline diagnostics hold the phases and the weight of every line too.
 // line-single, line-two, 2027-01: the rows have other fields, for the line that all frequencies give together. The propagation differs by at most 1e-10 of itself.
 // sweep-stability, 2027-01: K, |Delta| and both mu are the same; the verdict follows from mu alone, and the safe mismatch and the largest power ratio are new.
 // deembed-network, 2027-01: both fixtures come off in one step, and a row has one more field. The values differ by at most 1.4e-15.

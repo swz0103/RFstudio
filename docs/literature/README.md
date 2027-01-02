@@ -1,6 +1,6 @@
 # 文獻登記表
 
-每一類演算法都要逐篇看過至少 100 篇相關的論文或專利，才決定要不要改。這裡是登記表，一行一篇。35 類完成，共 6563 筆（同一篇可能和兩類有關）。
+每一類演算法都要逐篇看過至少 100 篇相關的論文或專利，才決定要不要改。這裡是登記表，一行一篇。35 類完成，共 6567 筆（同一篇可能和兩類有關）。
 
 | 演算法（和 `tests/fixtures/algorithm-evidence-inventory.json` 同名） | 相關文獻 | 讀過全文 | 讀過摘要 | 只有標題 | 採用或已在用 | 比過，沒有比較好 |
 |---|---|---|---|---|---|---|
@@ -16,7 +16,7 @@
 | [switch](switch.jsonl) | 147 | 13 | 130 | 4 | 12 | 5 |
 | [kit](kit.jsonl) | 197 | 21 | 176 | 0 | 8 | 6 |
 | [trl](trl.jsonl) | 228 | 11 | 217 | 0 | 8 | 0 |
-| [multiline](multiline.jsonl) | 156 | 12 | 143 | 1 | 12 | 10 |
+| [multiline](multiline.jsonl) | 160 | 12 | 147 | 1 | 17 | 10 |
 | [reflect-match](reflect-match.jsonl) | 201 | 19 | 176 | 6 | 28 | 11 |
 | [line-impedance](line-impedance.jsonl) | 205 | 12 | 187 | 6 | 17 | 8 |
 | [method-comparison](method-comparison.jsonl) | 135 | 10 | 125 | 0 | 7 | 4 |
