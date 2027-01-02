@@ -53,6 +53,8 @@ SCRIPTS = (  # The long ones first, so that no single one is left running at the
     'reference/reference_nist_calnet.py',
     'reference/reference_measured_parts.py',
     'reference/reference_part_impedance.py',
+    'reference/reference_resonance.py',
+    'reference/reference_filter_band.py',
     'reference/reference_line_size.py',
     'reference/reference_line_extraction.py',
     'reference/reference_measured_active_analysis.py',

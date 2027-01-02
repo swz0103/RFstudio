@@ -121,8 +121,12 @@ export function leastSquares(differences:(p:readonly number[])=>Float64Array,sta
 function project(model:FitModel,points:Points,plain:readonly number[],p:readonly number[]):number[]|undefined{
  const n=points.length,zero=[...p];for(const j of plain)zero[j]=0;const rest=new Float64Array(n),ones=plain.map(j=>{const one=[...zero];one[j]=1;return one}),A=plain.map(()=>new Float64Array(n));
  for(let i=0;i<n;i++){const x=points[i].x,base=model.value(x,zero);rest[i]=points[i].y-base;for(let a=0;a<plain.length;a++)A[a][i]=model.value(x,ones[a])-base}
- const scale=A.map(size);if(!scale.every(v=>v>0&&Number.isFinite(v))||!Number.isFinite(size(rest)))return undefined;A.forEach((c,a)=>{for(let i=0;i<n;i++)c[i]/=scale[a]});
- const done=reduce(A,rest),h=done&&back(done,rest);if(!h)return undefined;const out=[...p];plain.forEach((j,a)=>{out[j]=h[a]/scale[a]});return out.every(Number.isFinite)?out:undefined;
+ const h=factors(A,rest);if(!h)return undefined;const out=[...p];plain.forEach((j,a)=>{out[j]=h[a]});return out;
+}
+/** How much of every column makes up `rest` best, by least squares; both are used up. Nothing when the columns are not independent. */
+export function factors(A:Float64Array[],rest:Float64Array):number[]|undefined{
+ const scale=A.map(size);if(!scale.every(v=>v>0&&Number.isFinite(v))||!Number.isFinite(size(rest)))return undefined;A.forEach((c,a)=>{for(let i=0;i<c.length;i++)c[i]/=scale[a]});
+ const done=reduce(A,rest),h=done&&back(done,rest)?.map((v,a)=>v/scale[a]);return h?.every(Number.isFinite)?h:undefined;
 }
 /** One undamped step, for the digits that rounding took. */
 function whole(use:Problem,q:State):number[]|undefined{const J=use.slopes(q.p),small=J&&triangle(J,q.r),h=small&&step(small,small.R.map(()=>1),0);return h?use.moved(q.p,h.h):undefined}

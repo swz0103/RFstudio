@@ -1,6 +1,6 @@
 const test = require('node:test'), assert = require('node:assert/strict'), at = p => require('../../build/packages/' + p);
 const { cascade, gainRange } = at('rf-tools/budget'), { noiseCircle, noiseFactorAt, gainCircle, availableGain, inputMismatch, possibleNoise, quietestAt, topGain } = at('rf-tools/circles'), { lineOf, permittivityAt, planes, widthFor } = at('rf-tools/line-size');
-const { judge, repeatability, worstOf } = at('rf-tools/limits'), { studentFactor } = at('rf-core/student'), { filterMetrics } = at('rf-tools/filter-metrics'), { componentModel, componentImpedance, mounting, partPassivity, valueAt } = at('rf-core/component-model'), { parseTouchstone, readNoise } = at('parsers/touchstone');
+const { judge, repeatability, worstOf } = at('rf-tools/limits'), { studentFactor } = at('rf-core/student'), { filterMetrics } = at('rf-tools/filter-metrics'), { bentAt } = at('rf-tools/curve'), { componentModel, componentImpedance, mounting, partPassivity, valueAt } = at('rf-core/component-model'), { parseTouchstone, readNoise } = at('parsers/touchstone');
 const ref = require('../fixtures/rf-tools/reference.json'), near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m ?? ''} ${a} vs ${b}`), db = x => 10 * Math.log10(x);
 const net = (rows, ports = 2, z = 50) => ({ ports, waveDef: 'power', freqHz: Float64Array.from(rows, r => r[0]), data: Float64Array.from(rows.flatMap(r => r.slice(1))), mask: new Uint8Array(rows.length * ports * ports).fill(1), z0: Array.from({ length: ports }, () => ({ re: z, im: 0 })), sourceId: 'x' });
 
@@ -144,6 +144,33 @@ test('what a calibration knows about its points survives the file', () => {
   const text = writeTouchstone(n), notes = [], back = parseTouchstone('a.s1p', text, '', notes); assert.deepEqual([...back.quality], [...n.quality]); assert.deepEqual(back.gaps, n.gaps); assert.match(notes.join(), /10 個頻率點/); assert.equal(writeTouchstone(back), text);
   assert.deepEqual(doubts(back).breaks, [9]); assert.equal(doubts(parseTouchstone('a.s1p', '# Hz S RI R 50\n1 0 0\n')), undefined); assert.ok(!('quality' in parseTouchstone('a.s1p', '! RF-Studio is a program\n# Hz S RI R 50\n1 0 0\n')));
   const odd = []; parseTouchstone('a.s1p', '! RF-Studio unreliable Hz: 5..1 x 1..1\n# Hz S RI R 50\n1 0 0\n2 0 0\n', '', odd); assert.match(odd.join('；'), /1 個頻率點.*讀不懂/);
+});
+test('ripple is read over the band that is given, to its very ends, and a band broken by ripple above 3 dB is said', () => {
+  // Chebyshev: |S21|² = 1/(1 + ε² Tn²(x)), x = (f − f0)/(half the equal-ripple band).
+  const T = (n, x) => Math.abs(x) <= 1 ? Math.cos(n * Math.acos(x)) : Math.sign(x) ** n * Math.cosh(n * Math.acosh(Math.abs(x))), f0 = 2e9, half = 2e7;
+  const cheb = (n, dB, points, widths, shift = 0) => net(Array.from({ length: points }, (_, k) => { const f = f0 + (k / (points - 1) - .5) * widths * 2 * half + shift, e2 = 10 ** (dB / 10) - 1, g = 1 / Math.sqrt(1 + e2 * T(n, (f - f0) / half) ** 2), r = Math.sqrt(1 - g * g); return [f, r, 0, g, 0, g, 0, r, 0]; }));
+  // The ends of the band fall between two samples. Over its −3 dB band a Butterworth filter has 3.01 dB from top to end: the
+  // samples inside alone lose what lies beyond the last of them, the curve through the samples finds it.
+  const butter = (points, shift) => net(Array.from({ length: points }, (_, k) => { const f = f0 + (k / (points - 1) - .5) * 8 * half + shift, g = 1 / Math.sqrt(1 + ((f - f0) / half) ** 6); return [f, 0, 0, g, 0, g, 0, 0, 0]; }));
+  const given = [f0 - half, f0 + half], coarse = butter(51, 1.3e6), m = filterMetrics(coarse, { flat: given }); assert.deepEqual([m.flatFrom, m.flatTo], given);
+  const inside = Array.from(coarse.freqHz).flatMap((f, k) => f >= given[0] && f <= given[1] ? [20 * Math.log10(coarse.data[8 * k + 2])] : []); near(m.rippleSeenDb, Math.max(...inside) - Math.min(...inside), 1e-12);
+  assert.ok(m.rippleSeenDb < 2.6, `samples alone read ${m.rippleSeenDb}`); near(m.rippleDb, 10 * Math.log10(2), .03);
+  // At the corner of a steep filter the curve through the samples reads too much, never less than the samples, and no more than the first samples outside allow.
+  const steep = cheb(5, .5, 101, 4, 1.3e6), s5 = filterMetrics(steep, { flat: given }), around = Array.from(steep.freqHz).flatMap((f, k) => f >= given[0] - 8 * half / 100 && f <= given[1] + 8 * half / 100 ? [20 * Math.log10(steep.data[8 * k + 2])] : []);
+  near(s5.rippleSeenDb, .5, .01); assert.ok(s5.rippleDb >= s5.rippleSeenDb && s5.rippleDb <= Math.max(...around) - Math.min(...around)); assert.ok(s5.returnLossDb <= s5.returnLossSeenDb);
+  const fine = filterMetrics(cheb(3, .6, 2001, 4), { flat: given }); near(fine.rippleDb, .6, 1e-3); near(fine.rippleSeenDb, .6, 1e-3); near(fine.returnLossDb, -10 * Math.log10(1 - 10 ** -.06), .01);
+  // Nothing given: the middle 80 % of the −3 dB band, as before.
+  const own = filterMetrics(cheb(3, .6, 2001, 4)); near(own.flatFrom, own.from + .1 * own.widthHz, 1); near(own.flatTo, own.to - .1 * own.widthHz, 1); assert.equal(own.outer, undefined);
+  for (const bad of [[f0 + half, f0 - half], [f0, f0], [1, f0], [f0, 1e12]]) assert.throws(() => filterMetrics(coarse, { flat: bad }), /漣波的頻率範圍/);
+  // Between the samples: exact at a sample, the straight line beside a hole or an end, never outside its two neighbours.
+  const c = [0, -1, -1.2, -6, -30, -31].map((db, k) => ({ f: k, db })); assert.equal(bentAt(c, 2), -1.2); near(bentAt(c, .5), -.5, 1e-12); near(bentAt(c, 4.5), -30.5, 1e-12); for (let f = 2.05; f < 3; f += .05) { const v = bentAt(c, f); assert.ok(v < -1.2 && v > -6 && v > -1.2 - 4.8 * (f - 2), `${f}: ${v}`); }
+  near(bentAt(c.map((p, k) => k === 3 ? { ...p, hole: true } : p), 3.5), -18, 1e-12); assert.equal(bentAt(c.map((p, k) => k === 3 ? { ...p, hole: true } : p), 2.5), undefined); assert.equal(bentAt(c, 9), undefined);
+  // Ripple of 3.5 dB: from the peak outward the search stops at the first valley.
+  const deep = cheb(5, 3.5, 2001, 4), near3 = filterMetrics(deep), far = filterMetrics(deep, { outer: true });
+  assert.ok(near3.widthHz < .5 * 2 * half, `from the peak ${near3.widthHz}`); assert.ok(near3.outer && near3.outer.holes >= 2, JSON.stringify(near3.outer)); near(near3.outer.from, far.from, 1); near(near3.outer.to, far.to, 1);
+  assert.ok(far.widthHz > .9 * 2 * half && far.widthHz < 2 * half, `outermost ${far.widthHz}`); assert.ok(far.shapeFactor > 1 && far.shapeFactor < 1.5, `${far.shapeFactor}`); assert.ok(near3.shapeFactor > 3);
+  // Asking for the outermost edges changes nothing where there is one band.
+  assert.deepEqual(filterMetrics(cheb(3, .6, 2001, 4), { outer: true }), own);
 });
 test('filter numbers equal the ladder made by scikit-rf', () => {
   const m = filterMetrics(net(ref.filter.rows)); assert.equal(m.shape, 'band'); near(m.from, ref.filter.low, 2e6); near(m.to, ref.filter.high, 2e6); near(m.rippleDb, .5, .02); near(m.lossDb, 0, .01); near(m.returnLossDb, 9.6, .3); assert.ok(m.shapeFactor > 1.5 && m.shapeFactor < 3); assert.ok(m.rejectionDb > 60); assert.ok(m.delayS > 1e-9 && m.delayS < 1e-8);

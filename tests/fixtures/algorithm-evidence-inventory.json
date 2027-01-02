@@ -636,23 +636,34 @@
       "family": "component-and-filter-readings",
       "paths": [
         "packages/rf-core/component-model.ts",
-        "packages/rf-tools/filter-metrics.ts"
+        "packages/rf-tools/filter-metrics.ts",
+        "packages/analysis/resonance.ts"
       ],
       "basis": [
         "Naishadham 2001 DOI 10.1109/15.974635 (circuit of the part up to its first resonance)",
         "Wheeler 1942 DOI 10.1109/JRPROC.1942.232015 (loss with the root of the frequency)",
         "Frickey 1994 DOI 10.1109/22.275248 (Z21 and -1/Y21)",
         "JCGM 100:2008, 5.1.2 (weights of the least squares)",
+        "Gregory, Woolliams, Hanham 2024 DOI 10.1109/ACCESS.2024.3514707, eqs. 9, 18-26, 28, table 2, and NPL report MAT 58 DOI 10.47120/NPL.MAT58 (Q of a resonance from all complex points)",
+        "Khalil et al. 2012 DOI 10.1063/1.3692073, eq. 16 (unloaded Q of a dip between mismatched lines)",
+        "Ma, Kobayashi, IEICE Trans. Electron. E86-C, 2003, eq. 12, and DOI 10.1109/MWSYM.2002.1012177 (unloaded Q of a peak from both reflections)",
+        "Hurvich, Tsai 1989 DOI 10.1093/biomet/76.2.297 and Burnham, Anderson 2004 DOI 10.1177/0049124104268644, eq. 4 (which terms, and the range over them)",
+        "IEC 60862-2:2002, 3.2.11 (ripple within a specified pass band)",
+        "US 5,119,017, filed 1990 (band edges scanned from outside inward)",
+        "Fritsch, Carlson 1980 DOI 10.1137/0717021 and Fritsch, Butland 1984 DOI 10.1137/0905021 (level between two samples at the ends of the band)",
         "Direct reading of transmission and reflection"
       ],
       "evidence": [
         "tests/unit/rf-tools.test.cjs",
         "tests/unit/measured-part.test.cjs",
         "tests/reference/reference_part_impedance.py",
-        "tests/fixtures/rf-tools/reference.json"
+        "tests/fixtures/rf-tools/reference.json",
+        "tests/unit/resonance.test.cjs",
+        "tests/reference/reference_resonance.py",
+        "tests/reference/reference_filter_band.py"
       ],
-      "status": "known component values and a scikit-rf ladder filter are recovered; impedance and passivity agree with scikit-rf on measured parts",
-      "gap": "625 measured files of one maker were compared by hand (docs/EVIDENCE.md); they may not be passed on. No measured filter with an independent data sheet."
+      "status": "known component values and a scikit-rf ladder filter are recovered; impedance and passivity agree with scikit-rf on measured parts; Q of NPL's four measured resonators equals the published values and scikit-rf with the same terms, and exact circuits give both Q; ripple and band edges of closed-form filters are compared with SciPy",
+      "gap": "625 measured files of one maker were compared by hand (docs/EVIDENCE.md); they may not be passed on. No measured filter with an independent data sheet. The range of Q holds noise and the choice of terms only: on NPL's dip the automatic choice differs from the published six-term value by 3.7 %. Two resonances that overlap are not told from one."
     },
     {
       "family": "specification-verdict",
