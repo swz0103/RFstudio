@@ -22,7 +22,7 @@ const NAME:Record<Kind,string>={open:'開路',short:'短路',load:'匹配',thru:
 /** Largest difference between model and measurement that still counts as a match: -40 dB, the repeatability that the error range of a
  * calibration begins with (docs/DERIVATIONS.md). A device that is like the standard gets just this error. */
 const LIMIT=.01;
-/** No standard is as long as this (ps), a cable is. */
+/** No standard is as long as this (ps), a cable is: where the search for the delay begins at most (`LONGEST` in kit-closest.ts, docs/DERIVATIONS.md, 6). */
 const CABLE=500;
 interface Solved{readonly key:string;readonly fit?:Fit;readonly together:Extracted['together'];readonly message:string}
 /** Largest difference of any S-parameter at one frequency. */
@@ -39,6 +39,8 @@ const sums=(list:readonly (readonly [Kind,number])[])=>{const own=[...new Set(li
 const coil=(fit:Fit)=>fit.parametersSI.loadHenries?'儀器的校正件表格沒有匹配的電感這一欄，要改用輸出的模型檔':'';
 /** A load can fit well and still be none. */
 const far=(fit:Fit)=>{const r=fit.parametersSI.loadRealOhm,z=fit.referenceZ0;return fit.kind==='load'&&(r<z/2||r>2*z)?`電阻離 ${z} Ω 很遠，不像匹配，請檢查檔案`:''};
+/** The model has no cut-off frequency, and no file says that it is waveguide. */
+const GUIDE=()=>el('p','b-note','波導的標準件不能在這裡萃取：這裡的模型沒有截止頻率。請在校正頁選「輸入參數」，照校正件手冊填延遲和截止頻率，或直接用量測檔。');
 const slotOf=(kind:Kind):Slot=>({key:kind,kind,ports:kind==='thru'?[0,1]:[0],optional:true});
 /** One port of a two-port reading serves as the one-port standard. */
 function reduce(n:NetworkView,ports:readonly number[]):Network{
@@ -128,7 +130,7 @@ export class ExtractView {
    return el('tr',f&&(!f.accepted||far(f))?'b-poor':'',el('td','',dot,NAME[kind]),el('td','',main),el('td','',f?show(f.offset.delayPs):''),end);
   }));
   const second=rows.filter(r=>this.portIn(r.kind,this.files.find(f=>f.id===picked[r.kind]))).map(r=>NAME[r.kind]),why=rows.flatMap(({kind,q})=>{const t=q?.message||(q?.fit?far(q.fit)||cable(q.fit):'');return t?[`${NAME[kind]}：${t}`]:[]}),both=rows.flatMap(({kind,q})=>q?.fit&&!cable(q.fit)&&q.together!==null?[[kind,q.together] as const]:[]),joined=[...(both.length?[sums(both)]:[]),...rows.flatMap(({kind,q})=>q?.fit&&coil(q.fit)?[`${NAME[kind]}：${coil(q.fit)}`]:[])],price=rows.flatMap(({kind,q})=>q?.fit&&!q.fit.accepted&&!cable(q.fit)&&!far(q.fit)?[`用${NAME[kind]}的這些數值，${cost(q.fit)}`]:[]);
-  refill(this.form,this.kinds(),files,...this.offer(),...(rows.length?this.range(rows.map(r=>this.files.find(f=>f.id===picked[r.kind])?.net)):[]),...(rows.length?[el('p','b-opt-head','結果'),table,...[...(second.length?[second.join('、')+'用埠 2（S22）']:[]),...why,...price,...joined].map(t=>el('p','b-note b-kit-say',t))]:[]),kitSteps(LIMIT));
+  refill(this.form,this.kinds(),files,...this.offer(),...(rows.length?this.range(rows.map(r=>this.files.find(f=>f.id===picked[r.kind])?.net)):[]),...(rows.length?[el('p','b-opt-head','結果'),table,...[...(second.length?[second.join('、')+'用埠 2（S22）']:[]),...why,...price,...joined].map(t=>el('p','b-note b-kit-say',t))]:[]),...(rows.length&&!poor.length?[]:[GUIDE()]),kitSteps(LIMIT));
   this.figure.show(rows.flatMap(({kind,q})=>q?.fit?[this.misfit(kind,q.fit)]:[]),[],undefined,rows.some(r=>r.q?.fit)?[20*Math.log10(LIMIT)]:[]);
  }
  private misfit(kind:Kind,fit:Fit):Curve{
@@ -142,7 +144,7 @@ export class ExtractView {
   this.top(title,say,fit?[{kind,fit}]:[],()=>{const m=this.model(kind,fit!);download(new Blob([m.text],{type:'text/plain'}),m.name)},poor);
   const LABEL:Record<string,string>={'Offset Delay':'延遲','Offset Loss':'損耗','Offset Z0':'線阻抗',loadRealOhm:'電阻',loadImagOhm:'電抗',loadHenries:'電感'},unit=(u:string)=>u.replace(/×10\^-(\d+)/,(_,d:string)=>'×10⁻'+[...d].map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('')).replace(' @ 1 GHz','');
   refill(this.form,this.kinds(),this.field(kind,'量測檔',NAME[kind]+'的量測檔',id,this.files,v=>{this.chosen[kind]=v;this.lo=this.hi='';delete this.side[kind];this.render()}),...this.offer(),...this.ports(kind,id),...this.range([n]),
-   ...(q.length?[el('p','b-opt-head',poor?'最接近的數值':'結果'),...q.map(r=>el('div','b-opt b-value'+(poor?' b-poor':''),el('span','',LABEL[r.field]??r.field),el('b','',show(r.value)),el('span','b-opt-unit',unit(r.unit)))),...[...(together!==null&&!cable(fit!)?[sums([[kind,together]])]:[]),...(coil(fit!)?[coil(fit!)]:[])].map(t=>el('p','b-note b-kit-say',t))]:[]),...(fit&&!poor?this.second(kind,id):[]),extractSteps(kind,LIMIT));
+   ...(q.length?[el('p','b-opt-head',poor?'最接近的數值':'結果'),...q.map(r=>el('div','b-opt b-value'+(poor?' b-poor':''),el('span','',LABEL[r.field]??r.field),el('b','',show(r.value)),el('span','b-opt-unit',unit(r.unit)))),...[...(together!==null&&!cable(fit!)?[sums([[kind,together]])]:[]),...(coil(fit!)?[coil(fit!)]:[])].map(t=>el('p','b-note b-kit-say',t))]:[]),...(fit&&!poor?this.second(kind,id):[GUIDE()]),extractSteps(kind,LIMIT));
   this.figure.show(fit?this.curves(kind,fit):[]);
  }
  /** The same standard measured once more tells whether the parameters hold, or only suit the first reading. */

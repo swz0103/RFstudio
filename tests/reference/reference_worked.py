@@ -42,7 +42,7 @@ SKRF = 'https://raw.githubusercontent.com/scikit-rf/scikit-rf/bae3832d6b31a3da8b
 BOARDS = {'line0': ('P1-MSL_Thru_100-P2.s2p', '63bea38e84e1d11fe6f6318e5a7a60c490b0c299'), 'dut': ('P1-MSL_Stepped_140-P2.s2p', '0ab5276d480020058d6bf563fe57177cb5ad5b36')}
 LENGTHS, OHMS, Z0, AT = np.array([0, .5, 4, 5.5, 6.5, 8.5]) * 1e-3, 49.0, 50.0, (1e9, 7e9, 2e10, 4.1e10)
 ELSEWHERE = {
-    'compare': ({'benchmark', 'top', 'planes', 'most', 'near', 'error'}, 'reference_comparison.py'),
+    'compare': ({'benchmark', 'top', 'planes', 'most', 'near', 'error', 'lines', 'reflect', 'shown', 'moves'}, 'reference_comparison.py'),
     'adapter': ({'taken', 'kept', 'ends'}, 'reference_adapter.py'),
     'pads': ({'cKind', 'lKind'}, 'reference_pads.py'),
 }

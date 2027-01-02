@@ -2,11 +2,13 @@ import {type Complex,assertComplex,add,sub,mul,div,magnitude} from '../rf-core/c
 import type {ComplexMatrix} from '../rf-core/matrix';
 import {correctOnePort,type OnePortTerms} from './one-port';
 const one:Complex={re:1,im:0};
+/** The same limits as in `one-port.ts`, and for the same reasons. A thru that passes less than `SMALL` connects nothing. */
+const SMALL=1e-12,BACK=1e-10;
 export interface DirectionTerms extends OnePortTerms {loadMatch:Complex;transmissionTracking:Complex;isolation:Complex}
 export interface TwelveTerms {forward:DirectionTerms;reverse:DirectionTerms}
 function matrix(s:ComplexMatrix){if(s.length!==2||s.some(row=>row.length!==2))throw Error('十二項校正需要二埠矩陣');for(const row of s)for(const v of row)assertComplex(v);}
-function terms(e:DirectionTerms){for(const v of [e.directivity,e.sourceMatch,e.reflectionTracking,e.loadMatch,e.transmissionTracking,e.isolation])assertComplex(v);if(magnitude(e.reflectionTracking)<=1e-12||magnitude(e.transmissionTracking)<=1e-12)throw Error('十二項追蹤過小');}
-function quotient(a:Complex,b:Complex,scale=1){if(!Number.isFinite(scale)||magnitude(b)<=1e-12*Math.max(1,scale))throw Error('十二項校正分母近奇異');const q=div(a,b);assertComplex(q);return q;}
+function terms(e:DirectionTerms){for(const v of [e.directivity,e.sourceMatch,e.reflectionTracking,e.loadMatch,e.transmissionTracking,e.isolation])assertComplex(v);if(magnitude(e.reflectionTracking)<=SMALL||magnitude(e.transmissionTracking)<=SMALL)throw Error('十二項追蹤過小');}
+function quotient(a:Complex,b:Complex,scale=1){if(!Number.isFinite(scale)||magnitude(b)<=SMALL*Math.max(1,scale))throw Error('十二項校正分母近奇異');const q=div(a,b);assertComplex(q);return q;}
 function directionDen(r:Complex,q:Complex,det:Complex,e:DirectionTerms){
  const a=mul(e.sourceMatch,r),b=mul(e.loadMatch,q),c=mul(mul(e.sourceMatch,e.loadMatch),det);
  return {value:add(sub(sub(one,a),b),c),scale:1+magnitude(a)+magnitude(b)+magnitude(c)};
@@ -30,7 +32,7 @@ export function correctTwelveTerm(m:ComplexMatrix,e:TwelveTerms):{value:Complex[
  [quotient(mul(b,add(one,mul(d,sub(r.sourceMatch,f.loadMatch)))),den,scale),quotient(sub(mul(d,x),mul(r.loadMatch,bc)),den,scale)]];
  const back=embedTwelveTerm(value,e);let residual=0;
  for(let i=0;i<2;i++)for(let j=0;j<2;j++)residual=Math.max(residual,magnitude(sub(back[i][j],m[i][j]))/Math.max(1,magnitude(m[i][j])));
- if(!Number.isFinite(residual)||residual>1e-10)throw Error('十二項重新嵌入殘差超限');
+ if(!Number.isFinite(residual)||residual>BACK)throw Error('十二項重新嵌入殘差超限');
  return {value,relativeResidual:residual};
 }
 /** What is left over in a calibration with a known thru: ten terms come from ten readings, but an analyzer without leakage has only nine free values, seven
@@ -48,7 +50,7 @@ export function spareEquation(t:TwelveTerms):Complex{
 export function solveKnownThru(forward:OnePortTerms,reverse:OnePortTerms,known:ComplexMatrix,measured:ComplexMatrix,isolation:{forward:Complex;reverse:Complex}):TwelveTerms{
  matrix(known);matrix(measured);assertComplex(isolation.forward);assertComplex(isolation.reverse);
  const [[a,c],[b,d]]=known,det=sub(mul(a,d),mul(c,b)),product=mul(b,c);
- if(magnitude(b)<=1e-12||magnitude(c)<=1e-12)throw Error('已知 Thru 雙向傳輸過小');
+ if(magnitude(b)<=SMALL||magnitude(c)<=SMALL)throw Error('已知 Thru 雙向傳輸過小');
  function solve(e:OnePortTerms,reflection:Complex,transmission:Complex,x:Complex,input:Complex,output:Complex,through:Complex):DirectionTerms{
   const rho=correctOnePort(reflection,e),delta=sub(rho,input),q=mul(output,delta);
   const loadMatch=quotient(delta,add(product,q),magnitude(product)+magnitude(q));
@@ -59,6 +61,6 @@ export function solveKnownThru(forward:OnePortTerms,reverse:OnePortTerms,known:C
  }
  const result={forward:solve(forward,measured[0][0],measured[1][0],isolation.forward,a,d,b),reverse:solve(reverse,measured[1][1],measured[0][1],isolation.reverse,d,a,c)};
  const back=embedTwelveTerm(known,result);
- for(let i=0;i<2;i++)for(let j=0;j<2;j++)if(magnitude(sub(back[i][j],measured[i][j]))>1e-10*Math.max(1,magnitude(measured[i][j])))throw Error('已知 Thru 殘差超限');
+ for(let i=0;i<2;i++)for(let j=0;j<2;j++)if(magnitude(sub(back[i][j],measured[i][j]))>BACK*Math.max(1,magnitude(measured[i][j])))throw Error('已知 Thru 殘差超限');
  return result;
 }

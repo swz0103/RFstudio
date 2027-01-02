@@ -15,7 +15,7 @@ HTML = ROOT / 'release/RF_Studio.html'
 ANALYSIS = ROOT / 'build/RF_Studio_analysis.html'
 SUITES = {
     # The pages of the program.
-    'pages': ('bench.cjs', 'bench-frame.cjs', 'bench-chart.cjs', 'bench-settings.cjs', 'bench-data.cjs', 'bench-diagram.cjs', 'bench-diagram-shapes.cjs', 'bench-diagram-easy.cjs', 'bench-calibration.cjs', 'bench-cal-sol.cjs', 'bench-cal-remembered.cjs', 'bench-cal-many.cjs', 'bench-cal-compare.cjs', 'bench-cal-match.cjs', 'bench-cal-repeats.cjs', 'bench-cal-state.cjs', 'bench-cal-switch.cjs', 'bench-plot-table.cjs', 'bench-mouse.cjs',
+    'pages': ('bench.cjs', 'bench-frame.cjs', 'bench-chart.cjs', 'bench-settings.cjs', 'bench-data.cjs', 'bench-diagram.cjs', 'bench-diagram-shapes.cjs', 'bench-diagram-easy.cjs', 'bench-calibration.cjs', 'bench-cal-sol.cjs', 'bench-cal-waveguide.cjs', 'bench-cal-definitions.cjs', 'bench-cal-remembered.cjs', 'bench-cal-many.cjs', 'bench-cal-compare.cjs', 'bench-cal-match.cjs', 'bench-cal-repeats.cjs', 'bench-cal-state.cjs', 'bench-cal-switch.cjs', 'bench-plot-table.cjs', 'bench-mouse.cjs',
               'bench-pull.cjs', 'bench-cells.cjs', 'bench-diagram-change.cjs', 'bench-jobs.cjs'),
     # What comes in, what is kept and what goes out.
     'files': ('bench-import.cjs', 'bench-project.cjs', 'bench-safety.cjs', 'bench-compat.cjs', 'bench-untrusted.cjs', 'bench-about.cjs', 'bench-access.cjs', 'bench-help.cjs', 'bench-theory.cjs', 'bench-without-tools.cjs'),

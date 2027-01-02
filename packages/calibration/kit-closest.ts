@@ -12,8 +12,11 @@ import {evaluateKitModel,type KitModel,type KitOffset} from './kit-fit';
  * corrected for few points (C. M. Hurvich, C.-L. Tsai, Biometrika 76(2), 1989, 10.1093/biomet/76.2.297).
  * The impedance of the line stays between its limits by way of a sine (F. James, M. Roos, Comput. Phys. Commun. 10, 1975,
  * 10.1016/0010-4655(75)90039-9); delay and loss are squares, so that they are not negative. */
-/** Points used until the best start is known, and how many starts are followed. */
+/** Points used until the best start is known, and how many starts are followed. Our own: a tenth of either misses the best of 18 fits to public files, ten times as
+ * much finds the same and takes up to four times as long (docs/DERIVATIONS.md, 6). */
 const ROUGH=200,FOLLOWED=6;
+/** Steps of the search: from every start, from those that are followed, on few points and on all of them. Also our own. */
+const TRIED=40,ENDED=400,POLISHED=100;
 /** Limits for the impedance of the line over the reference. */
 type Ends=readonly [number,number];
 /** Longest delay to begin with (ps): more is a cable. */
@@ -54,11 +57,12 @@ const thin=(all:readonly Reading[])=>all.length>ROUGH?Array.from({length:ROUGH},
 interface Found{readonly p:readonly number[];readonly sse:number}
 /** From the starts to the closest: the best of every list on a part of the points, then the best of those on all. */
 function closest(all:readonly Reading[],lists:readonly (readonly (readonly number[])[])[],off:(use:readonly Reading[],p:readonly number[])=>Float64Array):Found|undefined{
- const few=thin(all),found=lists.flatMap(starts=>{const q=leastSquares(p=>off(few,p),starts,{rough:40,most:few===all?400:40,follow:FOLLOWED});return q?[q]:[]});if(!found.length)return undefined;
- const best=found.reduce((a,b)=>b.sse<a.sse?b:a);return few===all?best:leastSquares(p=>off(all,p),[best.p],{rough:0,most:100});
+ const few=thin(all),found=lists.flatMap(starts=>{const q=leastSquares(p=>off(few,p),starts,{rough:TRIED,most:few===all?ENDED:TRIED,follow:FOLLOWED});return q?[q]:[]});if(!found.length)return undefined;
+ const best=found.reduce((a,b)=>b.sse<a.sse?b:a);return few===all?best:leastSquares(p=>off(all,p),[best.p],{rough:0,most:POLISHED});
 }
-/** Delays to begin with: an eighth of a turn apart at the highest frequency, so that one of them is next to every minimum. */
-const delays=(top:number,turns:number)=>{const step=1e12/(8*turns*top);return Array.from({length:Math.ceil(LONGEST/step)},(_,i)=>(i+.5)*step)};
+/** Delays to begin with: an eighth of a turn apart at the highest frequency, so that one of them is next to every minimum. None that turns by more than half a
+ * turn from one point to the next: with even steps a whole turn more fits just as well, as a phase is known only but for whole turns, and the noise would choose. */
+const delays=(all:readonly Reading[],turns:number)=>{const step=1e12/(8*turns*all[all.length-1].hz),least=all.reduce((m,q,i)=>i?Math.min(m,q.hz-all[i-1].hz):m,Infinity);return Array.from({length:Math.ceil(Math.min(LONGEST,1e12/(2*turns*least))/step)},(_,i)=>(i+.5)*step)};
 /** Delay in ps from the slope of a phase, right where it turns by less than half a turn from point to point. */
 function slope(all:readonly Reading[],at:number,turns:number):number{
  let turn=0,last=0,sx=0,sy=0,sxx=0,sxy=0;const top=all[all.length-1].hz,n=all.length;
@@ -84,7 +88,7 @@ export function closestReflects(n:NetworkView,kind:'open'|'short',lo:number,hi:n
   const add=(p:readonly number[],own:boolean)=>out.push({fit:evaluateKitModel(n,kind,own?line(p,z,SHORT):{...line(p,z,SHORT),offsetZ0:z},Object.fromEntries([0,1,2,3].map(k=>[(open?'C':'L')+k,k>order?0:p[3+k]*unit/top**k])),lo,hi,limit),free:order+(own?4:3)});
   // A phase that turns too fast between the points has no slope to read: then one of the delays from the list is right. The next order begins where this one ends.
   const starts=SHARES.map(s=>begin(whole*s,whole*(1-s),order)),without=(p:readonly number[])=>[p[0],p[1],...p.slice(3)],within=(p:readonly number[])=>[p[0],p[1],same,...p.slice(2)];
-  const q=closest(all,[starts.map(without),(last?[[...last,0]]:delays(top,2).map(d=>begin(d,0,order))).map(without)],(use,p)=>off(use,within(p)));if(!q)break;
+  const q=closest(all,[starts.map(without),(last?[[...last,0]]:delays(all,2).map(d=>begin(d,0,order))).map(without)],(use,p)=>off(use,within(p)));if(!q)break;
   last=within(q.p);add(last,false);
   const own=closest(all,[[last],starts,...(lastOwn?[[[...lastOwn,0]]]:[])],off);if(own){lastOwn=own.p;add(own.p,true)}
   if(out.some(q=>q.fit.rmsError<=enough))break;
@@ -99,7 +103,7 @@ export function closestLoads(n:NetworkView,lo:number,hi:number,limit:number):rea
  return [false,true].flatMap(coil=>{
   const part=(p:readonly number[]):End=>x=>[p[0],coil?p[1]*x:p[1],1,0],made=(offset:KitOffset,p:readonly number[],free:number)=>[{fit:evaluateKitModel(n,'load',offset,{loadRealOhm:p[0]*z,loadImagOhm:coil?0:p[1]*z,...(coil?{loadHenries:p[1]*z/(2*Math.PI*top)}:{})},lo,hi,limit),free}];
   const bare=closest(all,[[[1,0]]],(use,p)=>isLoad(p[0])?differences(use,z,top,plain,part(p)):NONE);
-  const starts=delays(top,2).flatMap(delayPs=>[.5,1].map(s=>[...hide({delayPs,lossGohmPerS:.5,offsetZ0:s*z},z,SHORT),bare?.p[0]??1,0]));
+  const starts=delays(all,2).flatMap(delayPs=>[.5,1].map(s=>[...hide({delayPs,lossGohmPerS:.5,offsetZ0:s*z},z,SHORT),bare?.p[0]??1,0]));
   const behind=closest(all,[starts],(use,p)=>{const o=show(p,z,SHORT);return isLoad(p[3],o)?differences(use,z,top,o,part(p.slice(3))):NONE});
   return [...(bare?made(plain,bare.p,2):[]),...(behind?made(line(behind.p,z,SHORT),behind.p.slice(3),5):[])];
  });
@@ -109,6 +113,6 @@ const THRU:Ends=[.2,5];
 /** Closest line between `lo` and `hi`. Cables may still be in the reading. */
 export function closestThru(n:NetworkView,lo:number,hi:number,limit:number):KitModel{
  const z=n.z0[0].re,all=readings(n,lo,hi),top=all[all.length-1].hz;
- const starts=[slope(all,4,1),...delays(top,1)].flatMap(delayPs=>[.7,1.4].map(s=>hide({delayPs,lossGohmPerS:.5,offsetZ0:s*z},z,THRU)));
+ const starts=[slope(all,4,1),...delays(all,1)].flatMap(delayPs=>[.7,1.4].map(s=>hide({delayPs,lossGohmPerS:.5,offsetZ0:s*z},z,THRU)));
  const q=closest(all,[starts],(use,p)=>differences(use,z,top,show(p,z,THRU)));if(!q)throw Error('這個檔案不像一段線');return evaluateKitModel(n,'thru',line(q.p,z,THRU),{},lo,hi,limit);
 }

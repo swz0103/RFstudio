@@ -1,7 +1,7 @@
 import {index,type NetworkView} from '../model/network';
 import {add,div,magnitude,mul,scale,sub,type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
-import {standardResponse} from './kit-fit';
+import {guidedHz,standardResponse} from './kit-fit';
 import type {InstrumentState} from '../model/instrument';
 import {forgotten,termsAt} from './adapter';
 import {splitFixture} from './fixture-split';
@@ -16,7 +16,7 @@ import {expectation,nearestPropagation} from '../rf-core/propagation';
 import {followSign} from './phase-sign';
 import {matchedThru} from './adapter';
 import {reciprocalTerms} from './unknown-thru';
-import {admittanceOf,commonGrid,delayOfThru,jobPicks,prepared,reflectsOf,type Definition,type Job,type Pick,type Reflect} from './workflow';
+import {admittanceOf,commonGrid,cutoffOf,delayOfThru,jobPicks,prepared,reflectsOf,type Definition,type Job,type Pick,type Reflect} from './workflow';
 /* Every method at one frequency, written out step by step the way the page 「原理」 explains it, so that each value in
  * the text has a name. The solvers themselves hold the same things in forms that lose fewer digits; the tests hold both
  * against each other. Waves: [b1, a1] = T [a2, b2], so that parts one after the other multiply. */
@@ -102,7 +102,7 @@ export function workedTwoPort(given:Extract<Job,{method:'solt'}>,f:number):Worke
  const job=prepared(given) as typeof given,{hz,k,z0,read,clean}=readings(job,f),side=(p:number,i=k)=>port(q=>({known:defined(q,job.definitions[q],hz[i],z0,s=>read(s,i),p),read:read(job.measured[q][p],i)[0][0]})),left=side(0),right=side(1),l=left.box,r=right.box,d=job.definitions.thru;
  const thru=clean(job.thru[0]),leak=job.isolation?read(job.isolation):[[zero,zero],[zero,zero]];let forward:Direction,reverse:Direction,found:ComplexMatrix|undefined,square:Complex|undefined;
  if(d.kind==='unknown'){
-  const terms=(b:Box)=>({directivity:b.directivity,sourceMatch:b.match,reflectionTracking:b.tracking}),solve=d.matched&&!job.switches?matchedThru:reciprocalTerms,all=Array.from(hz,(_,i)=>{try{return solve(terms(side(0,i).box),terms(side(1,i).box),clean(job.thru[0],i)).thru[1][0]}catch{return undefined}}),turned=followSign(hz,all,1,delayOfThru(d,0)).turned[k];
+  const cut=cutoffOf(job),terms=(b:Box)=>({directivity:b.directivity,sourceMatch:b.match,reflectionTracking:b.tracking}),solve=d.matched&&!job.switches?matchedThru:reciprocalTerms,all=Array.from(hz,(_,i)=>{try{return solve(terms(side(0,i).box),terms(side(1,i).box),clean(job.thru[0],i)).thru[1][0]}catch{return undefined}}),turned=followSign(cut?hz.map(f=>f>cut?guidedHz(f,cut):0):hz,all,1,delayOfThru(d,0)).turned[k];
   const seen=[behind(thru[0][0],l),behind(thru[1][1],r)] as const;
   if(solve===matchedThru){
    // What comes back from behind a matched thru has gone through it twice, and both directions share their hardware: a quadratic for t = S21 squared.

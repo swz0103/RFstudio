@@ -56,6 +56,11 @@ test('lengths that come from the files ask for format 12; typed ones and project
   for (const more of [{ lengths }, { lengths, autoLengths: false }, { lengths: {}, autoLengths: false }, { lengths: {}, plane: 'thru-ends' }, { lengths: {}, family: 'solt' }, { lengths, autoLengths: true, family: 'solt' }, { lengths, autoLengths: true, plane: 'thru-ends' }]) { const cal = { ...rest, ...more }, json = await pack(cal); assert.equal(json.version, 7, JSON.stringify(more)); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); }
   await assert.rejects(unpackWorkspace({ ...await pack({ ...rest, lengths, autoLengths: true }), version: 11 }), /線長需要專案格式 V12/); assert.throws(() => parseCalibration({ ...rest, lengths, autoLengths: 'yes' }, new Set([s.id])), /格式錯誤/);
 });
+test('standards of waveguide ask for format 13, and an older number on the file is refused; coaxial ones change nothing', async () => {
+  const s = await file('a.csv', 'x,y\n1,2\n'), pack = async cal => JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, cal)));
+  for (const more of [{ cutoff: '39.8745' }, { cutoff: '39.8745', aspect: '0.45' }]) { const cal = { ...full(s.id), family: 'solt', ...more }, json = await pack(cal); assert.equal(json.version, 13); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); assert.deepEqual((await unpackProject(await packBinary([s], [], null, undefined, undefined, undefined, cal))).calibration, cal); await assert.rejects(unpackWorkspace({ ...json, version: 12 }), /波導的標準件需要專案格式 V13/); }
+  assert.ok((await pack({ ...full(s.id), family: 'solt' })).version < 13); assert.throws(() => parseCalibration({ ...full('a'), cutoff: 39.8745 }, new Set(['a'])), /格式錯誤/); assert.ok(!('cutoff' in parseCalibration(full('a'), new Set(['a']))));
+});
 test('a resistance of the match that was typed in asks for format 13; without one the format is as before', async () => {
   const s = await file('a.csv', 'x,y\n1,2\n'), pack = async cal => JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, cal)));
   for (const more of [{ family: 'lrm' }, { family: 'lrrm' }, { lineOhms: '', chosen: { 2: { dut: s.id, 'line-load0': s.id, 'line-load1': s.id }, 4: {} } }]) {

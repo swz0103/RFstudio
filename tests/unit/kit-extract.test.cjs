@@ -56,6 +56,19 @@ test('a line measured through long cables gives a delay, not an impedance no lin
  // 50 mm of board at an effective permittivity between 2.5 and 4.5.
  const more=long.offset.delayPs-short.offset.delayPs;assert.ok(more>50e-3*Math.sqrt(2.5)/299792458e-12&&more<50e-3*Math.sqrt(4.5)/299792458e-12,String(more));
 });
+test('a delay is not a whole turn per step too long where the points are far apart',()=>{
+ // 21 points up to 50 GHz: 210 ps more turns a reflection by one turn from each point to the next, and looks the same. What a calibration left over used to choose between them.
+ const f=Array.from({length:21},(_,i)=>5e10*(i+1)/21),o={delayPs:22,lossGohmPerS:3.5,offsetZ0:50};
+ for(const [kind,p,a,ps] of [['open',{C0:3e-14},.01,110],['short',{L0:2e-12},.01,110],['open',{C0:3e-14},.02,170],['short',{L0:2e-12},.02,290]]){
+  const data=Float64Array.from(f.flatMap(x=>{const [g]=standardResponse(kind,o,p,x,50),t=-2*Math.PI*x*ps*1e-12;return [g.re+a*Math.cos(t),g.im+a*Math.sin(t)]}));
+  const q=extractKit({ports:1,waveDef:'power',freqHz:Float64Array.from(f),data,mask:new Uint8Array(21).fill(1),z0:[{re:50,im:0}],sourceId:'x'},kind,0,5e10,.01);
+  assert.ok(q.fit.offset.delayPs<60,kind+' '+q.fit.offset.delayPs+' ps');assert.ok(Math.abs(q.together-(kind==='open'?23.5:22.04))<3,kind+' '+q.together);
+ }
+ // A load behind a short line of its own: 41 points, 410 ps too long.
+ const g=Array.from({length:41},(_,i)=>5e10*(i+1)/41),l={delayPs:20,lossGohmPerS:3,offsetZ0:47},load={loadRealOhm:51,loadImagOhm:0,loadHenries:5e-12};
+ const data=Float64Array.from(g.flatMap(x=>{const [v]=standardResponse('load',l,load,x,50),t=-2*Math.PI*x*110e-12;return [v.re+.005*Math.cos(t),v.im+.005*Math.sin(t)]}));
+ const q=extractKit({ports:1,waveDef:'power',freqHz:Float64Array.from(g),data,mask:new Uint8Array(41).fill(1),z0:[{re:50,im:0}],sourceId:'x'},'load',0,5e10,.01);assert.ok(q.fit.offset.delayPs<60&&q.fit.rmsError<.0055,`load ${q.fit.offset.delayPs} ps, ${q.fit.rmsError}`);
+});
 test('a load with an inductance behind a short line of low impedance, and one with a constant reactance',()=>{
  const line={delayPs:3.9,lossGohmPerS:0,offsetZ0:24},coil=extractKit(standard('load',{loadRealOhm:48.6,loadImagOhm:0,loadHenries:2e-10},line,50e9,1e-4),'load',0,50e9,.01).fit;
  assert.ok(coil.accepted&&Math.abs(coil.parametersSI.loadHenries-2e-10)<2e-12&&Math.abs(coil.parametersSI.loadRealOhm-48.6)<.1&&Math.abs(coil.offset.offsetZ0-24)<.3&&Math.abs(coil.offset.delayPs-3.9)<.05,JSON.stringify([coil.parametersSI,coil.offset]));

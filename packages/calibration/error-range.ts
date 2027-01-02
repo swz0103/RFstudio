@@ -1,7 +1,8 @@
 import {index,type Network,type NetworkView} from '../model/network';
 import {repeatsOf} from './repeats';
 import {studentFactor} from '../rf-core/student';
-import {commonGrid,definitionFiles,jobPicks,prepared,readingsOnly,runCalibration,type Job,type Outcome,type Pick,type Reflect} from './workflow';
+import {guidedHz} from './kit-fit';
+import {commonGrid,cutoffOf,definitionFiles,jobPicks,prepared,readingsOnly,runCalibration,type Job,type Outcome,type Pick,type Reflect} from './workflow';
 /** How well the standards are known, as the user states it. What is left out counts as exact. */
 export interface Tolerance{/** Half width of the length of a short, an open or a thru, in metres. */readonly lengthM?:number;/** Largest reflection of a load, and of each end of a thru, that the definition does not know of. */readonly reflection?:number;/** Half width of the resistance of the load of LRM and LRRM, as a part of it. */readonly ohms?:number}
 /** How far the result can move when every reading repeats only so well, and the standards are known only so well. */
@@ -51,15 +52,15 @@ function normals(seed:number):()=>readonly [number,number]{
 function definitions(j:Job,base:Outcome,t:Tolerance):((step:number)=>Job)[]{
  // Half the width over the square root of three: nothing is known but the limits (JCGM 100:2008, 4.3.7).
  // A reflection of a stated size and any phase has that size as its rms length.
- const out:((step:number)=>Job)[]=[],way=(t.lengthM??0)/Math.sqrt(3)/LIGHT;
+ const out:((step:number)=>Job)[]=[],way=(t.lengthM??0)/Math.sqrt(3)/LIGHT,cut=cutoffOf(j);
  if(j.method==='lrm'||j.method==='lrrm'){const ohms=j.loadOhms??j.thru.network.z0[0]?.re;const by=(t.ohms??0)/Math.sqrt(3);if(!by||!ohms)return out;
   // A resistance that is a part larger makes the admittance that much smaller: dΓ = (1 - Γ²) / 2 times that part.
   out.push(step=>j.value?{...j,value:[0,1].map((k):Pick=>{const p=j.value![k],a=p.ports[0];return {...p,network:moved(p.network,[[a,a]],(_,re,im)=>[re+step*by*(1-re*re+im*im)/2,im-step*by*re*im])}}) as [Pick,Pick]}:{...j,loadOhms:ohms*(1+step*by)});return out}
  if(j.method!=='sol'&&j.method!=='solt')return out;const files=definitionFiles(prepared(j) as typeof j,Float64Array.from(base.rows,r=>r.hz));
- const put=(kind:Reflect|'thru',from:NetworkView,to:NetworkView):Job=>({...j,definitions:{...j.definitions,...Object.fromEntries([...files].map(([k,picks])=>[k,{kind:'file',picks:k===kind?picks.map(p=>p.network===from?{...p,network:to}:p):picks}]))}} as Job);
+ const put=(kind:Reflect|'thru',from:NetworkView,to:NetworkView):Job=>({...j,...(cut?{cutoffHz:cut}:{}),definitions:{...j.definitions,...Object.fromEntries([...files].map(([k,picks])=>[k,{kind:'file',picks:k===kind?picks.map(p=>p.network===from?{...p,network:to}:p):picks}]))}} as Job);
  // A file used at both ports is one and the same definition and moves at both of them.
  for(const [kind,picks] of files)for(const n of new Set(picks.map(p=>p.network))){
-  const turn=(paths:readonly (readonly [number,number])[],times:number)=>out.push(step=>put(kind,n,moved(n,paths,(hz,re,im)=>{const a=-2*Math.PI*hz*way*times*step,c=Math.cos(a),s=Math.sin(a);return [re*c-im*s,re*s+im*c]}))),add=(a:number)=>out.push(step=>put(kind,n,moved(n,[[a,a]],(_,re,im)=>[re+step*t.reflection!,im])));
+  const turn=(paths:readonly (readonly [number,number])[],times:number)=>out.push(step=>put(kind,n,moved(n,paths,(hz,re,im)=>{if(cut&&hz<=cut)return [re,im];const a=-2*Math.PI*guidedHz(hz,cut)*way*times*step,c=Math.cos(a),s=Math.sin(a);return [re*c-im*s,re*s+im*c]}))),add=(a:number)=>out.push(step=>put(kind,n,moved(n,[[a,a]],(_,re,im)=>[re+step*t.reflection!,im])));
   const flush=kind==='thru'&&j.definitions.thru.kind==='ideal';
   if(way&&kind!=='load'&&!flush)turn(kind==='thru'?[[0,1],[1,0]]:[[0,0]],kind==='thru'?1:2);if(t.reflection&&(kind==='load'||kind==='thru'&&!flush)){add(0);if(kind==='thru')add(1)}
  }

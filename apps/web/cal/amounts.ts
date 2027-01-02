@@ -20,9 +20,9 @@ export const partsText=(ohm:number,l:LoadParts)=>`${ohms(ohm)} 串聯 ${quantity
 /** Either of them, or what files say, for the loads of LRM and LRRM. */
 export const loadWords=(l:LoadValue,digits=3)=>l.given?'照檔案的值':l.line?l.line.parts.map((p,k)=>`埠 ${k+1} 是 ${partsText(l.ohms,p)}`).join('；'):loadText(l,digits);
 export const partCells=(p:SeriesPart|undefined):string[]=>p?[p.farads===undefined?'—':quantity(p.farads,'F'),quantity(p.henries,'H'),ohms(p.ohms)]:['—','—','—'];
-/** Files have four or five digits, so nothing smaller is told apart. */
-/** What the spare equation of a known thru says (`spareSummary`), in words. */
+/** What the spare equation of a known thru says (`spareSummary`), in words. A delay below half a thousandth of a ps is none. */
 export const spareText=(q:{readonly worst:number;readonly seconds?:number}):string=>`直通多出一條式子可以檢查：最多差 ${percent(q.worst)}${q.seconds===undefined?'，直通和短路、開路的定義對不起來':Math.abs(q.seconds)<5e-16?'':`，像是直通的定義${q.seconds>0?'長':'短'}了 ${Number((Math.abs(q.seconds)*1e12).toPrecision(2))} ps，或短路、開路${q.seconds>0?'短':'長'}了這麼多`}`;
+/** Files have four or five digits, so nothing smaller is told apart: only the wording changes there. */
 export const percent=(v:number)=>v===Infinity?'沒有上限':v<1e-4?'小於 0.01 %':`${Number((v*100).toPrecision(2))} %`,giga=(hz:number)=>`${Number((hz/1e9).toPrecision(3))} GHz`;
 /** How far the boards of the two ports are apart after LRRM, as differences of their reflections. */
 export const apartText=(q:NonNullable<Outcome['apart']>)=>`左右兩埠的板子最多差：${([['short','短路'],['open','開路'],['load','匹配']] as const).map(([k,name])=>`${name} ${q[k].most<5e-5?'小於 0.0001':Number(q[k].most.toPrecision(2))}${q[k].most<5e-5?'':`（${giga(q[k].hz)}）`}`).join('、')}；0 是完全一樣`;

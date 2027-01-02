@@ -2,28 +2,47 @@ import type {Network} from '../model/network';
 import type {NetworkView} from '../model/network';
 import {type Complex,add,sub,mul,div,scale,magnitude} from '../rf-core/complex';
 const c=(re:number,im=0):Complex=>({re,im}),one=c(1);
-export interface KitOffset {delayPs:number;lossGohmPerS:number;offsetZ0:number}
+/* Divisors that only a line or an end without any loss, and at infinite mismatch, brings to zero: limits of arithmetic, our own (docs/DERIVATIONS.md, 6). */
+const LINE_SMALL=1e-12,END_SMALL=1e-14;
+/** Most points of a file, for the time it takes; and fewest, as the simplest model has three numbers and four points are eight readings. */
+const MOST=50000,FEWEST=4;
+export interface KitOffset {delayPs:number;lossGohmPerS:number;offsetZ0:number;
+ /** A piece of waveguide with this cut-off frequency. Without it, or at 0, the offset is coaxial. */cutoffHz?:number|undefined;/** Height over width of the guide, for the loss alone; half when nothing is said, 1.195 for a round one. */aspect?:number|undefined}
 export type KitKind='open'|'short'|'load'|'thru';
 function sqrt(z:Complex):Complex{
  const m=magnitude(z);if(m===0)return c(0);
  if(z.re>=0){const re=Math.sqrt((m+z.re)/2);return c(re,z.im/(2*re));}
  const im=Math.sqrt((m-z.re)/2)*(z.im<0?-1:1);return c(z.im===0?0:z.im/(2*im),im);
 }
-function validate(o:KitOffset){if(![o.delayPs,o.lossGohmPerS,o.offsetZ0].every(Number.isFinite)||o.delayPs<0||o.lossGohmPerS<0||o.offsetZ0<=0)throw Error('Invalid Offset Delay / Loss / Z0');}
+function validate(o:KitOffset){if(![o.delayPs,o.lossGohmPerS,o.offsetZ0,o.cutoffHz??0,o.aspect??0].every(Number.isFinite)||o.delayPs<0||o.lossGohmPerS<0||o.offsetZ0<=0||(o.cutoffHz??0)<0||(o.aspect??0)<0)throw Error('Invalid Offset Delay / Loss / Z0');}
+/** Waves in a guide of this cut-off frequency turn as much per length as waves of this frequency do in free space:
+ * sqrt(f² - fc²) (Agilent AN 1287-11, 5989-4840EN, 2011, eq. 1.11). Nothing passes at the cut-off frequency and below. */
+export function guidedHz(f:number,cutoffHz:number|undefined):number{
+ if(!cutoffHz)return f;if(!(f>cutoffHz))throw Error('低於波導的截止頻率');return Math.sqrt((f-cutoffHz)*(f+cutoffHz));
+}
+/** sqrt(ε0 / μ0), one over the wave impedance of free space. */
+const FREE=1/(4e-7*Math.PI*299792458);
+/** Offset of a rectangular guide in its lowest mode, AN 1287-11, eqs. 1.11 and 2C.14: the delay is that of the length in free space, the loss is
+ * the one at the cut-off frequency. Impedances are relative to the guide itself (same note, p. 9), so nothing is reflected where it begins.
+ * For a round guide 1/(2 · 0.4185) stands for height over width (app. C2.4). */
+function guideLine(f:number,o:KitOffset):Complex[]{
+ const fc=o.cutoffHz!,slow=guidedHz(f,fc)/f,t=o.delayPs*1e-12,a=o.lossGohmPerS*1e9*t*FREE*Math.sqrt(f/fc)*(1+2*(o.aspect??.5)*(fc/f)**2)/slow,b=2*Math.PI*f*slow*t,e=scale(c(Math.cos(b),-Math.sin(b)),Math.exp(-a));
+ return [c(0),e,e,c(0)];
+}
 /** Keysight AN 1287-11 integrated RLCG model, not constant dB.
  * R=loss*delay*sqrt(f/1GHz), L=delay*Zoff+R/omega, C=delay/Zoff, G=0. */
 export function kitLine(f:number,o:KitOffset,z:number):Complex[]{
- validate(o);if(!Number.isFinite(f)||f<=0||!Number.isFinite(z)||z<=0)throw Error('Positive frequency and Z0 required');
+ validate(o);if(o.cutoffHz)return guideLine(f,o);if(!Number.isFinite(f)||f<=0||!Number.isFinite(z)||z<=0)throw Error('Positive frequency and Z0 required');
  if(o.delayPs===0)return [c(0),one,one,c(0)];
  const w=2*Math.PI*f,t=o.delayPs*1e-12,R=o.lossGohmPerS*1e9*t*Math.sqrt(f/1e9),series=c(R,w*t*o.offsetZ0+R),shunt=c(0,w*t/o.offsetZ0);
  const g=sqrt(mul(series,shunt)),zc=sqrt(div(series,shunt)),e=scale(c(Math.cos(g.im),-Math.sin(g.im)),Math.exp(-g.re)),e2=mul(e,e),rho=div(sub(zc,c(z)),add(zc,c(z))),rho2=mul(rho,rho),den=sub(one,mul(rho2,e2));
- if(magnitude(den)<1e-12)throw Error('Offset line singular');
+ if(magnitude(den)<LINE_SMALL)throw Error('Offset line singular');
  const refl=div(mul(rho,sub(one,e2)),den),trans=div(mul(sub(one,rho2),e),den);return [refl,trans,trans,refl];
 }
-function embed(g:Complex,line:Complex[]){const den=sub(one,mul(line[3],g));if(magnitude(den)<1e-14)throw Error('Offset model singular');return add(line[0],div(mul(mul(line[1],line[2]),g),den));}
+function embed(g:Complex,line:Complex[]){const den=sub(one,mul(line[3],g));if(magnitude(den)<END_SMALL)throw Error('Offset model singular');return add(line[0],div(mul(mul(line[1],line[2]),g),den));}
 type Sample={f:number;s:Complex[]};
-function read(n:NetworkView,p:number,min:number,max:number){const z=n.z0[0]?.re,N=n.freqHz.length;if(n.ports!==p||n.waveDef!=='power'||n.z0.length!==p||!Number.isFinite(z)||z<=0||n.z0.some(v=>v.re!==z||v.im!==0)||!N||N>50000||n.data.length!==2*N*p*p||n.mask.length!==N*p*p||!Number.isFinite(min)||!Number.isFinite(max)||min<0||max<min)throw Error('Invalid fit input / range / Z0');
- const out:Sample[]=[];let prev=-Infinity;for(let i=0;i<N;i++){const f=n.freqHz.at(i)!;if(!Number.isFinite(f)||f<=prev||f<0)throw Error('Invalid frequency grid');prev=f;if(f<min||f>max||f===0)continue;const s=[];for(let j=0;j<p*p;j++){const k=i*p*p+j,re=n.data.at(2*k)!,im=n.data.at(2*k+1)!;if(!n.mask.at(k)||!Number.isFinite(re)||!Number.isFinite(im))throw Error('Invalid sample within fit range');s.push(c(re,im));}out.push({f,s});}if(out.length<4)throw Error('At least four positive frequency samples required');return {z,out};}
+function read(n:NetworkView,p:number,min:number,max:number){const z=n.z0[0]?.re,N=n.freqHz.length;if(n.ports!==p||n.waveDef!=='power'||n.z0.length!==p||!Number.isFinite(z)||z<=0||n.z0.some(v=>v.re!==z||v.im!==0)||!N||N>MOST||n.data.length!==2*N*p*p||n.mask.length!==N*p*p||!Number.isFinite(min)||!Number.isFinite(max)||min<0||max<min)throw Error('Invalid fit input / range / Z0');
+ const out:Sample[]=[];let prev=-Infinity;for(let i=0;i<N;i++){const f=n.freqHz.at(i)!;if(!Number.isFinite(f)||f<=prev||f<0)throw Error('Invalid frequency grid');prev=f;if(f<min||f>max||f===0)continue;const s=[];for(let j=0;j<p*p;j++){const k=i*p*p+j,re=n.data.at(2*k)!,im=n.data.at(2*k+1)!;if(!n.mask.at(k)||!Number.isFinite(re)||!Number.isFinite(im))throw Error('Invalid sample within fit range');s.push(c(re,im));}out.push({f,s});}if(out.length<FEWEST)throw Error('At least four positive frequency samples required');return {z,out};}
 const evalPoly=(a:number[],f:number)=>a.reduceRight((s,v)=>s*f+v,0);
 function report(kind:KitKind,offset:KitOffset,z:number,data:Sample[],parametersSI:Record<string,number>,model:(f:number)=>Complex[],limit:number){
  let maxError=0,sum=0,count=0;const rows:{frequencyHz:number;observed:Complex[];modeled:Complex[]}[]=[];for(let i=0;i<data.length;i++){const q=data[i],modeled=model(q.f);for(let j=0;j<q.s.length;j++){const e=magnitude(sub(q.s[j],modeled[j]));maxError=Math.max(maxError,e);sum+=e*e;count++;}rows.push({frequencyHz:q.f,observed:q.s.map(v=>({...v})),modeled:modeled.map(v=>({...v}))});}
@@ -48,9 +67,11 @@ export function kitModelNetwork(q:KitModel):Network{
  return {ports:p,waveDef:'power',freqHz,data,mask,z0:Array.from({length:p},()=>({re:q.referenceZ0,im:0})),sourceId:''};
 }
 
-/** Published offset + termination model of one calibration standard at one frequency. */
+/** Published offset + termination model of one calibration standard at one frequency. In a guide the ends are those of AN 1287-11, table 6
+ * and p. 9: an open end radiates and is no standard, so the place of the open holds a second short with another offset, and the match is what
+ * all impedances are relative to. */
 export function standardResponse(kind:KitKind,o:KitOffset,p:Readonly<Record<string,number>>,hz:number,z:number):Complex[]{
- const line=hz===0?[c(0),one,one,c(0)]:kitLine(hz,o,z);if(kind==='thru')return line;
+ const line=hz===0&&!o.cutoffHz?[c(0),one,one,c(0)]:kitLine(hz,o,z);if(kind==='thru')return line;if(o.cutoffHz)return [embed(c(kind==='load'?0:-1),line)];
  if(kind==='load'){const R=p.loadRealOhm,X=p.loadImagOhm+2*Math.PI*hz*(p.loadHenries??0);return [embed(div(c(R-z,X),c(R+z,X)),line)];}
  const v=evalPoly((kind==='open'?['C0','C1','C2','C3']:['L0','L1','L2','L3']).map(k=>p[k]??0),hz),q=kind==='open'?c(0,2*Math.PI*hz*v*z):c(0,2*Math.PI*hz*v/z);
  return [embed(kind==='open'?div(sub(one,q),add(one,q)):div(sub(q,one),add(q,one)),line)];

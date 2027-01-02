@@ -33,6 +33,8 @@ SCRIPTS = (  # The long ones first, so that no single one is left running at the
     'reference/reference_reconnections.py',
     'reference/reference_solt_range.py',
     'reference/reference_load_value.py',
+    'reference/reference_waveguide.py',
+    'reference/reference_definition_files.py',
     'reference/reference_pads.py',
     'reference/reference_one_port_pads.py',
     'reference/reference_worked.py',
