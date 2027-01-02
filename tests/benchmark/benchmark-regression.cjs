@@ -10,7 +10,7 @@ const sizes=[10000,100000],features=['complex-div','parse','trace-db','trace-pha
 // xy, 2026-12: a long line keeps the points of each half unit of the frame instead of each 1/800 of the list. Against the picture with every point,
 // pixels that differ by more than 32/255: 278 before and 28 now at 10,000 points, 92,640 and 11,795 at 100,000.
 // trl-multiline, trl-unknown, trl-repeat-dut, 2027-01: the propagation is followed from point to point, and the transmission comes from all lines. On
-// these lines without errors the calibrated devices differ by at most 9e-16 and the propagation by 4e-14; the multiline diagnostics hold the phases and the weight of every line too.
+// these lines without errors the calibrated devices differ by at most 9e-16 and the propagation by 4e-14; the multiline diagnostics hold the phases of every line, its weight and the squares of what it is off too.
 // line-single, line-two, 2027-01: the rows have other fields, for the line that all frequencies give together. The propagation differs by at most 1e-10 of itself.
 // sweep-stability, 2027-01: K, |Delta| and both mu are the same; the verdict follows from mu alone, and the safe mismatch and the largest power ratio are new.
 // deembed-network, 2027-01: both fixtures come off in one step, and a row has one more field. The values differ by at most 1.4e-15.
@@ -23,7 +23,7 @@ const reviewed={
  '64ade4821daa1447971384e5a825f957ac2c6828ff5d77d5c552bbac295337cc':'dc6fec41dc8a67e7dd69fe5ec6a3e3d8d8970da208ef329966fecfa94b74b460',
  'b488931f1eb50966c6d81c4b04ebbf2eda2ff4cae796d49797add844f73df87f':'13b4426a051048ba41181232b5c6f22099c0d1839d95ad4447c83101a127db6b',
  '9228381a12a4771da3010de6be5ee13f791e2129bcb38bdd3f0377db93463a95':'e5f521981e3d11f60290b353ef8d8030021099d2c93a8990428022230ddbf5a8',
- 'efe8ad609bd0ded959507fe054d6b9e406c09fc7a7131a12ca8be2973cf6cae8':'fc1e945c3c306ae1f6b36569acaf4358ea9fd1e09b15bb577826c1cfc3197db9',
+ 'efe8ad609bd0ded959507fe054d6b9e406c09fc7a7131a12ca8be2973cf6cae8':'5d0019dff45ef414b4daf5cdcc5ce31464237611467eb51a378f274679ce1d45',
  '1241701b6e8e86afef7c238cfdb0de52d3a6477b973751f0f1dcd59f08c040df':'4585988118b3a088615549f4281311dd8bfddce11463f8f49b67b30d6443a2e8',
  '355a38e8ff5324369c74fc0ebcf44a2d06a4e1bae7bcd5d040ff4ca418010d92':'447349ea2d297d4d242fa9a0585ac4ef7360d98297c093c762b3120383a07849',
  '1444dc6c1af4543602c76943de00aea0adddbd4f4679e3c4be9e30aee9c41a3e':'2cd3320756aa8fea5138609926b7dffc5be12a060ab78c71dd0ad49e20c15e26',
